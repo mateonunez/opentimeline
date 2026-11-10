@@ -1,0 +1,216 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: Disjoint component roots keep their overrides beside the owning component. */
+/* Grouped replies preview: a story's new replies as one card you swipe through, like a story reel. */
+.reply-stack {
+  border-bottom: 1px solid var(--border);
+}
+.reply-stack > .live-post {
+  border-bottom: 0;
+}
+.reply-carousel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* Keeps the scrolled-off slides out of the page width on phones. */
+  contain: paint;
+  gap: var(--space-3);
+  /* Flat, on the feed itself: the replies line up with the story's text, the feed divider closes the group. */
+  --reply-inset: var(--space-6);
+  padding-bottom: var(--space-5);
+}
+.reply-stack:not(:has(> .live-post)) .reply-carousel {
+  padding-top: var(--space-5);
+}
+.reply-carousel-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-inline: var(--reply-inset);
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+}
+.reply-carousel-head p {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.reply-carousel-head strong,
+.reply-carousel-story {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.reply-carousel-faces {
+  display: flex;
+  flex: none;
+}
+.reply-carousel-faces > * {
+  width: 26px;
+  height: 26px;
+  font-size: 10px;
+  box-shadow: 0 0 0 2px var(--background);
+}
+.reply-carousel-faces > * + * {
+  margin-left: -8px;
+}
+.reply-carousel-progress {
+  display: flex;
+  gap: 4px;
+  padding-inline: var(--reply-inset);
+}
+.reply-carousel-progress span {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--border);
+  transition: background-color 200ms ease;
+}
+.reply-carousel-progress span[data-seen="true"] {
+  background: var(--brand);
+}
+.reply-carousel-track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(86%, 360px);
+  gap: var(--space-3);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--reply-inset);
+  padding-inline: var(--reply-inset);
+  padding-block: 2px;
+  scrollbar-width: none;
+  outline: none;
+  /* Neighbouring replies fade out at the edges instead of being cut mid-word. */
+  mask-image: linear-gradient(to right, transparent, #000 var(--reply-inset), #000 calc(100% - 56px), transparent);
+}
+.reply-carousel-track[data-end="true"] {
+  mask-image: linear-gradient(to right, transparent, #000 var(--reply-inset));
+}
+.reply-carousel-track::-webkit-scrollbar {
+  display: none;
+}
+.reply-carousel-track:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ring);
+  border-radius: var(--radius-lg);
+}
+.reply-slide {
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  /* Every card has the same height, like a story reel: the track never grows a gap under short ones. */
+  height: 248px;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 6%, transparent);
+  overflow: hidden;
+}
+.reply-slide-who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+}
+.reply-slide-who > :first-child {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+.reply-slide-who > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.reply-slide-who strong {
+  color: var(--foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reply-slide h3 {
+  margin: 0;
+  flex: none;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--text-base);
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.reply-slide-text {
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  flex: 1 1 auto;
+  min-height: 1.55em;
+  overflow: hidden;
+  /* Longer text fades out above the link instead of stopping mid-line. */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 2em), transparent);
+}
+.reply-slide-text :is(p, ul, ol, pre, blockquote, table) {
+  margin: 0 0 var(--space-2);
+}
+.reply-slide-visual {
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  flex: none;
+  max-height: 96px;
+}
+.reply-slide-actions {
+  flex: none;
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  /* The icon button keeps its tap target without growing the card. */
+  margin-block: -6px;
+}
+.reply-slide-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--brand-text);
+}
+.reply-carousel-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  /* The icon buttons carry their own padding: their glyphs line up with the text above. */
+  padding-inline: calc(var(--reply-inset) - var(--space-2)) var(--reply-inset);
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+}
+.reply-carousel-nav > span {
+  min-width: 3.5ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.reply-carousel-all {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--foreground);
+  font-weight: 500;
+}
+@media (max-width: 700px) {
+  .reply-carousel {
+    --reply-inset: 16px;
+  }
+  .reply-carousel-track {
+    grid-auto-columns: 86%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reply-carousel-progress span {
+    transition: none;
+  }
+}

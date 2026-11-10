@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+engineStrict: true
+allowBuilds:
+  sharp: true
+  esbuild: true
+  # macOS/Linux CPU binaries ship in the package; the script only fetches CUDA extras (ADR 0055).
+  onnxruntime-node: false
+  protobufjs: false

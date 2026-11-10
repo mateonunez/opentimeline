@@ -1,0 +1,122 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: Disjoint component roots keep their overrides beside the owning component. */
+/* Keyboard triage (preview): one current card, kept clear of the sticky headers, and the shortcut help. */
+:is(.feed, .feed > .reply-stack) > article.live-post,
+.inbox-page > .inbox-list > li {
+  scroll-margin-top: 80px;
+}
+.standalone-event > article#contribution,
+.standalone-replies .conversation-message {
+  scroll-margin-top: 92px;
+}
+:is(
+  .feed > article.live-post,
+  .feed > .reply-stack > article.live-post,
+  .standalone-event > article#contribution
+):focus-visible,
+.inbox-page > .inbox-list > li:has(.inbox-story-title:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  border-radius: var(--radius-lg);
+  background: color-mix(in oklab, var(--brand) 5%, var(--background));
+}
+/* Replies have no inset of their own: the tint and ring grow 8px around them instead. */
+.standalone-replies .conversation-message:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 8px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--brand) 5%, var(--background));
+  box-shadow: 0 0 0 8px color-mix(in oklab, var(--brand) 5%, var(--background));
+}
+.inbox-page > .inbox-list > li .inbox-story-title:focus-visible {
+  outline: none;
+}
+.triage-help {
+  width: min(720px, calc(100% - 32px));
+}
+.triage-help .ui-dialog-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-5) var(--space-6);
+}
+.triage-help .ui-dialog-body > p {
+  grid-column: 1 / -1;
+}
+.triage-help-layout a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.triage-help-group {
+  display: grid;
+  gap: var(--space-2);
+}
+/* Move and Go share the first column; acting on a card takes the second. */
+.triage-help-group:nth-of-type(2) {
+  grid-row: span 2;
+}
+.triage-help-group h3 {
+  font-size: var(--text-xs);
+  font-weight: 550;
+  color: var(--muted-foreground);
+}
+.triage-help-group dl {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.triage-help-group dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 40px;
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-body);
+}
+.triage-help-group dl > div + div {
+  border-top: 1px solid var(--border);
+}
+.triage-help-group dd {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.triage-help kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--muted);
+  font: 12px var(--mono);
+  color: var(--foreground);
+}
+.triage-help-joiner {
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+}
+.triage-toast {
+  pointer-events: none;
+}
+/* Shortcuts need a keyboard: touch screens and phone widths keep ? but lose the button. */
+@media (max-width: 700px), (pointer: coarse) {
+  .triage-help-trigger {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .triage-help .ui-dialog-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .triage-help-group:nth-of-type(2) {
+    grid-row: auto;
+  }
+}
+.standalone-event > article#contribution:focus-visible > .conversation-post-actions {
+  background: inherit;
+}

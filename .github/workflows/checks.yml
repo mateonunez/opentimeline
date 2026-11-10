@@ -1,0 +1,47 @@
+name: Checks
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: timeline
+          POSTGRES_PASSWORD: timeline
+          POSTGRES_DB: timeline_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U timeline -d timeline_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://timeline:timeline@127.0.0.1:5432/timeline_test
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/cache@v6
+        with:
+          path: ~/.local/share/pnpm/store
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify
+      - name: Record the exact tested tree
+        if: github.event_name == 'pull_request'
+        id: tree
+        run: git rev-parse 'HEAD^{tree}' | tee checked-tree | sed 's/^/sha=/' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request'
+        with:
+          name: checked-tree-${{ steps.tree.outputs.sha }}
+          path: checked-tree
+          retention-days: 30

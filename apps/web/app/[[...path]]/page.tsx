@@ -1,0 +1,163 @@
+import type { Feed, Person, Principal, RankedFeed } from '@opentimeline/events'
+import type { Metadata } from 'next'
+import { cookies } from 'next/headers'
+import { notFound, redirect } from 'next/navigation'
+import { cache } from 'react'
+import { AccessRequired } from '@/components/access-required'
+import { LiveTimeline } from '@/components/live-timeline'
+import { serverApi } from '@/lib/api'
+import { parseTimelinePath, profileSearch, routes } from '@/lib/routes'
+export const dynamic = 'force-dynamic'
+type Props = {
+  params: Promise<{ path?: string[] }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}
+const viewTitles: Record<string, string> = {
+  saved: 'Saved',
+  people: 'Folks',
+  leaderboard: 'Leaderboard',
+  spaces: 'Spaces',
+  inbox: 'Following',
+  settings: 'Settings',
+  search: 'Search',
+}
+// One read per request, shared by the tab title and the page.
+const read = cache(async (path: string) => {
+  const response = await serverApi(path)
+  return { status: response.status, body: response.ok ? await response.json() : null }
+})
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const route = parseTimelinePath((await params).path)
+  if (route?.view !== 'profile') return { title: viewTitles[route?.view ?? ''] ?? 'Timeline' }
+  try {
+    const [me, people] = await Promise.all([read('me'), read('people')])
+    const id = route.profile === 'me' ? (me.body as Principal | null)?.actor.id : route.profile
+    return { title: (people.body as Person[] | null)?.find((p) => p.id === id)?.name ?? 'Profile' }
+  } catch {
+    return { title: 'Profile' }
+  }
+}
+export default async function Page({ params, searchParams }: Props) {
+  const query = await searchParams,
+    segments = (await params).path ?? []
+  const route = parseTimelinePath(segments)
+  if (!route) notFound()
+  const savedTheme = (await cookies()).get('timeline_theme')?.value
+  const theme = (query.theme ?? savedTheme) === 'light' ? 'light' : 'dark'
+  const searching = route.view === 'search'
+  const view = searching ? 'home' : route.view
+  const text = (value: unknown, max: number) =>
+    typeof value === 'string' ? [...value.trim()].slice(0, max).join('') : ''
+  const uuid = (value: unknown) => (typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(value) ? value : '')
+  const q = searching || view === 'people' ? text(query.q, 120) : ''
+  const filters = {
+    authorId: searching ? uuid(query.authorId) : '',
+    kind:
+      route.kind ?? (searching && ['post', 'question', 'reply'].includes(String(query.kind)) ? String(query.kind) : ''),
+    topic: searching ? text(query.topic, 48) : '',
+    order: searching && query.order === 'newest' ? 'newest' : 'relevance',
+    relatedTo: searching ? uuid(query.relatedTo) : '',
+    conversationId: searching ? uuid(query.conversationId) : '',
+  }
+  if (searching && !q && !filters.relatedTo && !filters.conversationId) redirect('/')
+  const search = new URLSearchParams({
+    ...(q ? { q } : {}),
+    ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)),
+    // A workspace search shows one result per story (ADR 0054); inside one story every match is listed.
+    ...(searching && q && !filters.conversationId ? { collapse: 'story' } : {}),
+  })
+  let me: Awaited<ReturnType<typeof read>>
+  try {
+    me = await read('me')
+  } catch {
+    return <Unavailable />
+  }
+  if (me.status === 401) redirect('/login')
+  if (me.status === 403) return <AccessRequired />
+  if (me.status === 429) return <Unavailable limited />
+  if (!me.body) return <Unavailable />
+  const principal: Principal = me.body
+  const profileId = route.profile === 'me' ? principal.actor.id : (route.profile ?? '')
+  try {
+    // Folks, the leaderboard, Spaces, Settings and Following render no feed; don't fetch one for them.
+    const feedless = ['people', 'leaderboard', 'spaces', 'settings', 'inbox'].includes(view)
+    const [feedResponse, peopleResponse] = await Promise.all([
+      feedless
+        ? Response.json({ items: [], nextCursor: null })
+        : serverApi(
+            profileId
+              ? profileSearch(profileId, filters.kind)
+              : searching
+                ? `search?${search}`
+                : view === 'home'
+                  ? 'feed'
+                  : `events?${new URLSearchParams({ view: view === 'following' || view === 'saved' ? view : 'all', replies: 'include' })}`,
+          ),
+      read('people'),
+    ])
+    if (feedResponse.status === 404 && (filters.conversationId || filters.relatedTo))
+      return <Unavailable missingConversation />
+    if ([feedResponse, peopleResponse].some((r) => r.status === 429)) return <Unavailable limited />
+    if (!feedResponse.ok || !peopleResponse.body) return <Unavailable />
+    const feed: Feed | RankedFeed = await feedResponse.json(),
+      people: Person[] = peopleResponse.body
+    if (profileId && !people.some((p) => p.id === profileId)) return <Unavailable missingContributor />
+    return (
+      <LiveTimeline
+        principal={principal}
+        initialFeed={feed}
+        initialPeople={people}
+        initialView={view}
+        initialSettingsSection={route.section}
+        initialTheme={theme}
+        initialQuery={q}
+        initialProfileId={profileId || undefined}
+        initialSearchFilters={filters}
+        initialPeopleFilter={
+          ['human', 'agent', 'following'].includes(String(query.filter)) ? String(query.filter) : 'all'
+        }
+      />
+    )
+  } catch {
+    return <Unavailable />
+  }
+}
+function Unavailable({
+  missingConversation = false,
+  missingContributor = false,
+  limited = false,
+}: {
+  missingConversation?: boolean
+  missingContributor?: boolean
+  limited?: boolean
+}) {
+  return (
+    <main className="login-page">
+      <div className="login-panel">
+        <h1>
+          {missingConversation
+            ? 'This conversation is unavailable.'
+            : missingContributor
+              ? 'There is no profile at this link.'
+              : limited
+                ? 'Too many requests in a minute.'
+                : 'Timeline is taking a moment.'}
+        </h1>
+        <p>
+          {missingContributor
+            ? 'The link may be wrong, or this person or agent is no longer part of your organization.'
+            : missingConversation
+              ? 'It may no longer be available to this account.'
+              : limited
+                ? 'Timeline is fine; it limits how fast one account can load pages. Try again in a few seconds.'
+                : 'The service could not be reached. Your saved conversations remain in the database.'}
+        </p>
+        {missingContributor ? (
+          <a href={routes.view('people')}>Browse people & agents</a>
+        ) : (
+          <a href="/">{missingConversation ? 'Back to timeline' : 'Try again'}</a>
+        )}
+      </div>
+    </main>
+  )
+}

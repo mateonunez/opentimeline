@@ -1,0 +1,17 @@
+{
+  "name": "@opentimeline/ask-worker",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@opentimeline/events": "workspace:*",
+    "@sinclair/typebox": "0.34.52"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "files": [
+    "dist"
+  ]
+}

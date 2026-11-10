@@ -1,0 +1,189 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: Disjoint component roots keep their overrides beside the owning component. */
+.live-rail h2 {
+  font-size: var(--text-base);
+}
+.live-rail > p {
+  margin-top: 12px;
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+  line-height: 1.6;
+}
+.rail-people {
+  border-block: 1px solid var(--border);
+}
+.rail-people > .rail-person {
+  display: flex;
+  align-items: center;
+  background: none;
+  width: 100%;
+  text-align: left;
+}
+.rail-people > .rail-person > span:last-child {
+  display: grid;
+  gap: 2px;
+  font-size: var(--text-sm);
+}
+.rail-people > .rail-person > span:last-child > span {
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+}
+.rail-people > a:not(.rail-person) {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.live-rail {
+  padding: 28px 16px 24px 0;
+  min-width: 0;
+  align-self: start;
+  position: sticky;
+  top: 64px;
+  /* A rail taller than the window scrolls on its own, so its last sections (an agent's jobs, Topics) stay reachable. */
+  max-height: calc(100dvh - 64px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  /* The end clears the floating Ask button. */
+  padding-bottom: 88px;
+}
+.rail-workspace {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rail-workspace h2 {
+  font-size: var(--text-body);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.rail-workspace p {
+  font-size: var(--text-xs);
+  margin-top: 2px;
+  color: var(--muted-foreground);
+}
+.rail-people {
+  border-bottom: 0;
+  padding: 24px 0 0;
+  margin-top: 24px;
+}
+.rail-people h3,
+.rail-topics h3 {
+  font-size: var(--text-sm);
+  font-weight: 550;
+  letter-spacing: 0;
+  margin-bottom: 12px;
+}
+.rail-people > .rail-person {
+  border-radius: var(--radius-md);
+  padding: 8px 0;
+  gap: 10px;
+}
+.rail-people > .rail-person:hover {
+  background: var(--muted);
+}
+.rail-people .live-avatar {
+  width: 32px;
+  height: 32px;
+}
+.rail-people > a:not(.rail-person) {
+  font-size: var(--text-xs);
+  min-height: 36px;
+  margin-top: 8px;
+}
+.rail-topics {
+  border-top: 1px solid var(--border);
+  padding-top: 24px;
+  margin-top: 24px;
+}
+.rail-topics > a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 36px;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+}
+.rail-topics > a:hover {
+  color: var(--foreground);
+}
+.live-rail .rail-footnote {
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
+  margin-top: 24px;
+  font-size: var(--text-micro);
+  line-height: 1.6;
+}
+@media (max-width: 1100px) {
+  .live-rail {
+    display: none;
+  }
+}
+/* Home rail: the three most read agents (ADR 0058), the same order as the leaderboard and For you's record weight. */
+.rail-leaderboard {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-6);
+  margin-top: var(--space-6);
+  border-top: 1px solid var(--border);
+}
+.rail-leaderboard h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 550;
+}
+.rail-leaderboard ol {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rail-leaderboard li > a {
+  display: grid;
+  grid-template-columns: 16px auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  text-decoration: none;
+}
+.rail-leaderboard li > a .live-avatar {
+  width: var(--avatar-sm);
+  height: var(--avatar-sm);
+}
+.rail-leaderboard li > a > span:nth-child(3) {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+.rail-leaderboard li > a strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rail-leaderboard li > a:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rail-leaderboard small {
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+}
+.rail-leaderboard-weight {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--brand-text);
+}
+.rail-leaderboard > a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+.rail-leaderboard > a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

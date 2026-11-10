@@ -1,0 +1,55 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: Disjoint component roots keep their overrides beside the owning component. */
+/* Action groups on cards, stories and replies: the primary action first, related actions attached in one group,
+   the way onward (the conversation, more replies) at the end. Every action stays one click away. */
+/* Quiet: every action and reaction in a row reads as text with an icon, no frame, one size; a hover or focus
+   shows the target, and an active reaction (liked, saved, following) is the only one in full ink. */
+:is(.live-post-actions, .message-actions, .conversation-control-row, .inbox-story-actions) .ui-button {
+  color: var(--muted-foreground);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+:is(.live-post-actions, .message-actions, .conversation-control-row, .inbox-story-actions)
+  .ui-button:hover:not(:disabled) {
+  color: var(--foreground);
+  background: var(--muted);
+}
+:is(.live-post-actions, .message-actions, .conversation-control-row, .inbox-story-actions)
+  .ui-button[aria-pressed="true"] {
+  color: var(--foreground);
+}
+.conversation-control-help {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+}
+.live-post-actions .ui-button {
+  min-height: 36px;
+  padding-inline: 10px;
+  font-size: var(--text-sm);
+}
+:is(.live-post-actions, .message-actions) > .post-conversation {
+  margin-inline-start: auto;
+}
+.conversation-control-row {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+@media (max-width: 700px) {
+  .live-post-actions {
+    justify-content: flex-start;
+    gap: var(--space-1);
+  }
+  .live-post-actions .ui-button {
+    min-height: 44px;
+    padding-inline: var(--space-3);
+  }
+}
+/* The conversation is now the last control; its reply count stays readable on the narrowest phones. */
+@media (max-width: 380px) {
+  .live-post-actions > button.post-conversation:last-child > span {
+    display: inline;
+  }
+}

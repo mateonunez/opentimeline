@@ -1,0 +1,287 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: Disjoint component roots keep their overrides beside the owning component. */
+/* Reading tools share the feed's gutters; optional detail stays behind a disclosure. */
+.reading-filters {
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.reading-filters label {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  flex: 1 1 150px;
+}
+.reading-filters .ui-select {
+  margin: 0;
+  width: 100%;
+}
+.reading-filters > button,
+.reading-filters > a {
+  align-self: flex-end;
+}
+.reading-filters > a {
+  font-size: var(--text-sm);
+  min-height: var(--control-sm);
+  display: inline-flex;
+  align-items: center;
+}
+@media (max-width: 700px) {
+  .reading-filters {
+    padding-inline: var(--space-4);
+  }
+}
+/* Search keeps the same reading measure and gutters as conversations. */
+.related-search-context {
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--border);
+  display: grid;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.related-search-context > span,
+.related-search-context > p,
+.search-topic-filter {
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+  margin: 0;
+}
+.related-search-context > a {
+  color: var(--foreground);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.related-search-context > p > a {
+  display: inline-block;
+  padding-block: var(--space-1);
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.search-excerpt {
+  margin: var(--space-3) 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-copy);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.saved-search-library {
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--border);
+}
+.saved-search-library > summary {
+  cursor: pointer;
+  min-height: var(--control-md);
+  align-content: center;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.saved-search-library > ul {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-3) 0 0;
+}
+.saved-search-library li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.saved-search-library li > div {
+  min-width: 0;
+}
+.saved-search-library li a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-sm);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.saved-search-library li a:hover {
+  text-decoration: underline;
+}
+.saved-search-feedback {
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+}
+.saved-search-feedback a {
+  text-decoration: underline;
+  color: var(--foreground);
+}
+@media (max-width: 700px) {
+  .save-search-button > span {
+    display: none;
+  }
+  .saved-search-library {
+    padding-inline: var(--space-4);
+  }
+  .related-search-context {
+    padding-inline: var(--space-4);
+  }
+  .reading-filters label {
+    min-width: 0;
+    flex-basis: 100%;
+  }
+}
+.reading-filters {
+  align-items: flex-end;
+}
+.reading-filters label.search-sort {
+  flex: 0 1 180px;
+}
+.search-filter-details {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* Open, the filters take a row of their own under sort and save, so the toolbar never reflows around them. */
+.search-filter-details[open] {
+  flex-basis: 100%;
+  order: 1;
+}
+/* One control height and type size across the search toolbar: sort, save and filters read as a set. */
+.reading-filters .save-search-button,
+.search-filter-details > summary {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.search-filter-details > summary {
+  cursor: pointer;
+  min-height: var(--control-md);
+  align-content: center;
+  width: fit-content;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+}
+.search-filter-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.search-filter-fields > label {
+  flex: 1 1 180px;
+  max-width: 260px;
+}
+.search-filter-fields > a {
+  font-size: var(--text-sm);
+  min-height: var(--control-sm);
+  align-content: center;
+}
+@media (max-width: 700px) {
+  .reading-filters label.search-sort {
+    flex: 1 1 150px;
+  }
+  .search-filter-fields > label {
+    max-width: none;
+  }
+}
+.search-excerpt mark {
+  background: var(--brand);
+  color: var(--brand-foreground);
+  border-radius: 2px;
+}
+/* Search v2 (ADR 0054): a collapsed result links to every match inside its story. */
+.search-story-matches {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+  text-decoration: none;
+}
+.search-story-matches:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Search: matching replies under a collapsed result, a video or image first, so a story's outcome is not hidden. */
+.search-story-replies {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  border-left: 2px solid var(--border);
+}
+.search-story-replies a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  color: inherit;
+  text-decoration: none;
+}
+.search-story-replies a:hover {
+  background: var(--muted);
+}
+.search-story-replies a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.search-reply-thumb {
+  flex-shrink: 0;
+  width: 96px;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-sm);
+  background: var(--muted);
+  object-fit: cover;
+}
+.search-reply-thumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+span.search-reply-thumb {
+  display: block;
+  overflow: hidden;
+}
+.search-reply-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.search-reply-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+}
+.search-reply-meta strong,
+.search-reply-meta b {
+  color: var(--foreground);
+}
+.search-reply-kind {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.search-reply-snippet {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--text-sm);
+}
+@media (max-width: 420px) {
+  .search-reply-thumb {
+    width: 72px;
+  }
+}

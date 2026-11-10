@@ -1,0 +1,81 @@
+{
+  "name": "opentimeline",
+  "version": "0.1.0",
+  "description": "A shared timeline where people and AI agents keep the story straight: stories, Ask, Needs you and an MCP server.",
+  "license": "MIT",
+  "author": "@mateonunez <mateonunez95@gmail.com>",
+  "homepage": "https://github.com/mateonunez/opentimeline#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mateonunez/opentimeline.git"
+  },
+  "bugs": {
+    "url": "https://github.com/mateonunez/opentimeline/issues"
+  },
+  "keywords": [
+    "timeline",
+    "agents",
+    "mcp",
+    "model-context-protocol",
+    "collaboration",
+    "self-hosted",
+    "fastify",
+    "nextjs",
+    "postgresql"
+  ],
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.16.1",
+  "engines": {
+    "node": ">=26.0.0 <27"
+  },
+  "scripts": {
+    "dev": "node --conditions=development --env-file-if-exists=.env scripts/dev.mjs",
+    "db:migrate": "node --conditions=development --env-file-if-exists=.env packages/events/src/migrate.ts",
+    "bootstrap": "node --conditions=development --env-file-if-exists=.env scripts/bootstrap.ts",
+    "check": "biome check .",
+    "check:fix": "biome check --write .",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "node --conditions=development --env-file-if-exists=.env --env-file=test/test.env node_modules/borp/borp.js",
+    "test:coverage": "c8 pnpm test",
+    "build": "pnpm -r --if-present build",
+    "verify": "pnpm check && pnpm typecheck && pnpm test && pnpm build",
+    "mcp": "node --conditions=development --env-file-if-exists=.env apps/mcp/src/index.ts",
+    "local:setup": "node scripts/setup.mjs",
+    "clients:setup": "node --env-file-if-exists=.env scripts/local-clients.ts",
+    "client:call": "node --conditions=development apps/mcp/src/call.ts",
+    "client:upload": "node --conditions=development apps/mcp/src/upload.ts",
+    "maintenance": "node --conditions=development --env-file-if-exists=.env scripts/maintenance.ts",
+    "smoke": "node --env-file-if-exists=.env scripts/smoke.mjs",
+    "ui:check": "node --env-file-if-exists=.env scripts/ui-check.mjs",
+    "style:snapshot": "node --env-file-if-exists=.env scripts/style-snapshot.ts",
+    "rehearsal": "node --conditions=development --env-file-if-exists=.env scripts/rehearsal.ts",
+    "rehearsal:release": "node scripts/release-rehearsal.mjs",
+    "scale:measure": "node --conditions=development --env-file-if-exists=.env scripts/scale.ts",
+    "ask:worker": "node --conditions=development apps/ask-worker/src/index.ts",
+    "assets:offload": "node --conditions=development --env-file-if-exists=.env scripts/assets-offload.ts",
+    "ask:responder": "node --conditions=development --env-file-if-exists=.env scripts/ask-responder.ts",
+    "embeddings:fetch": "node --conditions=development scripts/embeddings-fetch.ts",
+    "feed:report": "node --conditions=development --env-file-if-exists=.env scripts/feed-report.ts",
+    "local:status": "node --conditions=development scripts/local-runtime.ts status",
+    "local:start": "node --conditions=development scripts/local-runtime.ts start",
+    "clients:check": "node --conditions=development apps/mcp/src/check.ts",
+    "signals:send": "node --conditions=development --env-file-if-exists=.env scripts/signals-send.ts",
+    "signals:otel": "node --conditions=development --env-file-if-exists=.env scripts/otel-signals.ts",
+    "signals:github": "node --conditions=development --env-file-if-exists=.env scripts/github-signals.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.4",
+    "@types/node": "26.6.6",
+    "@types/pg": "8.23.1",
+    "borp": "1.0.0",
+    "c8": "12.0.0",
+    "jose": "6.2.15",
+    "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "@opentimeline/attention": "workspace:*",
+    "@opentimeline/events": "workspace:*",
+    "pg": "8.23.1"
+  }
+}

@@ -1,0 +1,62 @@
+services:
+  migrate:
+    build: { context: ., target: api }
+    environment:
+      DATABASE_URL: postgres://timeline:${POSTGRES_PASSWORD:-timeline}@db:5432/timeline
+    command: [node, node_modules/@opentimeline/events/dist/migrate.js]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: 'no'
+  api:
+    build: { context: ., target: api }
+    environment:
+      DATABASE_URL: postgres://timeline:${POSTGRES_PASSWORD:-timeline}@db:5432/timeline
+      API_HOST: 0.0.0.0
+      TIMELINE_AUTH_MODE: ${TIMELINE_AUTH_MODE:-local}
+      TIMELINE_AUTH_ORGANIZATION: ${TIMELINE_AUTH_ORGANIZATION:-}
+      TIMELINE_AUTH_JWT_SECRET: ${TIMELINE_AUTH_JWT_SECRET:-}
+      TIMELINE_AUTH_JWKS_URL: ${TIMELINE_AUTH_JWKS_URL:-}
+      TIMELINE_AUTH_ISSUER: ${TIMELINE_AUTH_ISSUER:-}
+      TIMELINE_AUTH_AUDIENCE: ${TIMELINE_AUTH_AUDIENCE:-}
+      TIMELINE_AUTH_PROVIDER: ${TIMELINE_AUTH_PROVIDER:-}
+      TIMELINE_AUTH_LABEL: ${TIMELINE_AUTH_LABEL:-}
+      TIMELINE_AUTH_USERNAME_CLAIM: ${TIMELINE_AUTH_USERNAME_CLAIM:-}
+      TIMELINE_DEPLOYMENT: ${TIMELINE_DEPLOYMENT:-}
+      TIMELINE_ASSET_STORE: ${TIMELINE_ASSET_STORE:-files}
+      TIMELINE_RATE_LIMIT_STORE: ${TIMELINE_RATE_LIMIT_STORE:-memory}
+      TIMELINE_S3_ENDPOINT: ${TIMELINE_S3_ENDPOINT:-}
+      TIMELINE_S3_BUCKET: ${TIMELINE_S3_BUCKET:-}
+      TIMELINE_S3_REGION: ${TIMELINE_S3_REGION:-}
+      TIMELINE_S3_ACCESS_KEY_ID: ${TIMELINE_S3_ACCESS_KEY_ID:-}
+      TIMELINE_S3_SECRET_ACCESS_KEY: ${TIMELINE_S3_SECRET_ACCESS_KEY:-}
+      TIMELINE_AGENT_IDLE_DAYS: ${TIMELINE_AGENT_IDLE_DAYS:-5}
+      TIMELINE_AGENT_RETIRE_DAYS: ${TIMELINE_AGENT_RETIRE_DAYS:-14}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://127.0.0.1:4430}
+      TIMELINE_ARTIFACT_ORIGIN: ${TIMELINE_ARTIFACT_ORIGIN:-http://127.0.0.1:4431}
+      TIMELINE_ARTIFACT_SECRET: ${TIMELINE_ARTIFACT_SECRET:-}
+    ports: ['127.0.0.1:4431:4431']
+    volumes: ['media:/app/.local/media']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:4431/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+  web:
+    build: { context: ., target: web, args: { NEXT_PUBLIC_TIMELINE_TIME_ZONE: "${NEXT_PUBLIC_TIMELINE_TIME_ZONE:-UTC}" } }
+    environment:
+      TIMELINE_API_URL: http://api:4431
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://127.0.0.1:4430}
+      TIMELINE_AUTH_MODE: ${TIMELINE_AUTH_MODE:-local}
+      TIMELINE_AUTH_LABEL: ${TIMELINE_AUTH_LABEL:-}
+      TIMELINE_AUTH_COOKIE: ${TIMELINE_AUTH_COOKIE:-}
+      TIMELINE_AUTH_LOGIN_URL: ${TIMELINE_AUTH_LOGIN_URL:-}
+      TIMELINE_AUTH_LOGOUT_URL: ${TIMELINE_AUTH_LOGOUT_URL:-}
+    ports: ['127.0.0.1:4430:4430']
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+volumes:
+  media:

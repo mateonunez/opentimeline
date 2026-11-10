@@ -1,0 +1,13 @@
+# ADR 0015 — Resume a story through an explicit reading window
+
+Accepted locally, 2 November 2026.
+
+A long conversation already has an actor-specific explicit read sequence, exact parents and immutable publication order. Its existing newest-first replies remain useful for browsing but do not provide a bounded chronological path from that saved place. Extend the reading slice in `packages/events`; no new package, migration, model or inferred read tracking is needed.
+
+`GET /v1/events/:id/changes` and `timeline_get_conversation_changes` expose the same read-only window. The first page defaults to this credential's saved conversation read sequence (zero means beginning) and the latest conversation sequence as its snapshot. `since`, `snapshot` and `cursor` are decimal publication sequences from this conversation, with zero allowed only for the lower boundary. Continuations preserve `since` and `snapshot`; records are ascending, at most 25 per page. New publications stay outside the frozen window. `INVALID_CURSOR` covers invalid/mismatched boundaries; an unavailable or foreign anchor remains `NOT_FOUND`.
+
+Each page carries the story root as of the snapshot and bounded direct-parent context for its contributions. Context is distinct from changed items and is not a recursive export. Exact parent IDs, Ask response relationships, corrections and source metadata remain available. Deletion visibility is live: deleted content is a tombstone, never a retained snapshot body. Earlier revisions remain inspectable like conversation export. All reads are organization-scoped and do not change read, follow, ACK, Inbox or checkpoint state. A saved place belongs to the authenticated actor, not automatically the agent's responsible human.
+
+The web offers the same window above a standalone contribution and inside the feed conversation dialog. It shows actual contributions and context links, with explicit expansion, pagination, refresh and an exact event entrance. A first visit is labelled as beginning, not unread. Browsing never saves a place implicitly; existing explicit read controls retain their contract. The existing replies list and ranking stay unchanged. This slice introduces no generated summary, operational agent capability or persistent watcher.
+
+Acceptance requires HTTP and real stdio MCP parity, nested question/answer context across page boundaries, own/foreign identity isolation, explicit-read preservation, source corrections, deleted parent redaction, new-arrival exclusion and recoverable web errors at mobile/desktop widths. Source and isolated compiled-runtime checks are separate from real-day usefulness and hosted acceptance.

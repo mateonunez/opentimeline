@@ -1,0 +1,636 @@
+'use client'
+import type { Feed, Person, Principal, TimelineEvent } from '@opentimeline/events'
+import { credentialAllows, featurePreviewState } from '@opentimeline/events'
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Bookmark,
+  Heart,
+  MessageCircle,
+  MessagesSquare,
+  Moon,
+  Pencil,
+  Sun,
+  Trash2,
+  X,
+} from 'lucide-react'
+import Image from 'next/image'
+import { useEffect, useRef, useState } from 'react'
+import { includeAskAnswers, refreshAskReplies } from '@/lib/ask-replies'
+import { clientApi } from '@/lib/client-api'
+import { withoutRunNoise } from '@/lib/conversation-replies'
+import { appendFeedPage } from '@/lib/feed-state'
+import { recordPreviewUse } from '@/lib/preview-usage'
+import { readingMinutes } from '@/lib/reading-time'
+import { routes } from '@/lib/routes'
+import { AppSidebar } from './app-sidebar'
+import { AskStatus, useAskRefresh } from './ask'
+import { AskAnywhere } from './ask-anywhere'
+import { Attribution, ContributorName } from './attribution'
+import { ContributionMenu } from './contribution-menu'
+import { ConversationComposer } from './conversation-composer'
+import {
+  ConversationControls,
+  ConversationMenuItems,
+  canCorrect,
+  useConversationControls,
+} from './conversation-controls'
+import { ConversationReplies, revealReply } from './conversation-replies'
+import { ConversationUpdates } from './conversation-updates'
+import { EventComposer } from './event-composer'
+import { EventContent } from './event-content'
+import { EventContext } from './event-context'
+import { EventMentions } from './event-mentions'
+import { EventTime } from './event-time'
+import { InboxIndicator } from './inbox'
+import { KeyboardTriage } from './keyboard-triage'
+import { OrganizationRail } from './live-timeline-feed'
+import { LiveTopbar } from './live-timeline-shell'
+import { PersonAvatar } from './person-avatar'
+import { OutlineRail } from './reading-lab'
+import { ReadingProgress } from './reading-progress'
+import { ReadingTracker } from './reading-tracker'
+import { followContribution } from './search-navigation'
+import { SourceRecord } from './source-record'
+import { Button, ButtonGroup } from './ui/button'
+import { Dialog } from './ui/dialog'
+
+export function EventPage({
+  principal,
+  initialEvent,
+  parent,
+  initialReplies,
+  initialTheme,
+  people,
+  returnTo,
+  resume,
+}: {
+  principal: Principal
+  initialEvent: TimelineEvent
+  parent: TimelineEvent | null
+  initialReplies: Feed
+  initialTheme: 'light' | 'dark'
+  people: Person[]
+  returnTo?: string | null
+  resume?: string
+}) {
+  const [currentEvent, setCurrentEvent] = useState(initialEvent)
+  const conversation = useConversationControls(currentEvent)
+  const [replyTarget, setReplyTarget] = useState<TimelineEvent | null>(null)
+  // The reply box stays one quiet line until the reader asks for it (Reply, a reply's Reply, or a quoted Ask).
+  const [composing, setComposing] = useState(false)
+  useEffect(() => {
+    if (window.location.hash === '#page-reply-composer') setComposing(true)
+  }, [])
+  // Reading lab (preview, ADR 0057): a serif reading face, the outline beside the text, replies in a side panel.
+  const lab = featurePreviewState(principal.featurePreviews)['reading-lab']
+  const [drawer, setDrawer] = useState(false)
+  const drawerTrigger = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!lab) return
+    recordPreviewUse('reading-lab')
+    // A link to a reply, the replies or the reply box opens the panel it lives in.
+    const hash = window.location.hash.slice(1)
+    if (hash && (hash === 'replies' || document.getElementById(hash)?.closest('#replies'))) setDrawer(true)
+  }, [lab])
+  // Stories in the feed (preview): the story keeps the feed's top bar and right rail, in the feed's column.
+  const feedFrame = featurePreviewState(principal.featurePreviews)['story-in-feed']
+  const [query, setQuery] = useState(''),
+    [mobileSearchOpen, setMobileSearchOpen] = useState(false)
+  const searchInput = useRef<HTMLInputElement>(null),
+    searchToggle = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (feedFrame) recordPreviewUse('story-in-feed')
+  }, [feedFrame])
+  useEffect(() => {
+    if (!drawer) return
+    function close(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return
+      setDrawer(false)
+      drawerTrigger.current?.focus()
+    }
+    document.addEventListener('keydown', close)
+    return () => document.removeEventListener('keydown', close)
+  }, [drawer])
+  const signalRequest = useRef(false)
+  const [signalBusy, setSignalBusy] = useState(false),
+    [signalError, setSignalError] = useState('')
+  const [replies, setReplies] = useState(initialReplies),
+    [error, setError] = useState(''),
+    [loading, setLoading] = useState(false),
+    [theme, setTheme] = useState(initialTheme),
+    [correcting, setCorrecting] = useState(false),
+    [removing, setRemoving] = useState<TimelineEvent | null>(null),
+    [deleteBusy, setDeleteBusy] = useState(false),
+    [deleteError, setDeleteError] = useState('')
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    // biome-ignore lint/suspicious/noDocumentCookie: non-sensitive SSR preference also supports browsers without Cookie Store
+    document.cookie = `timeline_theme=${theme}; Path=/; Max-Age=31536000; SameSite=Lax`
+  }, [theme])
+  useAskRefresh(
+    currentEvent.id,
+    [currentEvent, ...replies.items].some((e) => e.ask && ['queued', 'claimed'].includes(e.ask.state)),
+    async () => {
+      try {
+        const [next, refreshed] = await Promise.all([
+          refreshAskReplies(currentEvent.id, replies, clientApi),
+          clientApi<TimelineEvent>(`events/${currentEvent.id}`),
+        ])
+        setCurrentEvent(refreshed)
+        setReplies((current) => (current === replies ? next : current))
+      } catch {
+        setError('Could not refresh Ask responses. Reload this page to retry.')
+      }
+    },
+  )
+  const isAnswer = Boolean(parent?.ask?.responseId === currentEvent.id)
+  async function remove(target: TimelineEvent) {
+    if (deleteBusy) return
+    setDeleteBusy(true)
+    setDeleteError('')
+    try {
+      await clientApi(`events/${target.id}`, 'DELETE')
+      // The deleted placeholder keeps its place, so replies stay attached.
+      const placeholder = await clientApi<TimelineEvent>(`events/${target.id}`)
+      if (target.id === currentEvent.id) setCurrentEvent(placeholder)
+      else setReplies((r) => ({ ...r, items: r.items.map((e) => (e.id === target.id ? placeholder : e)) }))
+      setRemoving(null)
+    } catch (cause) {
+      setDeleteError(cause instanceof Error ? cause.message : 'Could not delete. Try again.')
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
+  const canWrite = principal.actor.role !== 'reader' && credentialAllows(principal, 'publish')
+  function focusComposer() {
+    setComposing(true)
+    if (lab) setDrawer(true)
+    requestAnimationFrame(() => {
+      const input = document.querySelector<HTMLTextAreaElement>('#page-reply-composer .compose-writing-input')
+      input?.scrollIntoView({ block: 'center' })
+      input?.focus({ preventScroll: true })
+    })
+  }
+  async function signal(kind: 'like' | 'save', active: boolean) {
+    if (signalRequest.current) return
+    signalRequest.current = true
+    setSignalBusy(true)
+    setSignalError('')
+    try {
+      const next = await clientApi<TimelineEvent>(`events/${currentEvent.id}/${kind}`, 'PUT', { active })
+      setCurrentEvent((event) => ({ ...event, liked: next.liked, likes: next.likes, saved: next.saved }))
+    } catch (cause) {
+      setSignalError(cause instanceof Error ? cause.message : 'Could not update this post. Try again.')
+    } finally {
+      signalRequest.current = false
+      setSignalBusy(false)
+    }
+  }
+  const minutes = readingMinutes(currentEvent.readingEdition?.content ?? currentEvent.content)
+  const kind = isAnswer ? 'Agent answer' : currentEvent.ask ? 'Question' : currentEvent.parentId ? 'Reply' : 'Story'
+  const title = currentEvent.deleted ? undefined : currentEvent.presentation?.title
+  const replyCount = withoutRunNoise(replies.items, currentEvent).length
+  // One composer: above the replies for the post, directly beneath a reply when answering that reply.
+  const replyComposer = (
+    <div id="page-reply-composer">
+      {replyTarget && (
+        <div className="reply-target" role="status">
+          Replying to {replyTarget.actor.name}
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Cancel reply target"
+            onClick={() => {
+              const previous = replyTarget
+              setReplyTarget(null)
+              if (currentEvent.deleted) revealReply(previous.id)
+              else focusComposer()
+            }}
+          >
+            <X size={14} />
+          </Button>
+        </div>
+      )}
+      {!composing && !replyTarget ? (
+        <button type="button" className="reply-prompt" onClick={focusComposer}>
+          <PersonAvatar person={principal.actor} />
+          <span>Add a reply…</span>
+        </button>
+      ) : (
+        <ConversationComposer
+          key={replyTarget?.id ?? currentEvent.id}
+          people={people}
+          principal={principal}
+          event={replyTarget ?? currentEvent}
+          parent={replyTarget ? (replies.items.find((e) => e.id === replyTarget.parentId) ?? currentEvent) : parent}
+          onPublished={(event) => {
+            setReplies((r) => ({ ...r, items: [event, ...r.items.filter((e) => e.id !== event.id)] }))
+            setReplyTarget(null)
+            setComposing(false)
+            revealReply(event.id)
+          }}
+        />
+      )}
+    </div>
+  )
+  return (
+    // The story sits in the timeline's shell: navigation on the left, the reading across the whole workspace (ADR 0056).
+    <div className={`timeline-app live-app story-app${feedFrame ? ' story-in-feed' : ''}`} data-theme={theme}>
+      <AppSidebar principal={principal} onError={setError} />
+      <div className="workspace live-columns">
+        {feedFrame && (
+          <LiveTopbar
+            story={kind}
+            mobileSearchOpen={mobileSearchOpen}
+            setMobileSearchOpen={setMobileSearchOpen}
+            link={routes.view}
+            view="home"
+            searching={false}
+            feedView
+            peopleFilter="all"
+            initialSearchFilters={{ authorId: '', kind: '', topic: '', order: '', relatedTo: '', conversationId: '' }}
+            searchInput={searchInput}
+            searchToggle={searchToggle}
+            query={query}
+            setQuery={setQuery}
+            principal={principal}
+            people={people}
+            theme={theme}
+            setTheme={setTheme}
+          />
+        )}
+        <main
+          className={`standalone-event reading-view live-feed-column${lab ? ' reading-lab' : ''}`}
+          data-replies={lab ? (drawer ? 'open' : 'closed') : undefined}
+          data-theme={theme}
+          onClickCapture={(event) => followContribution(event, returnTo ?? null, resume)}
+        >
+          <a className="skip-link" href="#contribution">
+            Skip to contribution
+          </a>
+          <div className="conversation-topbar">
+            <a
+              href={returnTo ? `${returnTo}${resume ? `&resume=${resume}` : ''}` : '/'}
+              aria-label={returnTo ? 'Back to search results' : 'Back to timeline'}
+              title={returnTo ? 'Back to search results' : 'Back to timeline'}
+            >
+              <ArrowLeft size={20} />
+            </a>
+            {/* In the feed's frame the top bar names the kind and holds the bell, keyboard and theme. */}
+            {!feedFrame && (
+              <a className="reading-brand" href="/" aria-label={`${principal.organization.name} timeline`}>
+                <Image src="/assets/timeline-mark.svg" width={28} height={28} alt="" />
+                <span>{kind}</span>
+              </a>
+            )}
+            <div className="conversation-header-actions">
+              {!feedFrame && <InboxIndicator href={routes.view('inbox')} />}
+              {!feedFrame && <KeyboardTriage principal={principal} />}
+              <ContributionMenu
+                event={currentEvent}
+                label="Conversation options"
+                canTune={credentialAllows(principal, 'participate')}
+              >
+                <ConversationMenuItems controls={conversation} />
+                {canCorrect(currentEvent, principal) && (
+                  <button type="button" onClick={() => setCorrecting(true)}>
+                    <Pencil size={16} aria-hidden="true" /> Publish a correction…
+                  </button>
+                )}
+                {canWrite &&
+                  !principal.credential?.scopes &&
+                  !currentEvent.deleted &&
+                  (currentEvent.actor.id === principal.actor.id ||
+                    ['owner', 'admin'].includes(principal.actor.role)) && (
+                    <button type="button" className="destructive" onClick={() => setRemoving(currentEvent)}>
+                      <Trash2 size={16} aria-hidden="true" /> {currentEvent.parentId ? 'Delete reply…' : 'Delete post…'}
+                    </button>
+                  )}
+              </ContributionMenu>
+              {!feedFrame && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+                  onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                >
+                  {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+                </Button>
+              )}
+            </div>
+            <ReadingProgress target="contribution" />
+          </div>
+          {currentEvent.parentId && (
+            <div className="conversation-context">
+              {parent ? (
+                <EventContext event={parent} answer={isAnswer} />
+              ) : (
+                <p className="field-help">The parent contribution is unavailable.</p>
+              )}
+              {currentEvent.parentId !== currentEvent.conversationId && (
+                <a className="conversation-root-link" href={routes.event(currentEvent.conversationId)}>
+                  Open full conversation <ArrowUpRight size={14} aria-hidden="true" />
+                </a>
+              )}
+            </div>
+          )}
+          {!currentEvent.origin && currentEvent.supersededById && (
+            <a className="parent-conversation" href={routes.event(currentEvent.supersededById)}>
+              An updated version is available · Read the correction <ArrowUpRight size={14} />
+            </a>
+          )}
+          <article
+            id="contribution"
+            data-event-id={currentEvent.id}
+            data-sequence={currentEvent.sequence}
+            tabIndex={-1}
+            aria-label={
+              isAnswer ? `Answer from ${currentEvent.actor.name}` : `Contribution from ${currentEvent.actor.name}`
+            }
+          >
+            <header className="reading-header">
+              {!currentEvent.deleted && currentEvent.topics.length > 0 && (
+                <p className="reading-kicker">
+                  {currentEvent.topics.slice(0, 3).map((topic) => (
+                    <a key={topic} href={routes.topic(topic)}>
+                      {topic}
+                    </a>
+                  ))}
+                </p>
+              )}
+              {/* The story's own title is the page heading; untitled contributions are named by their kind. */}
+              {title ? (
+                <h1 className="event-title reading-title">{title}</h1>
+              ) : (
+                <h1 className="visually-hidden">
+                  {kind} from {currentEvent.actor.name}
+                </h1>
+              )}
+              {!currentEvent.deleted && !currentEvent.readingEdition && currentEvent.presentation?.summary && (
+                <p className="event-deck reading-deck">{currentEvent.presentation.summary}</p>
+              )}
+              <div className="reading-byline conversation-author">
+                <PersonAvatar person={currentEvent.actor} />
+                <div>
+                  <a className="conversation-author-name" href={routes.profile(currentEvent.actor.id)}>
+                    <ContributorName person={currentEvent.actor} />
+                  </a>
+                  <span>
+                    <EventTime value={currentEvent.time} />
+                    {!currentEvent.deleted && ` · ${minutes} min read`}
+                    {replyCount > 0 && (
+                      <>
+                        {' · '}
+                        <a href="#replies">
+                          {replyCount} {replyCount === 1 ? 'reply' : 'replies'}
+                        </a>
+                      </>
+                    )}
+                  </span>
+                </div>
+              </div>
+              <Attribution event={currentEvent} />
+            </header>
+            {currentEvent.ask && (
+              <AskStatus
+                ask={currentEvent.ask}
+                people={people}
+                principal={principal}
+                answerVisible={replies.items.some((e) => e.id === currentEvent.ask?.responseId)}
+              />
+            )}
+            {currentEvent.deleted ? (
+              <p className="deleted-event">This post was deleted. Its replies remain below.</p>
+            ) : (
+              <>
+                <fieldset
+                  className="live-post-actions conversation-post-actions reading-actions"
+                  aria-label="Post actions"
+                >
+                  {canWrite && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setReplyTarget(null)
+                        focusComposer()
+                      }}
+                    >
+                      <MessageCircle size={18} aria-hidden="true" /> Reply
+                    </Button>
+                  )}
+                  <ButtonGroup>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={currentEvent.liked ? 'Unlike post' : 'Like post'}
+                      aria-pressed={currentEvent.liked}
+                      disabled={signalBusy}
+                      onClick={() => void signal('like', !currentEvent.liked)}
+                    >
+                      <Heart size={18} aria-hidden="true" fill={currentEvent.liked ? 'currentColor' : 'none'} />
+                      <span className={currentEvent.likes ? 'action-count' : 'action-label'}>
+                        {currentEvent.likes || 'Like'}
+                      </span>
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={currentEvent.saved ? 'Remove post from saved' : 'Save post'}
+                      aria-pressed={currentEvent.saved}
+                      disabled={signalBusy}
+                      onClick={() => void signal('save', !currentEvent.saved)}
+                    >
+                      <Bookmark size={18} aria-hidden="true" fill={currentEvent.saved ? 'currentColor' : 'none'} />
+                      <span className="action-label">{currentEvent.saved ? 'Saved' : 'Save'}</span>
+                    </Button>
+                  </ButtonGroup>
+                  {lab && (
+                    <Button
+                      ref={drawerTrigger}
+                      variant="ghost"
+                      size="sm"
+                      className="reading-drawer-toggle post-conversation"
+                      aria-expanded={drawer}
+                      aria-controls="replies"
+                      onClick={() => {
+                        setDrawer(!drawer)
+                        // The panel is focusable once it is visible again; then the reader lands on its heading.
+                        if (!drawer) setTimeout(() => document.getElementById('replies-title')?.focus(), 60)
+                      }}
+                    >
+                      <MessagesSquare size={18} aria-hidden="true" />
+                      <span>{replyCount ? `Replies · ${replyCount}` : 'Replies'}</span>
+                    </Button>
+                  )}
+                </fieldset>
+                {signalError && (
+                  <p className="form-error" role="alert">
+                    {signalError}
+                  </p>
+                )}
+                <div className="reading-body">
+                  <EventContent content={currentEvent.content} edition={currentEvent.readingEdition} full outline />
+                </div>
+                {/* The feed's frame has no margin for the outline rail; the outline stays a disclosure there. */}
+                {lab && !feedFrame && <OutlineRail target="contribution" />}
+              </>
+            )}
+            <EventMentions event={currentEvent} people={people} />
+            <SourceRecord event={currentEvent} />
+            {currentEvent.correctionReason && (
+              <p className="correction-note">Correction: {currentEvent.correctionReason}</p>
+            )}
+            {!currentEvent.deleted && (
+              <a className="contribution-trail reading-related" href={routes.search({ relatedTo: currentEvent.id })}>
+                Related conversations <ArrowUpRight size={14} aria-hidden="true" />
+              </a>
+            )}
+          </article>
+          {/* End of the story: follow it, mark it read or acknowledge it, before the replies begin. */}
+          <ConversationControls controls={conversation} />
+          <section className="reading-replies" id="replies" aria-labelledby="replies-title">
+            <div className="conversation-divider reading-replies-head">
+              <h2 id="replies-title" tabIndex={-1}>
+                {replyCount ? `Replies · ${replyCount}` : 'Replies'}
+              </h2>
+              {lab && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="reading-drawer-close"
+                  aria-label="Close replies"
+                  onClick={() => {
+                    setDrawer(false)
+                    drawerTrigger.current?.focus()
+                  }}
+                >
+                  <X size={18} aria-hidden="true" />
+                </Button>
+              )}
+            </div>
+            <ConversationUpdates key={`updates-${currentEvent.id}`} eventId={currentEvent.id} />
+            {!replyTarget && !currentEvent.deleted && canWrite && replyComposer}
+            {!replyCount && <p className="reading-replies-empty">No replies yet.</p>}
+            <div className="standalone-replies">
+              <ConversationReplies
+                items={replies.items}
+                context={currentEvent}
+                people={people}
+                principal={principal}
+                onRepliesLoaded={(events) =>
+                  setReplies((current) => ({
+                    ...current,
+                    items: [
+                      ...current.items,
+                      ...events.filter((e) => !current.items.some((known) => known.id === e.id)),
+                    ],
+                  }))
+                }
+                onReply={(event) => {
+                  setReplyTarget(event)
+                  focusComposer()
+                }}
+                onDelete={(event) => setRemoving(event)}
+                onUpdated={(event) =>
+                  setReplies((r) => ({ ...r, items: r.items.map((e) => (e.id === event.id ? event : e)) }))
+                }
+                composer={
+                  replyTarget && !replyTarget.deleted && canWrite
+                    ? { replyId: replyTarget.id, node: replyComposer }
+                    : undefined
+                }
+              />
+            </div>
+            {replies.nextCursor && (
+              <div className="load-more">
+                <Button
+                  variant="outline"
+                  loading={loading}
+                  onClick={async () => {
+                    setLoading(true)
+                    setError('')
+                    try {
+                      const cursor = replies.nextCursor!
+                      const next = await includeAskAnswers(
+                        await clientApi<Feed>(`events/${currentEvent.id}/replies?cursor=${cursor}`),
+                        clientApi,
+                      )
+                      const firstNew = next.items.find((e) => !replies.items.some((known) => known.id === e.id))
+                      setReplies((r) => appendFeedPage(r, next, { cursor }))
+                      if (firstNew) revealReply(firstNew.id)
+                    } catch (e) {
+                      setError(e instanceof Error ? e.message : 'Could not load replies.')
+                    } finally {
+                      setLoading(false)
+                    }
+                  }}
+                >
+                  Older replies
+                </Button>
+              </div>
+            )}
+            {error && (
+              <p role="alert" className="form-error">
+                {error}
+              </p>
+            )}
+          </section>
+          <ReadingTracker eventId={currentEvent.id} />
+          <AskAnywhere principal={principal} people={people} story={currentEvent.deleted ? undefined : currentEvent} />
+          <Dialog
+            open={Boolean(removing)}
+            onClose={() => setRemoving(null)}
+            title={removing?.parentId ? 'Delete this reply?' : 'Delete this post?'}
+          >
+            <p>
+              The content will be removed from the timeline. Replies remain attached to its placeholder. This cannot be
+              undone.
+            </p>
+            <div className="dialog-actions">
+              <Button variant="outline" onClick={() => setRemoving(null)}>
+                {removing?.parentId ? 'Keep reply' : 'Keep post'}
+              </Button>
+              <Button
+                variant="danger"
+                loading={deleteBusy}
+                disabled={deleteBusy}
+                onClick={() => removing && void remove(removing)}
+              >
+                {removing?.parentId ? 'Delete reply' : 'Delete post'}
+              </Button>
+            </div>
+            {deleteError && (
+              <p className="form-error" role="alert">
+                {deleteError}
+              </p>
+            )}
+          </Dialog>
+          <Dialog open={correcting} onClose={() => setCorrecting(false)} title="Correct this post">
+            {correcting && (
+              <EventComposer
+                key={currentEvent.id}
+                organization={principal.organization}
+                actorId={principal.actor.id}
+                actorName={principal.actor.name}
+                correctionOf={currentEvent}
+                onPublished={(updated) => {
+                  location.href = routes.event(updated.id)
+                }}
+              />
+            )}
+          </Dialog>
+        </main>
+        {feedFrame && (
+          <OrganizationRail
+            principal={principal}
+            people={people}
+            items={[currentEvent, ...replies.items]}
+            link={routes.view}
+          />
+        )}
+      </div>
+    </div>
+  )
+}

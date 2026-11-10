@@ -1,0 +1,196 @@
+'use client'
+import type { ConversationChanges, TimelineEvent } from '@opentimeline/events'
+import { ArrowUpRight, History, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { clientApi } from '@/lib/client-api'
+import { highlightPreview } from '@/lib/feed-state'
+import { routes } from '@/lib/routes'
+import { EventTime } from './event-time'
+import { PersonAvatar } from './person-avatar'
+import { SearchExcerpt } from './search-excerpt'
+import { Button } from './ui/button'
+
+function contributionLabel(event: TimelineEvent, parent?: TimelineEvent) {
+  if (event.deleted) return 'Deleted contribution'
+  if (event.supersedesId) return event.origin ? 'Source update' : 'Correction'
+  if (parent?.ask?.responseId === event.id) return `Answer to ${parent.actor.name}’s Ask`
+  if (event.ask || event.kind === 'question') return 'Question'
+  if (event.activity) return event.activity.milestone[0].toUpperCase() + event.activity.milestone.slice(1)
+  return parent ? `Reply to ${parent.actor.name}` : event.parentId ? 'Reply' : 'Post'
+}
+
+export function ConversationUpdates({ eventId }: { eventId: string }) {
+  const [page, setPage] = useState<ConversationChanges | null>(null)
+  const [expanded, setExpanded] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('')
+  const generation = useRef(0),
+    pendingFocus = useRef<string | null>(null)
+  const id = useId()
+  const load = useCallback(
+    async (previous?: ConversationChanges) => {
+      const current = ++generation.current
+      setBusy(true)
+      setError('')
+      const query = new URLSearchParams({
+        limit: '5',
+        ...(previous ? { since: previous.since, snapshot: previous.snapshot, cursor: previous.nextCursor! } : {}),
+      })
+      try {
+        const next = await clientApi<ConversationChanges>(`events/${eventId}/changes?${query}`)
+        if (current !== generation.current) return
+        if (previous) pendingFocus.current = next.items[0]?.id ?? null
+        setPage(
+          previous
+            ? {
+                ...previous,
+                items: [
+                  ...previous.items,
+                  ...next.items.filter((e) => !previous.items.some((known) => known.id === e.id)),
+                ],
+                context: [...new Map([...previous.context, ...next.context].map((e) => [e.id, e])).values()],
+                nextCursor: next.nextCursor,
+              }
+            : next,
+        )
+      } catch (cause) {
+        if (current === generation.current)
+          setError(cause instanceof Error ? cause.message : 'Could not find your reading place.')
+      } finally {
+        if (current === generation.current) setBusy(false)
+      }
+    },
+    [eventId],
+  )
+  useEffect(() => {
+    setPage(null)
+    setExpanded(false)
+    void load()
+    return () => {
+      generation.current++
+    }
+  }, [load])
+  useEffect(() => {
+    if (!expanded || !page || !pendingFocus.current) return
+    document.getElementById(`${id}-${pendingFocus.current}`)?.focus({ preventScroll: true })
+    pendingFocus.current = null
+  }, [page, expanded, id])
+  const beginning = page?.since === '0'
+  // Nothing to resume (still loading, or no contribution beyond the saved place): stay out of the reader's way.
+  if (!error && !page?.items.length) return null
+  return (
+    <section className="conversation-updates" aria-label="Resume this story" aria-busy={busy}>
+      <div className="conversation-updates-heading">
+        <div>
+          <strong>
+            <History size={16} aria-hidden="true" />
+            {page ? (beginning ? 'Read this story in order' : 'Since your saved place') : 'Your reading place'}
+          </strong>
+          <p>
+            {page
+              ? beginning
+                ? 'No saved reading place yet.'
+                : page.items.length
+                  ? 'Opening updates keeps your saved place unchanged.'
+                  : 'No updates since your saved place.'
+              : error
+                ? 'Try again to recover your reading place.'
+                : 'Finding your reading place…'}
+          </p>
+        </div>
+        <div className="conversation-updates-actions">
+          {Boolean(page?.items.length) && (
+            <Button
+              size="sm"
+              variant="outline"
+              aria-expanded={expanded}
+              aria-controls={id}
+              onClick={() => {
+                if (!expanded) pendingFocus.current = page!.items[0].id
+                setExpanded(!expanded)
+              }}
+            >
+              {expanded ? 'Hide updates' : beginning ? 'Read in order' : 'Resume reading'}
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Check for story updates"
+            title="Check for story updates"
+            loading={busy}
+            onClick={() => void load()}
+          >
+            <RefreshCw size={16} aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}{' '}
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => void load(page?.nextCursor ? page : undefined)}
+          >
+            Retry
+          </Button>
+        </p>
+      )}
+      {expanded && page && (
+        <div id={id}>
+          <ol className="story-change-list" aria-label="Contributions in publication order">
+            {page.items.map((event) => {
+              const parent = page.context.find((p) => p.id === event.parentId)
+              const preview = highlightPreview(event)
+              const summary = event.activity?.summary ?? event.presentation?.summary ?? preview.text
+              return (
+                <li key={event.id}>
+                  <div className="story-change-meta">
+                    <PersonAvatar person={event.actor} />
+                    <strong>{event.actor.name}</strong>
+                    <EventTime value={event.time} />
+                  </div>
+                  <a id={`${id}-${event.id}`} className="story-change-link" href={routes.event(event.id)}>
+                    {contributionLabel(event, parent)}
+                    <ArrowUpRight size={14} aria-hidden="true" />
+                  </a>
+                  {!event.deleted && (
+                    <div className="story-change-preview">
+                      <SearchExcerpt
+                        text={summary.length > 400 ? `${summary.slice(0, 400)}…` : summary}
+                        markdown={!event.activity && !event.presentation?.summary && preview.markdown}
+                        query=""
+                      />
+                    </div>
+                  )}
+                  {parent && parent.id !== page.root.id && (
+                    <a className="story-change-parent" href={routes.event(parent.id)}>
+                      {parent.deleted ? 'Parent contribution was deleted' : 'View preceding context'}
+                    </a>
+                  )}
+                </li>
+              )
+            })}
+          </ol>
+          <div className="story-change-footer">
+            <span role="status">
+              {page.items.length} {page.items.length === 1 ? 'contribution' : 'contributions'} loaded
+              {page.nextCursor ? ' · more available' : ' · end of this window'}
+            </span>
+            {page.nextCursor && (
+              <Button size="sm" variant="outline" loading={busy} onClick={() => void load(page)}>
+                Continue reading
+              </Button>
+            )}
+            <a href={routes.event(page.root.id)}>
+              Full story
+              <ArrowUpRight size={14} aria-hidden="true" />
+            </a>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}

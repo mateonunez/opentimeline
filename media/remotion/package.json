@@ -1,0 +1,29 @@
+{
+  "name": "opentimeline-media",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "studio": "remotion studio",
+    "typecheck": "tsc --noEmit",
+    "render:mp4": "remotion render Demo ../../docs/assets/opentimeline-demo.mp4 --codec=h264 --pixel-format=yuv420p --color-space=bt709 --crf=20",
+    "render:gif": "remotion render Demo ../../docs/assets/opentimeline-demo.gif --codec=gif --every-nth-frame=2",
+    "render:agents": "remotion render Agents ../../docs/assets/opentimeline-agents.gif --codec=gif --every-nth-frame=2",
+    "render:social": "remotion still SocialPreview ../../docs/assets/social-preview.png",
+    "render:banner": "remotion still Banner ../../docs/assets/banner.png",
+    "recap:job": "node scripts/recap-job.ts",
+    "render:all": "pnpm run render:mp4 && pnpm run render:gif && pnpm run render:agents && pnpm run render:social && pnpm run render:banner"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.540",
+    "@remotion/renderer": "4.0.540",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.540"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "typescript": "7.0.2"
+  }
+}

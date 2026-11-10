@@ -1,0 +1,378 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: Disjoint component roots keep their overrides beside the owning component. */
+.live-page-heading {
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+}
+.live-columns {
+  display: grid;
+}
+.live-feed-column {
+  min-width: 0;
+}
+.live-feed-label {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted-foreground);
+  border-bottom: 1px solid var(--border);
+}
+.live-feed-label button {
+  background: none;
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+}
+.live-app .live-post {
+  border-radius: 0;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+}
+.live-post .identity-button {
+  text-align: left;
+}
+.live-post .identity-button > span:last-child {
+  display: grid;
+}
+.live-topics {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+}
+.live-topics a:hover {
+  text-decoration: underline;
+}
+.live-post-actions > button {
+  align-items: center;
+  background: none;
+  color: var(--muted-foreground);
+  justify-content: center;
+}
+.live-post-actions > button:hover {
+  background: var(--muted);
+  border-radius: var(--radius-md);
+}
+.load-more {
+  padding: 24px;
+  display: flex;
+  justify-content: center;
+}
+.live-alert {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 12px 16px;
+  margin-top: 16px;
+  border: 1px solid var(--destructive);
+  border-radius: var(--radius-md);
+  color: var(--destructive);
+  font-size: var(--text-sm);
+}
+.live-alert button {
+  background: none;
+}
+.live-replies .live-post {
+  padding-left: 16px;
+  border-left: 2px solid var(--border);
+  margin-bottom: 12px;
+}
+@media (max-width: 700px) {
+  .live-page-heading {
+    padding: 20px 16px;
+  }
+  .live-post > .event-content,
+  .live-post > .live-topics,
+  .live-post > .question-marker,
+  .live-post > .deleted-event {
+    margin-left: 0;
+  }
+  .live-post-actions {
+    margin-left: 0;
+  }
+}
+@media (pointer: coarse) {
+  .live-post-actions > button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+.live-page-heading {
+  padding: var(--space-6);
+}
+.live-columns {
+  /* The feed column's border reaches the bottom of the screen even on a short page. */
+  min-height: calc(100dvh - 64px);
+  grid-template-columns: minmax(0, 1fr) var(--rail-width);
+  gap: 28px;
+  justify-content: start;
+}
+.live-feed-column {
+  border-right: 1px solid var(--border);
+}
+.feed-tabs {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  min-height: 54px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.feed-tabs > a {
+  position: relative;
+  min-height: 54px;
+  min-width: var(--tap-target);
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--text-body);
+  font-weight: 500;
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.feed-tabs > a[aria-current="page"] {
+  color: var(--foreground);
+}
+.feed-tabs > a[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  height: 2px;
+  bottom: 0;
+  inset-inline: 0;
+  border-radius: 2px;
+  background: var(--brand);
+}
+.feed-tabs > span {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.live-feed-label {
+  align-items: center;
+  min-height: 40px;
+  padding: 4px var(--space-6);
+  font-size: var(--text-xs);
+  gap: 8px;
+  background: var(--background);
+}
+.live-feed-label > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.live-feed-label .ui-button {
+  font-size: var(--text-xs);
+  gap: 6px;
+}
+.live-app .live-post {
+  padding: var(--space-5) var(--space-6);
+}
+.live-post .post-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.live-post .identity-button {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  background: none;
+}
+.live-post .identity-button > span:last-child {
+  gap: 2px;
+  min-width: 0;
+}
+.live-post .author-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--text-post);
+  line-height: 20px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.live-post .author-meta {
+  font-size: var(--text-xs);
+  line-height: 18px;
+}
+.live-post > .event-content,
+.live-post > .live-topics,
+.live-post > .question-marker,
+.live-post > .deleted-event {
+  margin-left: 0;
+}
+.live-post-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-1);
+  max-width: none;
+  margin: var(--space-2) -8px -8px;
+}
+.live-post-actions > button {
+  display: inline-flex;
+  gap: 6px;
+  padding: 6px 10px;
+  min-height: 36px;
+  width: auto;
+  min-width: 36px;
+  font-size: var(--text-sm);
+  border-radius: var(--radius-md);
+}
+.live-post-actions > button[aria-pressed="true"] {
+  color: var(--foreground);
+}
+.live-topics {
+  margin-top: 14px;
+  gap: 8px 14px;
+}
+.live-topics > a {
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+}
+.live-thread .live-post {
+  padding: 24px;
+}
+@media (max-width: 1100px) {
+  .live-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+@media (max-width: 700px) {
+  .feed-tabs {
+    padding: 0 16px;
+    gap: clamp(12px, 3.5vw, 16px);
+    min-height: 52px;
+  }
+  .feed-tabs > a {
+    min-height: 52px;
+  }
+  .feed-tabs > span {
+    font-size: var(--text-micro);
+    gap: 4px;
+  }
+  .feed-audience > span {
+    display: none;
+  }
+  .live-feed-column {
+    border: 0;
+  }
+  .live-app .live-post {
+    padding: 16px;
+  }
+  .live-post .feed-reason {
+    margin-bottom: var(--space-1);
+  }
+  .live-post .post-header {
+    margin-bottom: 0;
+  }
+  .live-post .event-attribution {
+    margin-bottom: var(--space-2);
+  }
+  .live-post .event-preview {
+    gap: var(--space-3);
+  }
+  .live-post .feed-highlight {
+    margin-block: var(--space-3);
+    padding: var(--space-3) 0 var(--space-3) var(--space-3);
+  }
+  .live-feed-label {
+    padding-inline: var(--space-4);
+  }
+  .live-post .author-name {
+    font-size: var(--text-body);
+  }
+  .live-post-actions {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .live-post-actions > button {
+    min-height: 44px;
+    padding: 6px 8px;
+    font-size: var(--text-xs);
+  }
+  .live-post-actions .action-label {
+    display: none;
+  }
+  .live-post-actions > button svg {
+    width: 17px;
+    height: 17px;
+  }
+  .live-thread .live-post {
+    padding: 16px;
+  }
+}
+@media (max-width: 380px) {
+  .live-post-actions > button:last-child > span {
+    display: none;
+  }
+  .live-post-actions > button {
+    min-width: var(--tap-target);
+    padding-inline: var(--space-1);
+    gap: var(--space-1);
+    white-space: nowrap;
+  }
+  .live-post-actions .post-read-toggle > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+.live-post .source-record {
+  display: block;
+}
+.live-post .event-preview {
+  display: grid;
+}
+.live-post .source-record {
+  margin-left: 0;
+}
+.live-feed-label.has-new-activity .ui-button {
+  color: var(--brand-text);
+  background: var(--secondary);
+}
+.feed-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3) 24px 0;
+}
+.feed-filters > a {
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+.feed-filters > a:hover {
+  color: var(--foreground);
+}
+.feed-filters > a[aria-current="page"] {
+  border-color: var(--foreground);
+  color: var(--foreground);
+  font-weight: 600;
+}
+.feed-filters > a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}

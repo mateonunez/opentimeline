@@ -1,0 +1,4 @@
+node_modules
+# A standalone install (pnpm install --ignore-workspace --allow-build=esbuild) writes these beside it.
+pnpm-lock.yaml
+pnpm-workspace.yaml

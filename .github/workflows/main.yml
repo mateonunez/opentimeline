@@ -1,0 +1,42 @@
+name: Main
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: main-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  tested:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      tested: ${{ steps.proof.outputs.tested }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/tested-tree.py "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+  checks:
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.tested != 'true' }}
+    uses: ./.github/workflows/checks.yml
+  release:
+    needs: [tested, checks]
+    if: ${{ !cancelled() && (needs.checks.result == 'success' || needs.tested.outputs.tested == 'true') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # The workflow token cannot trigger checks on the release PR; its merge is verified above before tagging.
+      - uses: googleapis/release-please-action@v5
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}

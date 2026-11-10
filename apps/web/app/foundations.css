@@ -1,0 +1,729 @@
+/* Hallmark · scope: app · theme: OpenTimeline amber · redesign: full · v2.0.0 */
+/* Critique: content leads; provenance and controls remain secondary and readable. */
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/assets/fonts/dm-sans.woff2") format("woff2");
+}
+@font-face {
+  font-family: Geist;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/assets/fonts/geist-latin.woff2") format("woff2");
+}
+/* Shared semantic tokens follow shadcn's surface/foreground pairing. */
+:root,
+.timeline-app[data-theme="light"] {
+  color-scheme: light;
+  /* Lucide chevron-down in --muted-foreground; a data URI cannot read a custom property. */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2362625e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --background: #fdfdfc;
+  --foreground: #171717;
+  --card: #fff;
+  --card-foreground: #171717;
+  --popover: #fff;
+  --popover-foreground: #171717;
+  --primary: #171717;
+  --primary-foreground: #fff;
+  --secondary: #f5f5f5;
+  --secondary-foreground: #171717;
+  --muted: #f5f5f5;
+  --muted-foreground: #62625e;
+  --accent: #f0f0f0;
+  --accent-foreground: #171717;
+  --border: #e8e8e8;
+  --input: #dedede;
+  /* Focus follows the brand: amber-700 keeps 4.9:1 on the light background. */
+  --ring: #b45309;
+  --destructive: #b22939;
+  --success: #267349;
+  --warning: #8a5900;
+  --chart-1: #237b57;
+  --chart-2: #3566c8;
+  --chart-3: #bd5b37;
+  --chart-4: #7952b8;
+  --brand: #f59e0b;
+  --brand-text: #8c5200;
+  --brand-foreground: #241800;
+  --agent-foreground: #1a563d;
+  --dialog-backdrop: #0009;
+  --shadow-input: 0 1px 2px #00000003;
+  --shadow-control: 0 1px 3px #00000015;
+  --sage: #eef3ed;
+  --peach: #f6e9e3;
+  --mint: #e5f3ec;
+  --lilac: #eeebf4;
+  --sans: Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", monospace;
+  --text-micro: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-body: 14px;
+  --text-post: 16px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+  --text-title: 22px;
+  --text-display: 24px;
+  --leading-body: 1.5;
+  --leading-copy: 1.6;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --radius: 8px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --control-sm: 32px;
+  --control-md: 40px;
+  --control-lg: 44px;
+  --tap-target: 44px;
+  --feed-width: 680px;
+  --rail-width: 256px;
+  --nav-width: 220px;
+  --shadow-popover: 0 8px 32px #00000018, 0 1px 4px #0000000a;
+  --avatar-sm: 32px;
+  --avatar-md: 40px;
+  --avatar-lg: 56px;
+  /* Existing feed vocabulary resolves to the same tokens, not a second theme. */
+  --paper: var(--background);
+  --surface: var(--card);
+  --surface-sunken: var(--muted);
+  --ink: var(--foreground);
+  --line: var(--border);
+  --signal: var(--success);
+  --sidebar: var(--background);
+  --sidebar-muted: var(--muted-foreground);
+  --danger: var(--destructive);
+}
+:root[data-theme="dark"],
+.timeline-app[data-theme="dark"],
+.dark {
+  color-scheme: dark;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aaa9a5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --background: #111;
+  --foreground: #f0f0ee;
+  --card: #171717;
+  --card-foreground: #f0f0ee;
+  --popover: #1c1c1c;
+  --popover-foreground: #f0f0ee;
+  --primary: #ededed;
+  --primary-foreground: #0a0a0a;
+  --secondary: #191919;
+  --secondary-foreground: #ededed;
+  --muted: #191919;
+  --muted-foreground: #aaa9a5;
+  --accent: #222;
+  --accent-foreground: #ededed;
+  --border: #30302e;
+  --input: #383838;
+  --ring: #f59e0b;
+  --destructive: #fa8a98;
+  --success: #83d4ab;
+  --warning: #e6bd77;
+  --chart-1: #83d4ab;
+  --chart-2: #91b4ff;
+  --chart-3: #e7a083;
+  --chart-4: #c7a1f0;
+  --brand: #f59e0b;
+  --brand-text: #f59e0b;
+  --agent-foreground: #83d4ab;
+  --sage: #1b2821;
+  --peach: #32221d;
+  --mint: #193028;
+  --lilac: #262333;
+}
+@theme inline {
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-surface: var(--surface);
+  --color-surface-sunken: var(--surface-sunken);
+}
+.ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--radius-md);
+  white-space: nowrap;
+  transition: opacity 120ms;
+}
+.ui-button-sm {
+  min-height: var(--control-sm);
+  padding: 0 10px;
+}
+.ui-button-md {
+  min-height: var(--control-md);
+  padding: 0 var(--space-3);
+}
+.ui-button-lg {
+  min-height: var(--control-lg);
+  padding: 0 var(--space-4);
+}
+.ui-button:disabled {
+  pointer-events: none;
+  opacity: 0.5;
+  cursor: not-allowed;
+  color: var(--muted-foreground);
+  background: var(--muted);
+}
+.ui-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.ui-button-solid {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border: 1px solid var(--primary);
+}
+.ui-button-solid:hover {
+  opacity: 0.88;
+}
+.ui-button-outline {
+  border: 1px solid var(--input);
+  color: var(--foreground);
+  background: var(--card);
+}
+.ui-button-outline:hover,
+.ui-button-ghost:hover {
+  background: var(--accent);
+}
+.ui-button-ghost,
+.ui-button-ghost:disabled {
+  background: transparent;
+  color: var(--muted-foreground);
+  border: 1px solid transparent;
+}
+.ui-button-danger {
+  border: 1px solid var(--destructive);
+  color: var(--destructive);
+  background: transparent;
+}
+@media (pointer: coarse) {
+  .ui-button {
+    min-height: var(--tap-target);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-button {
+    transition: none;
+  }
+}
+
+.ui-button {
+  min-width: 0;
+  font-size: var(--text-body);
+  line-height: 20px;
+  font-weight: 550;
+  flex-shrink: 0;
+}
+.ui-button svg {
+  flex-shrink: 0;
+  pointer-events: none;
+}
+.ui-button-icon {
+  width: var(--control-md);
+  height: var(--control-md);
+  padding: 0;
+}
+/* Attached buttons: shared borders, rounded only at the ends; the hovered or focused one draws on top. */
+.ui-button-group {
+  display: inline-flex;
+  flex-shrink: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ui-button-group > .ui-button {
+  border-radius: 0;
+}
+.ui-button-group > :not(:first-child) {
+  margin-inline-start: -1px;
+}
+.ui-button-group > :first-child {
+  border-start-start-radius: var(--radius-md);
+  border-end-start-radius: var(--radius-md);
+}
+.ui-button-group > :last-child {
+  border-start-end-radius: var(--radius-md);
+  border-end-end-radius: var(--radius-md);
+}
+.ui-button-group > :is(:hover, :focus-visible) {
+  position: relative;
+  z-index: 1;
+}
+.ui-input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-md);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  font-size: var(--text-body);
+  line-height: 22px;
+  color: var(--foreground);
+  background: var(--background);
+  box-shadow: var(--shadow-input);
+}
+.ui-input::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+.ui-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.ui-input[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+.ui-input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.ui-textarea {
+  resize: vertical;
+  min-height: 96px;
+}
+.ui-select {
+  /* One select in both themes: the platform arrow sits on the border and ignores the palette. */
+  appearance: none;
+  padding-right: 36px;
+  background-image: var(--select-chevron);
+  background-position: right 12px center;
+  background-size: 16px 16px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.ui-select:disabled {
+  cursor: not-allowed;
+}
+/* Chromium also draws the open list with the app's surface (customizable select); other engines keep the native list. */
+@supports (appearance: base-select) {
+  .ui-select,
+  .ui-select::picker(select) {
+    appearance: base-select;
+  }
+  .ui-select::picker-icon {
+    display: none;
+  }
+  .ui-select::picker(select) {
+    margin-block: 4px;
+    padding: 6px;
+    color: var(--popover-foreground);
+    background: var(--popover);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-popover);
+  }
+  .ui-select option {
+    gap: var(--space-2);
+    min-height: 36px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    font-size: var(--text-sm);
+  }
+  .ui-select option:is(:hover, :focus-visible) {
+    background: var(--accent);
+    outline: none;
+  }
+  .ui-select option:checked {
+    font-weight: 600;
+  }
+  .ui-select option::checkmark {
+    color: var(--brand-text);
+  }
+}
+/* A checkbox with role="switch" looks and moves like a switch; it keeps native form and keyboard behaviour. */
+input[type="checkbox"][role="switch"] {
+  appearance: none;
+  position: relative;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--input);
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+input[type="checkbox"][role="switch"]::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--background);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  transition: transform 120ms;
+}
+input[type="checkbox"][role="switch"]:checked {
+  background: var(--brand);
+}
+input[type="checkbox"][role="switch"]:checked::before {
+  transform: translateX(16px);
+}
+input[type="checkbox"][role="switch"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+input[type="checkbox"][role="switch"]:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+@media (prefers-reduced-motion: reduce) {
+  input[type="checkbox"][role="switch"],
+  input[type="checkbox"][role="switch"]::before {
+    transition: none;
+  }
+}
+/* Disclosures share one marker, a chevron that turns when open, never the browser's triangle.
+   A summary that brings its own icon keeps it. */
+summary {
+  list-style: none;
+  cursor: pointer;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary:not(:has(> svg))::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline: 2px 10px;
+  vertical-align: 0.15em;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 120ms;
+}
+details[open] > summary:not(:has(> svg))::before {
+  transform: rotate(45deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  summary::before {
+    transition: none;
+  }
+}
+.ui-dialog {
+  margin: auto;
+  padding: 0;
+  width: min(640px, calc(100% - 32px));
+  max-height: min(88dvh, 960px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  color: var(--foreground);
+  background: var(--background);
+  box-shadow: var(--shadow-popover);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block-start: 80px;
+}
+.ui-dialog::backdrop {
+  background: var(--dialog-backdrop);
+}
+.ui-dialog-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 64px;
+  padding: 12px 16px 12px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+}
+.ui-dialog-header h2 {
+  font-size: var(--text-base);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.ui-dialog-body {
+  padding: 24px;
+}
+.ui-dialog-body > p:not(.form-error) {
+  color: var(--muted-foreground);
+  line-height: 1.6;
+}
+.ui-action-menu {
+  position: relative;
+  margin-left: auto;
+}
+.ui-action-menu-content {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 208px;
+  padding: 6px;
+  background: var(--popover);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-popover);
+}
+.ui-action-menu-content > :is(a, button) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  font-size: var(--text-sm);
+  background: transparent;
+}
+.ui-action-menu-content > :is(a, button):hover {
+  background: var(--accent);
+}
+.ui-action-menu-content .destructive {
+  color: var(--destructive);
+}
+.ui-spinner {
+  animation: ui-spin 1s linear infinite;
+}
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+:where(summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+/* A heading that receives focus so a screen reader starts there (dialogs, new pages) is not a control. */
+:where(h1, h2, h3)[tabindex="-1"]:focus {
+  outline: none;
+}
+@media (max-width: 700px) {
+  .ui-input {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .ui-button {
+    min-height: 44px;
+  }
+  .ui-button-icon {
+    min-width: 44px;
+  }
+  .ui-dialog {
+    width: calc(100% - 16px);
+    max-height: calc(100dvh - 24px);
+    border-radius: 16px;
+  }
+  .ui-dialog-header {
+    padding-left: 16px;
+  }
+  .ui-dialog-body {
+    padding: 16px;
+  }
+  .ui-action-menu-content > :is(a, button) {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-spinner {
+    animation: none;
+  }
+}
+
+/* Feed reasons explain a selection without competing with its contribution. */
+.feed-reason {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  min-width: 0;
+}
+.feed-reason > svg {
+  flex-shrink: 0;
+}
+.feed-reason > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0;
+  text-align: left;
+  line-height: 1.4;
+}
+.feed-reason > .ui-action-menu {
+  margin-left: auto;
+}
+.feed-reason > .ui-action-menu > .ui-action-menu-content {
+  width: min(400px, calc(100vw - 32px));
+}
+.feed-reason-explanation {
+  padding: 12px;
+  width: 100%;
+  max-width: 100%;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--foreground);
+}
+.feed-reason-explanation p {
+  margin: 8px 0;
+}
+.feed-reason-explanation a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.feed-reason-explanation small {
+  display: block;
+  margin-top: 12px;
+  color: var(--muted-foreground);
+}
+
+.feed-highlight {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) 0 var(--space-3) var(--space-4);
+  border-inline-start: 2px solid var(--border);
+}
+.feed-highlight-context,
+.feed-highlight-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+}
+.feed-highlight-context {
+  margin-bottom: var(--space-3);
+}
+.feed-highlight-context > a {
+  margin-inline-start: auto;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.feed-highlight-actions .ui-button {
+  font-size: var(--text-xs);
+}
+.feed-highlight-author strong {
+  font-size: var(--text-body);
+}
+.feed-highlight-author a:hover {
+  text-decoration: underline;
+}
+.feed-highlight-author {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+}
+.feed-highlight .person-avatar {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  flex-basis: 24px;
+  font-size: 11px;
+}
+.feed-highlight time {
+  color: var(--muted-foreground);
+  margin-left: auto;
+}
+.feed-highlight-excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 8px 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.feed-highlight-excerpt p {
+  margin: 0;
+}
+.feed-highlight-excerpt h2,
+.feed-highlight-excerpt h3 {
+  font-size: 14px;
+  margin: 0;
+}
+.feed-highlight-actions > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.feed-highlight-excerpt:focus-within {
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.feed-highlight-plain {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.feed-page-error {
+  margin: var(--space-4) var(--space-6);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  line-height: var(--leading-copy);
+}
+.feed-page-error p {
+  margin: 0 0 var(--space-3);
+}
+.feed-page-error p:last-child {
+  margin-bottom: 0;
+}
+@media (max-width: 700px) {
+  .feed-page-error {
+    margin-inline: var(--space-4);
+  }
+}
+
+.feed-highlight-author strong {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.feed-highlight-author time {
+  flex-shrink: 0;
+  white-space: nowrap;
+}

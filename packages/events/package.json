@@ -1,0 +1,52 @@
+{
+  "name": "@opentimeline/events",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@opentimeline/attention": "workspace:*",
+    "@sinclair/typebox": "0.34.52",
+    "pg": "8.23.1",
+    "sharp": "0.35.5"
+  },
+  "exports": {
+    ".": {
+      "development": "./src/schema.ts",
+      "default": "./dist/schema.js"
+    },
+    "./service": {
+      "development": "./src/service.ts",
+      "default": "./dist/service.js"
+    },
+    "./blob-store": {
+      "development": "./src/blob-store.ts",
+      "default": "./dist/blob-store.js"
+    },
+    "./database": {
+      "development": "./src/database.ts",
+      "default": "./dist/database.js"
+    },
+    "./publishing-policy": {
+      "development": "./src/publishing-policy.ts",
+      "default": "./dist/publishing-policy.js"
+    },
+    "./credential": {
+      "development": "./src/credential.ts",
+      "default": "./dist/credential.js"
+    },
+    "./video": {
+      "development": "./src/video.ts",
+      "default": "./dist/video.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p ../../tsconfig.json",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "files": [
+    "dist",
+    "migrations",
+    "policies"
+  ]
+}

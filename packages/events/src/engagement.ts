@@ -1,0 +1,67 @@
+import type pg from 'pg'
+import { attempt, TimelineError } from './result.ts'
+import type { Principal, Reading, ReadingEngagement } from './schema.ts'
+
+type Transaction = <T>(fn: (db: pg.PoolClient) => Promise<T>) => Promise<T>
+/** A reader's own reading facts: private to that reader's For you, kept for the interest window. */
+export function createEngagement(transaction: Transaction) {
+  return {
+    recordReading: (p: Principal, id: string, reading: Reading) =>
+      attempt(() => transaction((db) => record(db, p, id, reading))),
+  }
+}
+async function record(db: pg.PoolClient, p: Principal, id: string, reading: Reading): Promise<ReadingEngagement> {
+  // Any visible contribution identifies its story; a foreign or deleted one is not found. The shared lock on the
+  // membership makes a concurrent "reading off" wait for this report, then delete what it stored.
+  const found = await db.query(
+    `SELECT e.conversation_id,(SELECT max(x.sequence) FROM events x WHERE x.organization_id=$1 AND x.conversation_id=e.conversation_id)::text AS latest,
+           COALESCE((m.preferences->>'readingSignals')::boolean,true) AS enabled
+           FROM events e JOIN memberships m ON m.organization_id=e.organization_id AND m.actor_id=$2 AND m.active
+           WHERE e.organization_id=$1 AND e.id=$3 AND e.deleted_at IS NULL FOR SHARE OF m`,
+    [p.organization.id, p.actor.id, id],
+  )
+  if (!found.rowCount) throw new TimelineError('NOT_FOUND', 'Event not found.', 404)
+  const { conversation_id: conversationId, latest, enabled } = found.rows[0]
+  if (!enabled) return { conversationId, recorded: false }
+  const deepest = reading.deepestSequence ?? '0'
+  const rows = await db.query(
+    `INSERT INTO reading_engagement(organization_id,actor_id,conversation_id,day,opens,dwell_seconds,deepest_sequence)
+           VALUES($1,$2,$3,(now() AT TIME ZONE 'UTC')::date,$4,$5,LEAST($6::bigint,$7::bigint))
+           ON CONFLICT(organization_id,actor_id,conversation_id,day) DO UPDATE SET
+           opens=LEAST(1000,reading_engagement.opens+excluded.opens),
+           dwell_seconds=LEAST(3600,reading_engagement.dwell_seconds+excluded.dwell_seconds),
+           deepest_sequence=GREATEST(reading_engagement.deepest_sequence,excluded.deepest_sequence),updated_at=now()
+           RETURNING to_char(day,'YYYY-MM-DD') AS day,opens,dwell_seconds,deepest_sequence::text`,
+    [p.organization.id, p.actor.id, conversationId, reading.opened ? 1 : 0, reading.dwellSeconds, deepest, latest],
+  )
+  // Only other people's live contributions in this story earn reading time; unknown sequences are ignored.
+  const credited = reading.contributions?.length
+    ? await db.query(
+        `INSERT INTO reading_contributions(organization_id,actor_id,event_id,day,seconds)
+               SELECT $1,$2,e.id,(now() AT TIME ZONE 'UTC')::date,r.seconds
+               FROM (SELECT sequence,LEAST(600,sum(seconds))::int AS seconds FROM unnest($4::bigint[],$5::int[]) u(sequence,seconds)
+                GROUP BY sequence) r
+               JOIN events e ON e.organization_id=$1 AND e.conversation_id=$3 AND e.sequence=r.sequence
+               WHERE e.deleted_at IS NULL AND e.actor_id<>$2
+               ON CONFLICT(organization_id,actor_id,event_id,day) DO UPDATE SET
+               seconds=LEAST(3600,reading_contributions.seconds+excluded.seconds),updated_at=now()`,
+        [
+          p.organization.id,
+          p.actor.id,
+          conversationId,
+          reading.contributions.map((c) => c.sequence),
+          reading.contributions.map((c) => c.seconds),
+        ],
+      )
+    : { rowCount: 0 }
+  const row = rows.rows[0]
+  return {
+    conversationId,
+    recorded: true,
+    day: row.day,
+    opens: row.opens,
+    dwellSeconds: row.dwell_seconds,
+    deepestSequence: row.deepest_sequence,
+    contributions: credited.rowCount ?? 0,
+  }
+}

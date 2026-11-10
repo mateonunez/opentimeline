@@ -1,0 +1,90 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: Disjoint component roots keep their overrides beside the owning component. */
+.login-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--background);
+}
+.login-panel {
+  width: 100%;
+  display: grid;
+  gap: var(--space-6);
+}
+.login-panel > .brand {
+  justify-self: start;
+  padding: 0;
+  color: var(--foreground);
+  text-decoration: none;
+}
+.login-panel > p {
+  color: var(--muted-foreground);
+}
+.login-panel form {
+  display: grid;
+  gap: var(--space-3);
+}
+.login-panel > a {
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  color: var(--muted-foreground);
+}
+@media (max-width: 700px) {
+  .event-composer input,
+  .login-panel input {
+    font-size: var(--text-base);
+  }
+}
+.login-panel {
+  padding: 32px;
+  max-width: 440px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--background);
+}
+.login-panel h1 {
+  font-size: 26px;
+  letter-spacing: -0.035em;
+}
+.login-panel .ui-button {
+  margin-top: 4px;
+}
+.login-panel .field-help {
+  font-size: var(--text-xs);
+}
+@media (max-width: 700px) {
+  .login-panel {
+    padding: 24px;
+    border: 0;
+  }
+}
+.policy-page {
+  padding: var(--space-6);
+}
+.policy-page header {
+  margin-bottom: var(--space-8);
+}
+.policy-page header h1 {
+  margin: var(--space-6) 0 var(--space-3);
+}
+.policy-page header p {
+  color: var(--muted-foreground);
+}
+.policy-page nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+.policy-page a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+.policy-page section {
+  scroll-margin-top: var(--space-6);
+}
+.policy-page section + section {
+  border-top: 1px solid var(--border);
+  margin-top: var(--space-8);
+  padding-top: var(--space-6);
+}

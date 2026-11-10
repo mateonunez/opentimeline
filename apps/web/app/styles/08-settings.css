@@ -1,0 +1,615 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: Disjoint component roots keep their overrides beside the owning component. */
+.management-section {
+  padding: 0 0 24px;
+  border-bottom: 1px solid var(--border);
+}
+.management-section h2 {
+  margin-bottom: 8px;
+}
+.management-section > p {
+  color: var(--muted-foreground);
+  margin-bottom: 16px;
+}
+.management-section form {
+  display: flex;
+  flex-wrap: wrap;
+}
+.management-section label {
+  display: grid;
+  flex: 1;
+  min-width: 150px;
+}
+.access-row {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.access-row > div {
+  flex: 1;
+  display: grid;
+  gap: var(--space-1);
+}
+.access-row > div span {
+  color: var(--muted-foreground);
+}
+.access-row > .ui-select {
+  flex: 0 0 auto;
+  width: 132px;
+  font-size: var(--text-sm);
+}
+.credential-label {
+  display: grid;
+  gap: var(--space-2);
+  margin: 20px 0;
+  font-size: var(--text-sm);
+}
+.credential-label textarea {
+  min-height: 90px;
+  font-family: var(--mono);
+  resize: vertical;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .live-app .directory-page,
+  .management-page {
+    padding-inline: 16px;
+  }
+  .access-row > .live-avatar {
+    width: 32px;
+    height: 32px;
+  }
+  .management-section form {
+    display: grid;
+    width: 100%;
+  }
+  .management-section label {
+    min-width: 0;
+  }
+}
+.management-page {
+  padding: var(--space-6);
+}
+.management-section {
+  margin-bottom: 32px;
+  padding-bottom: 32px;
+}
+.management-section h2 {
+  font-size: var(--text-lg);
+}
+.management-section > p {
+  margin: 8px 0 20px;
+  font-size: var(--text-body);
+}
+.management-section form {
+  align-items: end;
+  gap: 16px;
+}
+.management-section label {
+  font-size: var(--text-sm);
+  gap: 8px;
+}
+.management-section .ui-input {
+  min-height: 40px;
+}
+.access-row {
+  padding: 16px 0;
+  gap: 12px;
+}
+.access-row > div strong {
+  font-size: var(--text-body);
+}
+.access-row > div span {
+  font-size: var(--text-xs);
+}
+@media (max-width: 700px) {
+  .management-page {
+    padding: 20px 16px;
+  }
+  .management-section form {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .management-section .ui-input {
+    font-size: var(--text-base);
+    min-height: 44px;
+  }
+  .access-row {
+    flex-wrap: wrap;
+  }
+  .access-row > div {
+    flex: 1;
+  }
+  .access-row > .ui-select {
+    font-size: var(--text-base);
+    min-height: 44px;
+  }
+}
+.identity-fields {
+  display: grid;
+  gap: 16px;
+}
+.identity-fields label {
+  display: grid;
+  gap: 6px;
+  font-size: var(--text-sm);
+}
+/* A form's primary action sits at the end of the form, sized to its label, never as a full-width bar. */
+.identity-fields > .ui-button[type="submit"] {
+  justify-self: end;
+}
+.management-section .contributor-create-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.contributor-create-form label {
+  min-width: 0;
+}
+.contributor-create-form > button {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+@media (max-width: 640px) {
+  .management-section .contributor-create-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.settings-form {
+  min-width: 0;
+  /* Fields read as a form, not as wide bars across the page. */
+  max-width: 640px;
+}
+.settings-form > fieldset {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.settings-form label {
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  min-width: 0;
+}
+.settings-form textarea {
+  min-height: 80px;
+}
+.settings-form button {
+  justify-self: start;
+}
+.settings-form .check-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+.check-field input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+}
+.choice-list {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  max-height: 280px;
+  overflow-y: auto;
+}
+.choice-list legend {
+  padding: 0 6px;
+  font-size: var(--text-sm);
+}
+.audit-list,
+.credential-list,
+.inbox-list,
+.version-list {
+  list-style: none;
+  padding: 0;
+}
+.audit-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-xs);
+}
+.audit-list time {
+  margin-left: auto;
+  color: var(--muted-foreground);
+}
+.credential-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+.credential-list li > div {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.credential-list code {
+  overflow-wrap: anywhere;
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+}
+.credential-list li > div > span {
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+}
+.credential-list li.is-inactive strong {
+  color: var(--muted-foreground);
+}
+.managed-agent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+  align-items: center;
+}
+.managed-agent > div:first-child {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.managed-agent p {
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.management-section > details > summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+}
+.managed-agent:last-child {
+  border-bottom: 0;
+}
+.access-guide {
+  display: grid;
+  gap: var(--space-5);
+}
+.access-guide h3 {
+  font-size: var(--text-body);
+  margin: 0 0 var(--space-2);
+}
+.access-guide p {
+  margin: 0;
+  line-height: var(--leading-copy);
+}
+.access-guide section p,
+.access-guide li {
+  font-size: var(--text-body);
+  color: var(--muted-foreground);
+}
+.access-guide ul {
+  padding-left: var(--space-5);
+  margin-block: var(--space-3);
+}
+.access-guide li {
+  overflow-wrap: anywhere;
+  margin-bottom: var(--space-2);
+}
+.access-guide-actions {
+  display: flex;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+.access-guide-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-md);
+}
+.relevance-controls {
+  margin: var(--space-4) 0;
+  padding: var(--space-3) 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  min-width: 0;
+}
+.relevance-controls > legend {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.relevance-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.relevance-choices > .ui-button {
+  width: auto;
+  min-height: var(--control-md);
+}
+.relevance-choices > .ui-button[aria-pressed="true"] {
+  color: var(--brand-text);
+  border-color: var(--brand);
+}
+.relevance-controls [role="status"] {
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+}
+.relevance-controls .ui-button[aria-disabled="true"] {
+  opacity: 0.55;
+}
+.settings-sections {
+  display: flex;
+  gap: var(--space-5);
+  padding-inline: var(--space-6);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.settings-sections > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-lg);
+  padding-block: var(--space-3);
+  border-bottom: 2px solid transparent;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+}
+.preview-options {
+  display: grid;
+  gap: var(--space-4);
+  margin-block: var(--space-5);
+}
+.management-section .preview-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  border-bottom: 1px solid var(--border);
+  padding-block: var(--space-4);
+  cursor: pointer;
+}
+.preview-option > span > span {
+  display: block;
+  margin-top: var(--space-2);
+  color: var(--muted-foreground);
+  line-height: var(--leading-copy);
+}
+.preview-option > input {
+  margin-top: 2px;
+}
+.preview-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.settings-sections > a[aria-current="page"] {
+  border-bottom-color: var(--brand);
+  color: var(--foreground);
+}
+.settings-disclosure > summary {
+  min-height: var(--control-md);
+  padding-block: var(--space-2);
+  cursor: pointer;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.settings-disclosure[open] > summary {
+  margin-bottom: var(--space-3);
+}
+.settings-disclosure > p {
+  margin-bottom: var(--space-4);
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+}
+.muted-contributors > summary > span {
+  margin-left: var(--space-2);
+  color: var(--muted-foreground);
+}
+.settings-access > .settings-compact-section {
+  padding-bottom: 0;
+  margin-bottom: var(--space-2);
+  border-bottom: 0;
+}
+.settings-compact-section + .management-section:not(.settings-compact-section) {
+  margin-top: var(--space-5);
+}
+@media (max-width: 700px) {
+  .settings-sections {
+    padding-inline: var(--space-4);
+    gap: var(--space-3);
+  }
+  .settings-access .access-row {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) 40px;
+    align-items: start;
+  }
+  .settings-access .access-row > .person-avatar {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  .settings-access .access-row > div:nth-child(2) {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .settings-access .access-row > .ui-select {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .settings-access .access-row > .ui-action-menu {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+/* A two-option segmented control from native radios: arrows move the choice, the label shows focus. */
+.delivery-choice {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.delivery-choice > legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-size: var(--text-sm);
+}
+.segmented {
+  display: inline-grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  justify-self: start;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--muted);
+}
+.settings-form .segmented > label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 var(--space-4);
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.settings-form .segmented > label:hover {
+  color: var(--foreground);
+}
+.settings-form .segmented > label:has(input:checked) {
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow:
+    var(--shadow-control),
+    inset 0 0 0 1px var(--border);
+}
+.settings-form .segmented > label:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.segmented input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .settings-form .segmented > label {
+    min-height: var(--tap-target);
+  }
+}
+/* Settings → Quick capture: one way in per section; the bookmarklet is a button you drag, not follow. */
+.quick-capture h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-body);
+}
+.quick-capture ol {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: 1.25rem;
+  list-style: decimal;
+}
+.quick-capture code {
+  overflow-wrap: anywhere;
+}
+.quick-capture-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.quick-capture-bookmarklet {
+  cursor: grab;
+}
+.quick-capture-note {
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+}
+/* Settings › Folks & access › Inactive agents (ADR 0062): what each agent left, and the owner's choices beside it. */
+.inactive-agent {
+  flex-wrap: wrap;
+}
+.access-row.inactive-agent > div:not(.inactive-agent-actions) {
+  flex: 1 1 18rem;
+  min-width: 0;
+  gap: 2px;
+}
+.access-row > .inactive-agent-actions {
+  display: flex;
+  flex: 0 1 30rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.inactive-agent-actions > .ui-select {
+  flex: 0 1 16rem;
+  min-width: 0;
+}
+@media (max-width: 700px) {
+  /* Settings rows become a three-column grid on phones; the choices go under the agent's details. */
+  .settings-access .access-row.inactive-agent > .inactive-agent-actions {
+    grid-column: 2 / span 2;
+    grid-row: 2;
+    justify-content: flex-start;
+  }
+}
+.profile-successor {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+}
+/* Settings › Folks & access › Agents (ADR 0064). */
+.agent-fleet-row > div > a {
+  color: inherit;
+  text-decoration: none;
+}
+.agent-fleet-row > div > a:hover strong {
+  text-decoration: underline;
+}
+.agent-fleet-ask.agent-fleet-ok {
+  color: var(--success);
+}
+.agent-fleet-ask.agent-fleet-warn {
+  color: var(--warning);
+}
+@media (max-width: 700px) {
+  /* The Ask switch goes under the agent's details, like the inactive agents' choices. */
+  .settings-access .access-row.agent-fleet-row > .ui-button {
+    grid-column: 2 / span 2;
+    grid-row: 2;
+    justify-self: start;
+  }
+}
+/* Settings: one comfortable reading measure and one heading scale across every section. */
+.management-page > * {
+  max-width: 760px;
+}
+.management-section h2 {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.management-section h3,
+.management-section .preview-option strong {
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+/* The page ends with its last section; no rule hangs under it. */
+.management-page > .management-section:last-child {
+  border-bottom: 0;
+}

@@ -1,0 +1,101 @@
+/**
+ * Every web path in one place. Pages are paths; query parameters carry only search criteria and list filters
+ * (ADR 0051).
+ */
+export const viewPaths: Record<string, string> = {
+  home: '/',
+  latest: '/latest',
+  following: '/latest/following',
+  inbox: '/following',
+  saved: '/saved',
+  people: '/folks',
+  spaces: '/spaces',
+  settings: '/settings',
+}
+/** A contributor's contributions by kind: [kind, label, path segment under their page]. */
+export const profileTabs = [
+  ['', 'All', ''],
+  ['post', 'Posts', 'posts'],
+  ['question', 'Questions', 'questions'],
+  ['reply', 'Replies', 'replies'],
+] as const
+const settingsSections = ['personal', 'capture', 'previews', 'access', 'workspace', 'agents']
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const searchKeys = ['q', 'authorId', 'kind', 'topic', 'order', 'relatedTo', 'conversationId']
+
+export const routes = {
+  view: (view: string) => viewPaths[view] ?? '/',
+  settings: (section = 'personal') => (section === 'personal' ? '/settings' : `/settings/${section}`),
+  /** `me` is the signed-in contributor's own page. */
+  profile: (id: string, kind = '') => {
+    const segment = profileTabs.find((tab) => tab[0] === kind)?.[2]
+    return `/folks/${id.toLowerCase()}${segment ? `/${segment}` : ''}`
+  },
+  people: (filter = 'all') => (filter === 'all' ? '/folks' : `/folks?${new URLSearchParams({ filter })}`),
+  leaderboard: () => '/folks/leaderboard',
+  event: (id: string) => `/events/${id}`,
+  search: (query: Record<string, string | undefined>) =>
+    `/search?${new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => Boolean(entry[1])))}`,
+  topic: (topic: string) => routes.search({ q: topic, topic }),
+}
+
+/** API path: a contributor's own contributions, newest first, the list on their profile page. */
+export const profileSearch = (authorId: string, kind: string) =>
+  `search?${new URLSearchParams({ authorId, order: 'newest', ...(kind ? { kind } : {}) })}`
+
+export interface TimelinePath {
+  view: string
+  section?: string
+  profile?: string
+  kind?: string
+}
+/** The timeline view a path names, or null when no page lives there. */
+export function parseTimelinePath(segments: readonly string[] = []): TimelinePath | null {
+  const [first = '', second, third, ...rest] = segments
+  if (rest.length) return null
+  if (first === 'folks' && second === 'leaderboard') return third === undefined ? { view: 'leaderboard' } : null
+  if (first === 'folks' && second) {
+    const profile = second === 'me' ? 'me' : uuid.test(second) ? second.toLowerCase() : ''
+    const kind = profileTabs.find((tab) => tab[2] === (third ?? ''))?.[0]
+    return profile && kind !== undefined ? { view: 'profile', profile, kind } : null
+  }
+  if (third !== undefined) return null
+  if (first === 'settings')
+    return !second || settingsSections.includes(second) ? { view: 'settings', section: second ?? 'personal' } : null
+  if (first === 'latest' && second === 'following') return { view: 'following' }
+  if (second !== undefined) return null
+  if (first === 'search') return { view: 'search' }
+  const view = Object.entries(viewPaths).find(([, path]) => path === `/${first}`)?.[0]
+  return view ? { view } : null
+}
+
+const one = (value: unknown) => (typeof value === 'string' ? value : '')
+/** Where an old `/?view=…` or `/?q=…` link now lives, or null when the URL is already the home page. */
+export function legacyTimelinePath(query: Record<string, string | string[] | undefined>): string | null {
+  const view = one(query.view),
+    theme = one(query.theme)
+  const path = (() => {
+    const person = one(query.person) || (view === 'profile' ? one(query.id) : '')
+    if (uuid.test(person)) {
+      const kind = profileTabs.find(([kind]) => kind && kind === query.kind)?.[0] ?? ''
+      return routes.profile(person, kind)
+    }
+    if (view === 'profile') return routes.people()
+    if (view === 'manage') return routes.settings('access')
+    if (view === 'settings')
+      return routes.settings(settingsSections.includes(one(query.section)) ? one(query.section) : 'personal')
+    if (view === 'people') {
+      const params = new URLSearchParams()
+      for (const key of ['filter', 'q']) if (one(query[key])) params.set(key, one(query[key]))
+      return `/folks${params.size ? `?${params}` : ''}`
+    }
+    if (one(query.q).trim() || one(query.relatedTo) || one(query.conversationId))
+      return routes.search(Object.fromEntries(searchKeys.map((key) => [key, one(query[key])])))
+    if (view) return routes.view(view)
+    return null
+  })()
+  if (!path) return null
+  // Old links carried the theme; keep honoring it once, the cookie remembers it from then on.
+  if (theme !== 'light' && theme !== 'dark') return path
+  return `${path}${path.includes('?') ? '&' : '?'}theme=${theme}`
+}

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Share to Timeline</title>
+    <style>
+      :root { color-scheme: light dark; font: 14px/1.5 system-ui, sans-serif; }
+      body { max-width: 32rem; margin: 2rem auto; padding: 0 1rem; }
+      label { display: grid; gap: 0.25rem; font-weight: 600; }
+      input { font: inherit; padding: 0.5rem; }
+      p { color: GrayText; }
+      button { font: inherit; padding: 0.5rem 1rem; margin-top: 0.75rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Share to Timeline</h1>
+    <form id="settings">
+      <label>
+        Timeline address
+        <input id="origin" type="url" required placeholder="http://127.0.0.1:4430" />
+      </label>
+      <p>Where your Timeline runs. The extension only opens this address with what you share; it holds no credentials.</p>
+      <button type="submit">Save</button>
+      <p id="status" role="status"></p>
+    </form>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

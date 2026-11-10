@@ -286,7 +286,7 @@ export function EventPage({
             )}
             <div className="conversation-header-actions">
               {!feedFrame && <InboxIndicator href={routes.view('inbox')} />}
-              {!feedFrame && <KeyboardTriage principal={principal} />}
+              {!feedFrame && <KeyboardTriage />}
               <ContributionMenu
                 event={currentEvent}
                 label="Conversation options"

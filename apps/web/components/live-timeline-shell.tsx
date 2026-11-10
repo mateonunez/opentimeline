@@ -151,7 +151,7 @@ export function LiveTopbar({
           </Button>
         )}
         <AccessGuide compact principal={principal} people={people} />
-        <KeyboardTriage principal={principal} />
+        <KeyboardTriage />
         <button
           type="button"
           className="icon-button"

@@ -39,7 +39,7 @@ test('the scanner finds real credentials and private data, and stays quiet on pl
   for (const quiet of [
     'curl -H "Authorization: Bearer $TIMELINE_TOKEN"',
     'password: <your-password>',
-    'api_key: ${API_KEY}',
+    `api_key: \${API_KEY}`, // a shell placeholder, not a value
     'export NODE_AUTH_TOKEN=$(gh auth token)',
     'the token expired and renewal kept the old one',
     'ghp_short',

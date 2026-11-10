@@ -1,5 +1,5 @@
 'use client'
-import type { Preferences, Principal } from '@opentimeline/events'
+import type { Preferences } from '@opentimeline/events'
 import { Keyboard } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { clientApi } from '@/lib/client-api'
@@ -40,7 +40,7 @@ const control = (card: HTMLElement, match: (button: HTMLButtonElement) => boolea
   [...card.querySelectorAll<HTMLButtonElement>(ACTIONS)].find(match)
 
 /** Keyboard triage (ADR 0058): j/k (or n/e on Colemak) move between cards, letters act on the focused one. */
-export function KeyboardTriage({ principal }: { principal: Principal }) {
+export function KeyboardTriage() {
   const [layout, setLayout] = useState<KeyboardLayout>('qwerty'),
     [help, setHelp] = useState(false),
     [status, setStatus] = useState('')

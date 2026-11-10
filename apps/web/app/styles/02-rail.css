@@ -42,7 +42,8 @@
   max-height: calc(100dvh - 64px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  /* It scrolls with the wheel, touch and keyboard but shows no bar, like the feed beside it. */
+  scrollbar-width: none;
   /* The end clears the floating Ask button. */
   padding-bottom: 88px;
 }
@@ -186,4 +187,7 @@
 .rail-leaderboard > a:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.live-rail::-webkit-scrollbar {
+  display: none;
 }

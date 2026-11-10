@@ -320,6 +320,27 @@ main {
   background: var(--surface-sunken);
   overflow: hidden;
 }
+/* Low-specificity rules sit before the more specific ones that share their element. */
+.source-record span {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: var(--text-micro);
+  margin-top: 4px;
+}
+.profile-actions > span {
+  color: var(--muted-foreground);
+  font-size: var(--text-micro);
+}
+.directory-note > img {
+  flex-shrink: 0;
+}
+.directory-note strong {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.caught-up > span {
+  font-size: var(--text-xs);
+}
 .avatar img {
   width: 32px;
   height: 32px;
@@ -467,12 +488,6 @@ dialog > h2 {
 }
 .source-record strong {
   font-weight: 500;
-}
-.source-record span {
-  display: block;
-  color: var(--muted-foreground);
-  font-size: var(--text-micro);
-  margin-top: 4px;
 }
 
 .acknowledge {
@@ -751,10 +766,6 @@ dialog > h2 {
   border-top: 1px solid var(--border);
   padding-top: var(--space-4);
 }
-.profile-actions > span {
-  color: var(--muted-foreground);
-  font-size: var(--text-micro);
-}
 .profile-actions .ui-button {
   min-width: 108px;
 }
@@ -765,13 +776,6 @@ dialog > h2 {
   border-top: 1px solid var(--border);
   margin-top: var(--space-8);
   padding: var(--space-6) 0;
-}
-.directory-note > img {
-  flex-shrink: 0;
-}
-.directory-note strong {
-  font-size: var(--text-sm);
-  font-weight: 500;
 }
 .directory-note p {
   font-size: var(--text-xs);
@@ -832,9 +836,6 @@ dialog > h2 {
 .caught-up p {
   font-size: var(--text-sm);
   color: var(--foreground);
-}
-.caught-up > span {
-  font-size: var(--text-xs);
 }
 
 @media (max-width: 900px) {

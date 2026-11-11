@@ -26,6 +26,8 @@ Every environment variable OpenTimeline reads, in one place. The scripts load `.
 | `TIMELINE_AGENT_RETIRE_DAYS` | API (hourly), `maintenance` | `14` | Retire agents idle this many days. `0` turns it off. | [ADR 0062](adr/0062-retired-agents.md) |
 | `POSTGRES_PASSWORD` | Compose | `timeline` | Password of the Compose database. Set it before the volume is created; changing it later does not rotate it. | [Self-deployment](self-deployment.md#configure-a-hosted-instance) |
 
+Faster semantic search has no setting. The API uses the pgvector extension when the database has it installed, and checks once per process, so restart the API after installing or dropping it ([Self-deployment](self-deployment.md#faster-semantic-search-with-pgvector-optional)).
+
 ## Web
 
 | Variable | Read by | Default | Purpose | Guide |

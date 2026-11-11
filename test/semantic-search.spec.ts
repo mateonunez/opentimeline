@@ -165,3 +165,26 @@ test('an idle sweep looks only after its last full check; the hourly full check 
   assert.deepEqual(await embedPending(pool, embedder, 32, at + 2), { ok: true, value: 0 })
   assert.deepEqual(await embedPending(pool, embedder, 32, at + fullSweepMs), { ok: true, value: 1 })
 })
+
+// Runs where the test database has pgvector (ADR 0071); stock PostgreSQL skips it and keeps embedding_similarity.
+const vectors = await (await import('../packages/events/src/embeddings.ts')).vectorSchema(admin)
+test('with pgvector installed, similarity is its exact inner product', { skip: !vectors }, async () => {
+  const { similaritySql } = await import('../packages/events/src/embeddings.ts')
+  assert.equal(similaritySql(null, 'a', 'b'), 'embedding_similarity(a,b)')
+  const random = () => Array.from({ length: 384 }, () => Math.random() * 2 - 1)
+  for (const [a, b] of [
+    [random(), random()],
+    [
+      [1, 2, 3],
+      [4, 5, 6],
+    ],
+    [null, [1]],
+  ]) {
+    const r = await pool.query(
+      `SELECT ${similaritySql(vectors, '$1::real[]', '$2::real[]')} AS fast, embedding_similarity($1::real[],$2::real[]) AS exact`,
+      [a, b],
+    )
+    if (a === null) assert.equal(r.rows[0].fast, null)
+    else assert.ok(Math.abs(r.rows[0].fast - r.rows[0].exact) < 1e-4, `${r.rows[0].fast} vs ${r.rows[0].exact}`)
+  }
+})

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type pg from 'pg'
-import type { Embedder } from './embeddings.ts'
+import { type Embedder, similaritySql, vectorSchema } from './embeddings.ts'
 import { attempt, TimelineError } from './result.ts'
 import type {
   CatchUpFeed,
@@ -283,9 +283,11 @@ export function createReading(
           const sourceParam = values.length
           if (embedder) {
             values.push(embedder.model)
-            relatedSimilarity = `COALESCE(embedding_similarity(
-              (SELECT x.embedding FROM event_embeddings x WHERE x.organization_id=$1 AND x.event_id=e.id AND x.model=$${values.length}),
-              (SELECT y.embedding FROM event_embeddings y WHERE y.organization_id=$1 AND y.event_id=$${sourceParam} AND y.model=$${values.length})),0)`
+            relatedSimilarity = `COALESCE(${similaritySql(
+              await vectorSchema(pool),
+              `(SELECT x.embedding FROM event_embeddings x WHERE x.organization_id=$1 AND x.event_id=e.id AND x.model=$${values.length})`,
+              `(SELECT y.embedding FROM event_embeddings y WHERE y.organization_id=$1 AND y.event_id=$${sourceParam} AND y.model=$${values.length})`,
+            )},0)`
           }
           where += ` AND e.parent_id IS NULL AND (normalized_topics(e.topics) && $6::text[]
             OR ${relatedSimilarity} >= ${semanticSearch.related})
@@ -344,7 +346,7 @@ export function createReading(
         if (hybrid) {
           const [vector] = await embedder!.embed([q], 'query')
           values.push(vector, embedder!.model)
-          semantic = `SELECT e.id,e.sequence,e.conversation_id,embedding_similarity(x.embedding,$${values.length - 1}::real[]) AS sim
+          semantic = `SELECT e.id,e.sequence,e.conversation_id,${similaritySql(await vectorSchema(pool), 'x.embedding', `$${values.length - 1}::real[]`)} AS sim
             FROM events e JOIN memberships viewer ON viewer.organization_id=e.organization_id AND viewer.actor_id=$2 AND viewer.active
             JOIN event_embeddings x ON x.organization_id=e.organization_id AND x.event_id=e.id AND x.model=$${values.length}
             WHERE ${scope}`

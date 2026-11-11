@@ -9,12 +9,14 @@ COPY apps/mcp/package.json ./apps/mcp/package.json
 COPY apps/ask-worker/package.json ./apps/ask-worker/package.json
 COPY packages/events/package.json ./packages/events/package.json
 COPY packages/attention/package.json ./packages/attention/package.json
+COPY apps/website/package.json ./apps/website/package.json
 RUN --mount=type=cache,id=timeline-pnpm,target=/pnpm/store pnpm install --frozen-lockfile --store-dir=/pnpm/store
 COPY . .
 # Dates render in this zone; it is fixed at build time (docker build --build-arg NEXT_PUBLIC_TIMELINE_TIME_ZONE=…).
 ARG NEXT_PUBLIC_TIMELINE_TIME_ZONE=UTC
 ENV NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_TIMELINE_TIME_ZONE=$NEXT_PUBLIC_TIMELINE_TIME_ZONE
-RUN pnpm build
+# The marketing site is a separate static build; the image ships only the product.
+RUN pnpm -r --if-present --filter '!@opentimeline/website' build
 RUN --mount=type=cache,id=timeline-pnpm,target=/pnpm/store pnpm --store-dir=/pnpm/store --filter @opentimeline/api deploy --legacy --prod /out/api
 
 FROM node:26-trixie-slim AS api

@@ -36,6 +36,11 @@
           "type": "json",
           "path": "packages/attention/package.json",
           "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
+          "path": "apps/website/package.json",
+          "jsonpath": "$.version"
         }
       ]
     }

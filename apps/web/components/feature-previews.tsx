@@ -6,8 +6,10 @@ import {
   featurePreviewCatalog,
   type Principal,
 } from '@opentimeline/events'
+import { FlaskConical } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { clientApi } from '@/lib/client-api'
+import { SettingsCard, SettingsRow } from './settings-card'
 import { Button } from './ui/button'
 
 export function FeaturePreviews({ principal }: { principal: Principal }) {
@@ -41,7 +43,7 @@ export function FeaturePreviews({ principal }: { principal: Principal }) {
     try {
       setChoices(await clientApi<Choices>('feature-previews', 'PUT', change))
       setPending(null)
-      setNotice('Saved. Reopen a conversation or refresh to apply.')
+      setNotice('Saved. Refresh or reopen a story to see it.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not confirm the change.')
     } finally {
@@ -49,57 +51,66 @@ export function FeaturePreviews({ principal }: { principal: Principal }) {
     }
   }
   return (
-    <div className="management-page">
-      <section className="management-section">
-        <h2>Feature previews</h2>
-        <p>
-          Try new ways to read and continue stories. These choices are saved for your account in this workspace; they do
-          not change anyone else’s experience or permissions.
-        </p>
-        {!choices && !error && <p role="status">Loading preview choices…</p>}
-        {choices && !featurePreviewCatalog.length && <p>No previews right now.</p>}
-        {choices && featurePreviewCatalog.length > 0 && (
-          <div className="preview-options">
-            {featurePreviewCatalog.map((feature) => (
-              <label className="preview-option" key={feature.key}>
-                <span>
-                  <strong>{feature.name}</strong>
-                  <span id={`preview-${feature.key}`}>{feature.description}</span>
-                </span>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  aria-checked={choices[feature.key]}
-                  aria-label={feature.name}
-                  aria-describedby={`preview-${feature.key}`}
-                  checked={choices[feature.key]}
-                  disabled={!canEdit || busy || Boolean(pending)}
-                  onChange={(e) => void save({ key: feature.key, enabled: e.target.checked })}
-                />
-              </label>
-            ))}
-          </div>
-        )}
-        {!canEdit && <p>This credential can inspect previews. Participation access is required to change them.</p>}
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        {error && (
-          <div className="preview-recovery">
-            {pending && (
-              <Button disabled={busy} onClick={() => void save(pending)}>
+    <SettingsCard
+      title="Feature previews"
+      description="Try what is still being shaped. Only your account changes; nobody else’s view or permissions."
+      footer={
+        (error || notice || !canEdit) && (
+          <>
+            {error ? (
+              <p className="settings-card-status form-error" role="alert">
+                {error}
+              </p>
+            ) : (
+              <p className="settings-card-status" role="status">
+                {notice || 'This credential can see previews but not change them.'}
+              </p>
+            )}
+            {error && pending && (
+              <Button size="sm" disabled={busy} onClick={() => void save(pending)}>
                 Retry same change
               </Button>
             )}
-            <Button disabled={busy} variant="outline" onClick={() => void load()}>
-              Reload choices
-            </Button>
-          </div>
-        )}
-        {notice && <p role="status">{notice}</p>}
-      </section>
-    </div>
+            {error && (
+              <Button size="sm" disabled={busy} variant="outline" onClick={() => void load()}>
+                Reload choices
+              </Button>
+            )}
+          </>
+        )
+      }
+    >
+      {!choices && !error && (
+        <p className="settings-card-loading" role="status">
+          Loading preview choices…
+        </p>
+      )}
+      {choices && !featurePreviewCatalog.length && (
+        <div className="settings-empty">
+          <FlaskConical size={20} aria-hidden="true" />
+          <p>No previews right now. New experiments show up here.</p>
+        </div>
+      )}
+      {choices &&
+        featurePreviewCatalog.map((feature) => (
+          <SettingsRow
+            key={feature.key}
+            label={feature.name}
+            htmlFor={`preview-${feature.key}`}
+            help={feature.description}
+          >
+            <input
+              id={`preview-${feature.key}`}
+              type="checkbox"
+              role="switch"
+              aria-describedby={`preview-${feature.key}-help`}
+              aria-checked={choices[feature.key]}
+              checked={choices[feature.key]}
+              disabled={!canEdit || busy || Boolean(pending)}
+              onChange={(e) => void save({ key: feature.key, enabled: e.target.checked })}
+            />
+          </SettingsRow>
+        ))}
+    </SettingsCard>
   )
 }

@@ -227,7 +227,7 @@ export function KeyboardTriage() {
       <Dialog open={help} onClose={() => setHelp(false)} title="Keyboard shortcuts" className="triage-help">
         <p className="triage-help-layout">
           {layout === 'colemak' ? 'Colemak' : 'QWERTY'} keys. Change the layout in{' '}
-          <a href={routes.settings()}>Settings → Personal</a>.
+          <a href={routes.settings('keyboard')}>Settings → Keyboard</a>.
         </p>
         {triageHelp(layout).map((group) => (
           <section key={group.title} className="triage-help-group">

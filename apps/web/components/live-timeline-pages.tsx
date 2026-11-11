@@ -2,20 +2,21 @@
 import type { Person, Principal } from '@opentimeline/events'
 import { credentialAllows } from '@opentimeline/events'
 import { Check, Trophy } from 'lucide-react'
-import type { Dispatch, SetStateAction } from 'react'
+import { type Dispatch, type SetStateAction, useEffect } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { routes } from '@/lib/routes'
 import type { settingsNavigation } from '@/lib/settings-navigation'
 import { roleLabel } from '@/lib/utils'
+import { KeyboardSettings, NotificationSettings, ProfileSettings, ReadingSettings } from './account-settings'
 import { AgentAvailability } from './agent-availability'
 import { ContributorIdentity } from './attribution'
 import { FeaturePreviews } from './feature-previews'
 import { PersonAvatar } from './person-avatar'
 import { QuickCaptureSettings } from './quick-capture-settings'
 import { Management } from './workspace-management'
-import { PersonalSettings, ResponsibleAgents, WorkspaceSettings } from './workspace-settings'
+import { ResponsibleAgents, WorkspaceSettings } from './workspace-settings'
 
 export function PeopleDirectory({
   peopleFilter,
@@ -112,40 +113,53 @@ export function SettingsPage({
   principal: Principal
   setPeople: Dispatch<SetStateAction<Person[]>>
 }) {
+  // On a phone the sections scroll sideways; keep the open one in view.
+  useEffect(() => {
+    document
+      .querySelector('.settings-nav [aria-current="page"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [])
+  const me = people.find((p) => p.id === principal.actor.id),
+    canEdit = credentialAllows(principal, 'participate'),
+    groups = (['Account', 'Workspace'] as const)
+      .map((group) => [group, settings.sections.filter((section) => section.group === group)] as const)
+      .filter(([, sections]) => sections.length)
   return (
-    <>
-      <nav className="settings-sections" aria-label="Settings sections">
-        {settings.sections.map((section) => (
-          <a
-            key={section.id}
-            href={routes.settings(section.id)}
-            aria-current={settings.active === section.id ? 'page' : undefined}
-          >
-            {section.label}
-          </a>
-        ))}
-      </nav>
-      {settings.active === 'personal' && (
-        <PersonalSettings
-          people={people}
-          actorId={principal.actor.id}
-          canEdit={credentialAllows(principal, 'participate')}
-          keyboardTriage
-        />
-      )}
-      {settings.active === 'capture' && <QuickCaptureSettings />}
-      {settings.active === 'previews' && <FeaturePreviews principal={principal} />}
-      {settings.active === 'agents' && (
-        <div className="management-page">
-          <ResponsibleAgents people={people} actorId={principal.actor.id} />
+    <div className="settings-shell">
+      <div className="settings-layout">
+        <nav className="settings-nav" aria-label="Settings">
+          {groups.map(([group, sections]) => (
+            <div className="settings-nav-group" key={group}>
+              <h2 id={`settings-nav-${group.toLowerCase()}`}>{group}</h2>
+              <ul aria-labelledby={`settings-nav-${group.toLowerCase()}`}>
+                {sections.map((section) => (
+                  <li key={section.id}>
+                    <a
+                      href={routes.settings(section.id)}
+                      aria-current={settings.active === section.id ? 'page' : undefined}
+                    >
+                      {section.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+        <div className="settings-content">
+          {settings.active === 'personal' && me && <ProfileSettings person={me} canEdit={canEdit} />}
+          {settings.active === 'notifications' && (
+            <NotificationSettings people={people} actorId={principal.actor.id} canEdit={canEdit} />
+          )}
+          {settings.active === 'reading' && <ReadingSettings canEdit={canEdit} />}
+          {settings.active === 'keyboard' && <KeyboardSettings canEdit={canEdit} />}
+          {settings.active === 'capture' && <QuickCaptureSettings />}
+          {settings.active === 'previews' && <FeaturePreviews principal={principal} />}
+          {settings.active === 'agents' && <ResponsibleAgents people={people} actorId={principal.actor.id} />}
+          {settings.active === 'workspace' && <WorkspaceSettings principal={principal} />}
+          {settings.active === 'access' && <Management principal={principal} people={people} onPeople={setPeople} />}
         </div>
-      )}
-      {settings.active === 'workspace' && (
-        <div className="management-page">
-          <WorkspaceSettings principal={principal} />
-        </div>
-      )}
-      {settings.active === 'access' && <Management principal={principal} people={people} onPeople={setPeople} />}
-    </>
+      </div>
+    </div>
   )
 }

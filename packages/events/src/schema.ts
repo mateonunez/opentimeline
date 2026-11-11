@@ -213,6 +213,12 @@ export const featurePreviewCatalog: readonly FeaturePreview[] = [
     description: 'Mark a post or reply as a decision; each space lists its decisions under a Decisions tab.',
     defaultEnabled: false,
   },
+  {
+    key: 'space-recap',
+    name: 'Recap a space',
+    description: 'Ask an agent with a recap job to recap a space’s stories from today or this week.',
+    defaultEnabled: false,
+  },
 ]
 export const FeaturePreviewKeyInput = Type.Union(featurePreviewCatalog.map((feature) => Type.Literal(feature.key)))
 export type FeaturePreviewKey = string
@@ -317,6 +323,14 @@ export type SpaceUpdate = Static<typeof SpaceUpdateInput>
 export const SpaceArchiveInput = object({ archived: Type.Boolean() })
 export const SpaceFollowInput = object({ followed: Type.Boolean() })
 export const DecisionInput = object({ decided: Type.Boolean() })
+export const RecapSourcesQuery = object({ since: Type.String({ minLength: 10, maxLength: 40 }) })
+/** A space's stories for a recap (ADR 0075): the most active since `since`, at most an Ask's source limit. */
+export interface RecapSources {
+  since: string
+  sourceEventIds: string[]
+  stories: number
+  omitted: number
+}
 export const DecisionsQuery = object({ cursor: Type.Optional(Type.String({ maxLength: 80 })) })
 export const spaceRoles = ['member', 'manager'] as const
 export type SpaceRole = (typeof spaceRoles)[number]
@@ -353,6 +367,8 @@ export interface Space {
 }
 /** The space an event belongs to, on every event; null is the organization-wide timeline. */
 export type EventSpace = Pick<Space, 'id' | 'slug' | 'name' | 'visibility'>
+/** An Ask reads at most this many selected contributions. */
+export const askSourceLimit = 15
 export const PublishInput = object({
   id: Id,
   kind: Type.Union([Type.Literal('post'), Type.Literal('question'), Type.Literal('reply')]),
@@ -365,7 +381,7 @@ export const PublishInput = object({
   ask: Type.Optional(
     object({
       targetActorId: Id,
-      sourceEventIds: Type.Optional(Type.Array(Id, { minItems: 1, maxItems: 15, uniqueItems: true })),
+      sourceEventIds: Type.Optional(Type.Array(Id, { minItems: 1, maxItems: askSourceLimit, uniqueItems: true })),
       job: Type.Optional(AskJobName),
       // Asking a person (ADR 0039): the choices they can answer with, and how long the agent waits.
       options: Type.Optional(Type.Array(text(60), { minItems: 2, maxItems: 5, uniqueItems: true })),

@@ -487,7 +487,7 @@
   padding: var(--space-4) var(--space-6);
   border-bottom: 1px solid var(--border);
 }
-.space-pins h2 {
+.live-app .space-pins h2 {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -516,7 +516,7 @@
   flex: 1;
   min-width: 0;
 }
-.space-pins li a {
+.live-app .space-pins li a {
   overflow: hidden;
   color: var(--foreground);
   font-weight: 600;
@@ -524,7 +524,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.space-pins li a:hover {
+.live-app .space-pins li a:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }

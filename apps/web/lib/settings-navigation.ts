@@ -1,18 +1,31 @@
 import type { Person, Principal } from '@opentimeline/events'
 
+export interface SettingsSection {
+  id: string
+  label: string
+  group: 'Account' | 'Workspace'
+}
+
 export function settingsNavigation(principal: Principal, people: Person[], requested = 'personal') {
-  const sections = [
-    { id: 'personal', label: 'Personal' },
-    { id: 'previews', label: 'Feature previews' },
+  const human = principal.actor.kind === 'human',
+    unrestricted = human && !principal.credential?.scopes
+  const account = (id: string, label: string): SettingsSection => ({ id, label, group: 'Account' }),
+    workspace = (id: string, label: string): SettingsSection => ({ id, label, group: 'Workspace' })
+  const sections: SettingsSection[] = [
+    // `personal` keeps the `/settings` and `/settings/personal` addresses; only people have a profile to edit.
+    ...(human ? [account('personal', 'Profile')] : []),
+    account('notifications', 'Notifications'),
+    account('reading', 'Reading'),
+    account('keyboard', 'Keyboard'),
   ]
   // Quick capture (ADR 0059) is for people who can post: not readers, not restricted credentials.
-  if (principal.actor.kind === 'human' && principal.actor.role !== 'reader' && !principal.credential?.scopes)
-    sections.splice(1, 0, { id: 'capture', label: 'Quick capture' })
-  if (principal.actor.kind === 'human' && !principal.credential?.scopes) {
+  if (unrestricted && principal.actor.role !== 'reader') sections.push(account('capture', 'Quick capture'))
+  sections.push(account('previews', 'Feature previews'))
+  if (unrestricted) {
     if (['owner', 'admin'].includes(principal.actor.role))
-      sections.push({ id: 'access', label: 'Folks & access' }, { id: 'workspace', label: 'Workspace' })
+      sections.push(workspace('access', 'Folks & access'), workspace('workspace', 'Workspace'))
     else if (principal.actor.role !== 'reader' && people.some((p) => p.agent?.responsible.id === principal.actor.id))
-      sections.push({ id: 'agents', label: 'Your agents' })
+      sections.push(workspace('agents', 'Your agents'))
   }
-  return { sections, active: sections.find((section) => section.id === requested)?.id ?? 'personal' }
+  return { sections, active: sections.find((section) => section.id === requested)?.id ?? sections[0].id }
 }

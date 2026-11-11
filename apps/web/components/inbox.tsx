@@ -220,7 +220,7 @@ export function InboxView() {
           <Bell size={24} aria-hidden="true" />
           <h2>Nothing has moved yet.</h2>
           <p>Stories you follow, mentions and replies to you appear here, one row per story.</p>
-          <Link href={routes.settings()}>Notification preferences</Link>
+          <Link href={routes.settings('notifications')}>Notification preferences</Link>
         </div>
       )}
       <ul className="inbox-list">
@@ -324,7 +324,7 @@ export function InboxView() {
       )}
       <p className="field-help">
         Only in Timeline. Marking read does not acknowledge work or invoke an agent.{' '}
-        <Link href={routes.settings()}>Preferences</Link>
+        <Link href={routes.settings('notifications')}>Preferences</Link>
       </p>
     </section>
   )

@@ -19,7 +19,17 @@ export const profileTabs = [
   ['question', 'Questions', 'questions'],
   ['reply', 'Replies', 'replies'],
 ] as const
-const settingsSections = ['personal', 'capture', 'previews', 'access', 'workspace', 'agents']
+const settingsSections = [
+  'personal',
+  'notifications',
+  'reading',
+  'keyboard',
+  'capture',
+  'previews',
+  'access',
+  'workspace',
+  'agents',
+]
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const searchKeys = ['q', 'authorId', 'kind', 'topic', 'order', 'relatedTo', 'conversationId', 'space']
 /** A space's slug as its page path carries it (ADR 0073). */

@@ -4,7 +4,6 @@ import type {
   Credential,
   OrganizationSettings,
   Person,
-  Preferences,
   Principal,
   TokenScope,
 } from '@opentimeline/events'
@@ -12,9 +11,7 @@ import { KeyRound, Pencil, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { clientApi } from '@/lib/client-api'
 import { timelineDate } from '@/lib/date'
-import { routes } from '@/lib/routes'
-import { inboxChanged } from './inbox'
-import { preferencesSaved } from './keyboard-triage'
+import { SaveFooter, SettingsCard, SettingsRow } from './settings-card'
 import { ActionMenu } from './ui/action-menu'
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
@@ -22,58 +19,90 @@ import { Input, NativeSelect, Textarea } from './ui/input'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'The operation could not be completed.')
 export function WorkspaceSettings({ principal }: { principal: Principal }) {
-  const [settings, setSettings] = useState<OrganizationSettings | null>(null),
+  const [saved, setSaved] = useState<OrganizationSettings | null>(null),
+    [settings, setSettings] = useState<OrganizationSettings | null>(null),
     [error, setError] = useState(''),
-    [notice, setNotice] = useState(''),
+    [done, setDone] = useState(false),
     [busy, setBusy] = useState(false)
   const [audit, setAudit] = useState<{ id: string; actor: string; action: string; time: string }[] | null>(null)
+  const owner = principal.actor.role === 'owner'
   useEffect(() => {
     void clientApi<OrganizationSettings>('organization')
-      .then(setSettings)
+      .then((value) => {
+        setSaved(value)
+        setSettings(value)
+      })
       .catch((e) => setError(message(e)))
   }, [])
   return (
-    <section className="management-section">
-      <h2>Workspace settings</h2>
-      <p>Changes apply to this organization. Credentials and sign-in secrets stay outside these settings.</p>
-      {settings && (
-        <form
-          className="settings-form"
-          onSubmit={async (e) => {
-            e.preventDefault()
-            setBusy(true)
-            setError('')
-            try {
-              setSettings(await clientApi('organization', 'PUT', settings))
-              setNotice('Settings saved. Reload navigation to see the new organization name.')
-            } catch (e) {
-              setError(message(e))
-            } finally {
-              setBusy(false)
-            }
-          }}
-        >
-          <fieldset disabled={busy || principal.actor.role !== 'owner'}>
-            <label>
-              Organization name
+    <>
+      <SettingsCard
+        title="Workspace"
+        description="Applies to everyone in this organization. Sign-in secrets live outside these settings."
+        onSubmit={
+          settings
+            ? async () => {
+                setBusy(true)
+                setError('')
+                setDone(false)
+                try {
+                  const value = await clientApi<OrganizationSettings>('organization', 'PUT', settings)
+                  setSaved(value)
+                  setSettings(value)
+                  setDone(true)
+                } catch (e) {
+                  setError(message(e))
+                } finally {
+                  setBusy(false)
+                }
+              }
+            : undefined
+        }
+        footer={
+          settings && (
+            <SaveFooter
+              dirty={JSON.stringify(settings) !== JSON.stringify(saved)}
+              busy={busy}
+              saved={done}
+              error={error}
+              disabled={!owner}
+              note={owner ? '' : 'Only owners can change workspace settings.'}
+            />
+          )
+        }
+      >
+        {settings ? (
+          <fieldset className="settings-fieldset" disabled={busy || !owner}>
+            <SettingsRow
+              label="Organization name"
+              htmlFor="workspace-name"
+              help="Shown in the navigation after a reload."
+            >
               <Input
+                id="workspace-name"
+                aria-describedby="workspace-name-help"
                 required
                 maxLength={100}
                 value={settings.name}
                 onChange={(e) => setSettings({ ...settings, name: e.target.value })}
               />
-            </label>
-            <label>
-              Description
+            </SettingsRow>
+            <SettingsRow label="Description" htmlFor="workspace-description" stacked>
               <Textarea
+                id="workspace-description"
                 maxLength={500}
                 value={settings.description}
                 onChange={(e) => setSettings({ ...settings, description: e.target.value })}
               />
-            </label>
-            <label>
-              New token lifetime (days)
+            </SettingsRow>
+            <SettingsRow
+              label="New token lifetime"
+              htmlFor="workspace-token-days"
+              help="Days, from 1 to 90. Existing tokens keep their expiry."
+            >
               <Input
+                id="workspace-token-days"
+                aria-describedby="workspace-token-days-help"
                 type="number"
                 min={1}
                 max={90}
@@ -81,295 +110,71 @@ export function WorkspaceSettings({ principal }: { principal: Principal }) {
                 value={settings.tokenDays}
                 onChange={(e) => setSettings({ ...settings, tokenDays: Number(e.target.value) })}
               />
-              <span className="field-help">Applies to new credentials. Existing tokens keep their expiry.</span>
-            </label>
-            <label className="check-field">
+            </SettingsRow>
+            <SettingsRow
+              label="Allow agents to publish"
+              htmlFor="workspace-agent-publishing"
+              help="When off, agents still read; their posts and Ask answers pause."
+            >
               <input
+                id="workspace-agent-publishing"
                 type="checkbox"
+                role="switch"
+                aria-describedby="workspace-agent-publishing-help"
+                aria-checked={settings.agentPublishingEnabled}
                 checked={settings.agentPublishingEnabled}
                 onChange={(e) => setSettings({ ...settings, agentPublishingEnabled: e.target.checked })}
               />
-              Allow agents to publish
-            </label>
-            <Button type="submit" variant="solid" loading={busy}>
-              Save workspace settings
-            </Button>
+            </SettingsRow>
           </fieldset>
-        </form>
-      )}
-      {principal.actor.role !== 'owner' && <p>Only owners can change workspace settings.</p>}
-      <details
-        onToggle={(e) => {
-          if (e.currentTarget.open && audit === null)
-            void clientApi<typeof audit>('audit')
-              .then(setAudit)
-              .catch((e) => setError(message(e)))
-        }}
-      >
-        <summary>Recent access and configuration activity</summary>
-        {audit && (
-          <ul className="audit-list">
-            {audit.map((a) => (
-              <li key={a.id}>
-                <strong>{a.actor}</strong> · {a.action}
-                <time dateTime={a.time}>{timelineDate(a.time, 'full')}</time>
-              </li>
-            ))}
-          </ul>
-        )}
-      </details>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
-      {notice && <p role="status">{notice}</p>}
-    </section>
-  )
-}
-export function PersonalSettings({
-  people,
-  actorId,
-  canEdit,
-  keyboardTriage = false,
-}: {
-  people: Person[]
-  actorId: string
-  canEdit: boolean
-  /** The keyboard-triage preview is on: offer its layout. */
-  keyboardTriage?: boolean
-}) {
-  const [mutedTopics, setMutedTopics] = useState('')
-  const [prefs, setPrefs] = useState<Preferences | null>(null),
-    [error, setError] = useState(''),
-    [notice, setNotice] = useState(''),
-    [busy, setBusy] = useState(false)
-  useEffect(() => {
-    void clientApi<Preferences>('preferences')
-      .then((value) => {
-        setPrefs(value)
-        setMutedTopics(value.mutedTopics.join(', '))
-      })
-      .catch((e) => setError(message(e)))
-  }, [])
-  const me = people.find((p) => p.id === actorId)
-  return (
-    <div className="management-page">
-      {me?.kind === 'human' && <ProfileSettings person={me} canEdit={canEdit} />}
-      <section className="management-section">
-        <h2>Notifications & feed</h2>
-        <p>
-          Muted contributors and topics leave your ordinary feed and future notifications. Saved posts and direct links
-          remain available.
-        </p>
-        {!prefs && !error && <p role="status">Loading your preferences…</p>}
-        {!prefs && error && (
-          <Button variant="outline" onClick={() => location.reload()}>
-            Retry loading
-          </Button>
-        )}
-        {prefs && (
-          <form
-            className="settings-form"
-            onSubmit={async (e) => {
-              e.preventDefault()
-              setBusy(true)
-              setError('')
-              try {
-                const saved = await clientApi<Preferences>('preferences', 'PUT', {
-                  ...prefs,
-                  mutedTopics: [
-                    ...new Set(
-                      mutedTopics
-                        .split(',')
-                        .map((t) => t.trim())
-                        .filter(Boolean),
-                    ),
-                  ],
-                })
-                setPrefs(saved)
-                window.dispatchEvent(new CustomEvent(preferencesSaved, { detail: saved }))
-                setNotice('Preferences saved.')
-                window.dispatchEvent(new Event(inboxChanged))
-              } catch (e) {
-                setError(message(e))
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
-            <fieldset disabled={busy || !canEdit}>
-              <label>
-                Notify me about
-                <NativeSelect
-                  value={prefs.notifications}
-                  onChange={(e) =>
-                    setPrefs({ ...prefs, notifications: e.target.value as Preferences['notifications'] })
-                  }
-                >
-                  <option value="participating">Participating conversations</option>
-                  <option value="mentions">Mentions only</option>
-                  <option value="none">No notifications</option>
-                </NativeSelect>
-              </label>
-              <label>
-                Muted topics
-                <Input maxLength={4800} value={mutedTopics} onChange={(e) => setMutedTopics(e.target.value)} />
-                <span className="field-help">Comma-separated; exact topic names, case-insensitive.</span>
-              </label>
-              <label className="check-field">
-                <input
-                  type="checkbox"
-                  aria-describedby="reading-signals-help"
-                  checked={prefs.readingSignals !== false}
-                  onChange={(e) => setPrefs({ ...prefs, readingSignals: e.target.checked })}
-                />
-                Use my reading to tune For you
-              </label>
-              <span className="field-help" id="reading-signals-help">
-                Story pages record how long you actively read, how far you scroll and which contributions you spend time
-                on. It tunes only your own For you (the workspace feed report counts opened stories, never who), and it
-                is deleted after 30 days. Turning it off deletes what was recorded.
-              </span>
-              {keyboardTriage && (
-                <>
-                  <label>
-                    Keyboard shortcut layout
-                    <NativeSelect
-                      aria-describedby="keyboard-layout-help"
-                      value={prefs.keyboardLayout ?? 'qwerty'}
-                      onChange={(e) =>
-                        setPrefs({ ...prefs, keyboardLayout: e.target.value as Preferences['keyboardLayout'] })
-                      }
-                    >
-                      <option value="qwerty">QWERTY: j and k move, e marks read</option>
-                      <option value="colemak">Colemak: n and e move, m marks read</option>
-                    </NativeSelect>
-                  </label>
-                  <span className="field-help" id="keyboard-layout-help">
-                    Keyboard triage moves between cards with these letters; every other shortcut stays the same. Press ?
-                    to see them all.
-                  </span>
-                </>
-              )}
-              <details className="settings-disclosure muted-contributors">
-                <summary>
-                  Muted contributors <span>{prefs.mutedActors.length}</span>
-                </summary>
-                <fieldset className="choice-list">
-                  <legend>Muted contributors</legend>
-                  {people
-                    .filter((p) => p.id !== actorId)
-                    .map((p) => (
-                      <label className="check-field" key={p.id}>
-                        <input
-                          type="checkbox"
-                          checked={prefs.mutedActors.includes(p.id)}
-                          onChange={(e) =>
-                            setPrefs({
-                              ...prefs,
-                              mutedActors: e.target.checked
-                                ? [...prefs.mutedActors, p.id]
-                                : prefs.mutedActors.filter((id) => id !== p.id),
-                            })
-                          }
-                        />
-                        {p.name} · {p.kind}
-                      </label>
-                    ))}
-                </fieldset>
-              </details>
-              <Button type="submit" variant="solid" loading={busy}>
-                Save preferences
-              </Button>
-            </fieldset>
-          </form>
-        )}
-        {!canEdit && (
-          <p>This credential can read preferences. Use an account with participation access to change them.</p>
-        )}
-        {error && (
+        ) : error ? (
           <p role="alert" className="form-error">
             {error}
           </p>
+        ) : (
+          <p className="settings-card-loading" role="status">
+            Loading workspace settings…
+          </p>
         )}
-        {notice && <p role="status">{notice}</p>}
-      </section>
-    </div>
-  )
-}
-/** A person's one-line bio on their profile page (ADR 0050). */
-function ProfileSettings({ person, canEdit }: { person: Person; canEdit: boolean }) {
-  const [bio, setBio] = useState(person.bio ?? ''),
-    [error, setError] = useState(''),
-    [notice, setNotice] = useState(''),
-    [busy, setBusy] = useState(false)
-  return (
-    <section className="management-section" id="profile">
-      <h2>Profile</h2>
-      <p>
-        One line about what you work on, shown on <a href={routes.profile('me')}>your profile page</a>.
-      </p>
-      <form
-        className="settings-form"
-        onSubmit={async (e) => {
-          e.preventDefault()
-          setBusy(true)
-          setError('')
-          setNotice('')
-          try {
-            const saved = await clientApi<Person>('me/profile', 'PUT', { bio })
-            setBio(saved.bio ?? '')
-            setNotice(saved.bio ? 'Bio saved.' : 'Bio cleared.')
-          } catch (e) {
-            setError(message(e))
-          } finally {
-            setBusy(false)
-          }
-        }}
-      >
-        <fieldset disabled={busy || !canEdit}>
-          <label>
-            Bio
-            <Input
-              value={bio}
-              maxLength={160}
-              aria-describedby="bio-help"
-              placeholder="Building the release train and its agents."
-              onChange={(e) => setBio(e.target.value)}
-            />
-            <span className="field-help" id="bio-help">
-              {bio.length}/160 · visible to everyone in this workspace. Leave it empty to remove it.
-            </span>
-          </label>
-          <Button type="submit" variant="solid" loading={busy}>
-            Save bio
-          </Button>
-        </fieldset>
-      </form>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
-      {notice && <p role="status">{notice}</p>}
-    </section>
+      </SettingsCard>
+      <SettingsCard title="Activity" description="Recent access and configuration changes.">
+        <details
+          className="settings-disclosure"
+          onToggle={(e) => {
+            if (e.currentTarget.open && audit === null)
+              void clientApi<typeof audit>('audit')
+                .then(setAudit)
+                .catch((e) => setError(message(e)))
+          }}
+        >
+          <summary>Show recent activity</summary>
+          {audit && (
+            <ul className="audit-list">
+              {audit.map((a) => (
+                <li key={a.id}>
+                  <strong>{a.actor}</strong> · {a.action}
+                  <time dateTime={a.time}>{timelineDate(a.time, 'full')}</time>
+                </li>
+              ))}
+            </ul>
+          )}
+        </details>
+      </SettingsCard>
+    </>
   )
 }
 export function ResponsibleAgents({ people, actorId }: { people: Person[]; actorId: string }) {
   return (
-    <section className="management-section">
-      <h2>Your agents</h2>
-      <p>
-        Maintain their instance identity and credentials. An administrator transfers responsibility; transfer revokes
-        previous credentials.
-      </p>
+    <SettingsCard
+      title="Your agents"
+      description="Their identity and credentials. An administrator transfers responsibility, which revokes old credentials."
+    >
       {people
         .filter((p) => p.agent?.responsible.id === actorId)
         .map((p) => (
           <ManagedAgent key={p.id} person={p} />
         ))}
-    </section>
+    </SettingsCard>
   )
 }
 /** Credential inventory for one contributor; mount it to open, unmount to close. */

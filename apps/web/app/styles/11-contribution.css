@@ -245,7 +245,6 @@
   display: block;
   max-height: calc(6 * var(--leading-copy) * 1em);
   overflow: hidden;
-  mask-image: linear-gradient(to bottom, #000 65%, transparent);
 }
 .preview-summary.event-markdown > * {
   margin-block: 0;
@@ -264,6 +263,34 @@
 .event-context-excerpt:focus-within {
   display: block;
   overflow: visible;
+  mask-image: none;
+}
+/* Only a cut summary fades: over two lines, leaving its last line clear for Continue reading. */
+.preview-summary[data-clamped] {
+  mask-image: linear-gradient(
+    to bottom,
+    #000 calc(100% - 3 * var(--leading-copy) * 1em),
+    transparent calc(100% - var(--leading-copy) * 1em)
+  );
+}
+/* Continue reading: centred on the fade of a cut summary, or on its own row after a visual. The row lets clicks
+   through to the preview beneath; only its button takes them. */
+.preview-continue {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.preview-summary[data-clamped]:not(:focus-within) + .preview-continue {
+  font-size: var(--text-post);
+  margin-top: calc(-1 * (var(--space-3) + var(--leading-copy) * 1em));
+}
+.preview-continue > .ui-button {
+  pointer-events: auto;
+  color: var(--brand-text);
+}
+.event-preview:focus {
+  outline: none;
 }
 .preview-attachments {
   color: var(--muted-foreground);

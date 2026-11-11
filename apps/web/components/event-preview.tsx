@@ -1,12 +1,16 @@
 'use client'
 import type { TimelineEvent } from '@opentimeline/events'
-import { BookOpen, ChevronUp } from 'lucide-react'
+import { ChevronUp } from 'lucide-react'
 import Link from 'next/link'
-import { type ReactNode, useId, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { previewOf } from '@/lib/event-preview'
+import { readingMinutes } from '@/lib/reading-time'
 import { routes } from '@/lib/routes'
 import { EventContent } from './event-content'
 import { MarkdownText } from './markdown'
 import { SearchExcerpt } from './search-excerpt'
+import { Button } from './ui/button'
 
 export function EventPreview({
   event,
@@ -20,31 +24,25 @@ export function EventPreview({
   searchQuery?: string
 }) {
   const [expanded, setExpanded] = useState(false)
+  const [clamped, setClamped] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const continueRef = useRef<HTMLButtonElement>(null)
   const contentId = useId()
-  const content = event.readingEdition?.content ?? event.content
-  const textBlock = content.find((b) => b.type === 'text')
-  const plainText = textBlock?.text
-  const text = plainText ?? content.find((b) => b.type === 'prompt' || b.type === 'code')?.text ?? ''
-  const [first, ...rest] = text.split('\n\n')
-  const title =
-    event.presentation?.title ??
-    (plainText && textBlock?.format !== 'markdown' && rest.length && first.length <= 200 ? first : '')
-  const summary = event.readingEdition
-    ? text
-    : (event.presentation?.summary ?? (title === first ? rest.join('\n\n') : text))
-  const attachments = content.filter((b) => b.type !== 'text')
-  const selected = event.readingEdition ? undefined : event.presentation?.previewBlock
-  // A video (such as a recap) is what people watch first, so it leads the card over an image or chart.
-  const visual =
-    selected !== undefined
-      ? content[selected]
-      : (content.find((b) => b.type === 'video') ?? content.find((b) => b.type === 'image' || b.type === 'chart'))
+  const { content, textBlock, title, summary, attachments, visual, long, hidesMore } = previewOf(event, excerpt)
+  const minutes = readingMinutes(content)
   // The card already shows its visual; the attachments line counts only what else the post holds.
   const listed = !expanded && !excerpt && visual ? attachments.filter((b) => b !== visual) : attachments
-  const long = Boolean(
-    event.readingEdition || excerpt || title || text.length > 600 || attachments.length > 0 || content.length > 2,
-  )
+  const measureSummary = useCallback((element: HTMLElement | null) => {
+    if (!element) return
+    // A focused link unclamps the summary; measuring then would drop the call to action from under the keyboard.
+    const measure = () => {
+      if (!element.matches(':focus-within')) setClamped(element.scrollHeight > element.clientHeight + 1)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
   if (!long)
     return (
       <>
@@ -54,7 +52,7 @@ export function EventPreview({
     )
   return (
     <>
-      <div className="event-preview" ref={ref} id={contentId}>
+      <div className="event-preview" ref={ref} id={contentId} tabIndex={-1}>
         {title && (!expanded || event.presentation?.title) && (
           <h2>
             <Link href={routes.event(event.id)}>{title}</Link>
@@ -77,11 +75,15 @@ export function EventPreview({
             ) : (
               summary &&
               (textBlock?.format === 'markdown' && (event.readingEdition || !event.presentation?.summary) ? (
-                <div className="preview-summary event-markdown">
+                <div
+                  className="preview-summary event-markdown"
+                  ref={measureSummary}
+                  data-clamped={clamped || undefined}
+                >
                   <MarkdownText text={summary} />
                 </div>
               ) : (
-                <p className="preview-summary">
+                <p className="preview-summary" ref={measureSummary} data-clamped={clamped || undefined}>
                   {summary.slice(0, 600)}
                   {summary.length > 600 ? '…' : ''}
                 </p>
@@ -119,6 +121,29 @@ export function EventPreview({
                 <p>Interactive chart and full data in the post</p>
               </figure>
             )}
+            {(clamped || hidesMore) && (
+              <div className="preview-continue">
+                <Button
+                  ref={continueRef}
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={false}
+                  aria-controls={contentId}
+                  onClick={() => {
+                    // The button leaves with the cut; reading goes on from the top of the post.
+                    flushSync(() => setExpanded(true))
+                    ref.current?.focus({ preventScroll: true })
+                  }}
+                >
+                  {/* One span: the button is a flex row and would put its gap between the pieces. */}
+                  <span>
+                    Continue reading
+                    <span className="visually-hidden"> {title || `${event.actor.name}’s post`}</span>
+                    {minutes >= 2 && ` · ${minutes} min`}
+                  </span>
+                </Button>
+              </div>
+            )}
           </>
         )}
         {listed.length > 0 && (
@@ -137,22 +162,25 @@ export function EventPreview({
         )}
       </div>
       {footer(
-        <button
-          type="button"
-          className="post-read-toggle"
-          aria-label={expanded ? 'Collapse post' : 'Read full post'}
-          title={expanded ? 'Collapse post' : 'Read full post'}
-          aria-expanded={expanded}
-          aria-controls={contentId}
-          onClick={() => {
-            if (expanded && ref.current && ref.current.getBoundingClientRect().top < 0)
-              ref.current.scrollIntoView({ block: 'start' })
-            setExpanded(!expanded)
-          }}
-        >
-          {expanded ? <ChevronUp size={18} aria-hidden="true" /> : <BookOpen size={18} aria-hidden="true" />}
-          <span>{expanded ? 'Collapse' : 'Read'}</span>
-        </button>,
+        expanded && (
+          <button
+            type="button"
+            className="post-read-toggle"
+            aria-label="Collapse post"
+            title="Collapse post"
+            aria-expanded
+            aria-controls={contentId}
+            onClick={() => {
+              if (ref.current && ref.current.getBoundingClientRect().top < 0)
+                ref.current.scrollIntoView({ block: 'start' })
+              flushSync(() => setExpanded(false))
+              continueRef.current?.focus({ preventScroll: true })
+            }}
+          >
+            <ChevronUp size={18} aria-hidden="true" />
+            <span>Collapse</span>
+          </button>
+        ),
       )}
     </>
   )

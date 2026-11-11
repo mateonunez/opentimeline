@@ -305,9 +305,6 @@
     padding: 6px 8px;
     font-size: var(--text-xs);
   }
-  .live-post-actions .action-label {
-    display: none;
-  }
   .live-post-actions > button svg {
     width: 17px;
     height: 17px;

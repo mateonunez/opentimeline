@@ -50,7 +50,7 @@ export function LiveTopbar({
 }: {
   /** A space's page names the space in a breadcrumb under Spaces (ADR 0073). */
   space?: string
-  /** A story page in the feed's frame (Stories in the feed preview) names its kind in a breadcrumb under Timeline. */
+  /** A story page, in the feed's frame (ADR 0070), names its kind in a breadcrumb under Timeline. */
   story?: string
   mobileSearchOpen: boolean
   setMobileSearchOpen: (open: boolean) => void

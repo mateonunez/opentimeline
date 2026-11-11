@@ -131,14 +131,11 @@ export function PersonalSettings({
   people,
   actorId,
   canEdit,
-  digest = false,
   keyboardTriage = false,
 }: {
   people: Person[]
   actorId: string
   canEdit: boolean
-  /** The Twice-a-day digest preview is on (ADR 0047). */
-  digest?: boolean
   /** The keyboard-triage preview is on: offer its layout. */
   keyboardTriage?: boolean
 }) {
@@ -215,45 +212,6 @@ export function PersonalSettings({
                   <option value="none">No notifications</option>
                 </NativeSelect>
               </label>
-              {digest && (
-                <fieldset className="delivery-choice">
-                  <legend>Deliver notifications</legend>
-                  <div className="segmented">
-                    {(
-                      [
-                        ['immediate', 'As they arrive'],
-                        ['digest', 'Twice a day'],
-                      ] as const
-                    ).map(([value, label]) => (
-                      <label key={value}>
-                        <input
-                          type="radio"
-                          name="notification-delivery"
-                          value={value}
-                          aria-describedby="delivery-help"
-                          checked={(prefs.notificationDelivery ?? 'immediate') === value}
-                          onChange={() =>
-                            setPrefs({
-                              ...prefs,
-                              notificationDelivery: value,
-                              // The slots follow the zone of the browser where the digest was chosen.
-                              ...(value === 'digest'
-                                ? { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }
-                                : {}),
-                            })
-                          }
-                        />
-                        {label}
-                      </label>
-                    ))}
-                  </div>
-                  <span className="field-help" id="delivery-help">
-                    {prefs.notificationDelivery === 'digest'
-                      ? `Following collects what moved and delivers it at 09:00 and 18:00 (${prefs.timeZone}). Mentions, replies to you, questions for you and Needs you still arrive at once. Nothing is lost or marked read while it waits.`
-                      : 'Every notification reaches the bell as it arrives. Twice a day collects them and delivers them at 09:00 and 18:00 in your time zone.'}
-                  </span>
-                </fieldset>
-              )}
               <label>
                 Muted topics
                 <Input maxLength={4800} value={mutedTopics} onChange={(e) => setMutedTopics(e.target.value)} />

@@ -60,9 +60,3 @@ export function openFor(expiresAt: string, now = Date.now()) {
       ? `${Math.round(minutes / 60)} h`
       : `${Math.round(minutes / 1440)} days`
 }
-/** A slot's wall-clock time ("18:00") in the reader's own zone; for client-fetched values only, never SSR text. */
-export function clockTime(value: string, timeZone: string) {
-  return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }).format(
-    new Date(value),
-  )
-}

@@ -36,7 +36,6 @@
 | Information ACK | Explicit, removable acknowledgement of a specific event; no approval or execution authority. |
 | Inbox notification | Recipient-scoped local record committed once with publication, not external delivery. |
 | Following | The bell's view: one row per story that moved for you, from subscriptions, mentions and direct replies. Reading a story reads its notifications. |
-| Digest delivery | A reader's choice to have Following delivered at 09:00 and 18:00 local time. A notification waits until the next slot unless it is addressed to the reader; waiting changes what is shown, never what is recorded (ADR 0047). |
 | Suspension | Membership access blocked and tokens revoked, without erasing prior contributions. |
 | Feed selection | A bounded, explained set of conversation entrances for one reader; not every unread event or an ACK queue. |
 | Reading session | A short-lived reader/organization-bound order of IDs and reasons. Pagination preserves order; visibility stays live. |

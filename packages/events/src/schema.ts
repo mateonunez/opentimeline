@@ -181,11 +181,7 @@ export const PreferencesInput = object({
   mutedTopics: Type.Array(text(48), { maxItems: 100, uniqueItems: true }),
   /** Use this reader's own reading of stories to tune their For you (default on). Omitted keeps the stored choice. */
   readingSignals: Type.Optional(Type.Boolean()),
-  /** `digest` delivers Following at 09:00 and 18:00 in `timeZone` (ADR 0047). Omitted keeps the stored choice. */
-  notificationDelivery: Type.Optional(Type.Union([Type.Literal('immediate'), Type.Literal('digest')])),
-  /** An IANA zone name such as `Europe/Rome`, required with `digest`. Omitted keeps the stored zone. */
-  timeZone: Type.Optional(text(64)),
-  /** Letters the keyboard-triage preview uses to move between cards (default qwerty). Omitted keeps the stored choice. */
+  /** Letters keyboard triage uses to move between cards (default qwerty). Omitted keeps the stored choice. */
   keyboardLayout: Type.Optional(Type.Union([Type.Literal('qwerty'), Type.Literal('colemak')])),
 })
 export type Preferences = Static<typeof PreferencesInput>
@@ -199,27 +195,6 @@ export interface FeaturePreview {
 }
 /** Personal previews on trial (ADR 0021). Empty between trials: an empty union validates no key, so a PUT is a 400. */
 export const featurePreviewCatalog: readonly FeaturePreview[] = [
-  {
-    key: 'digest',
-    name: 'Twice-a-day digest',
-    description:
-      'Following can collect what moved and deliver it at 09:00 and 18:00 in your time zone. Choose it in Personal settings. Mentions, replies to you and questions for you still arrive at once.',
-    defaultEnabled: false,
-  },
-  {
-    key: 'reading-lab',
-    name: 'Reading lab',
-    description:
-      'An experiment for story pages: the body in a serif reading face, the outline of a long report beside the text, and replies in a side panel you open from the story.',
-    defaultEnabled: false,
-  },
-  {
-    key: 'story-in-feed',
-    name: 'Stories in the feed',
-    description:
-      'An experiment for story pages: a story keeps the Timeline’s top bar, with search, and its right rail, and reads in the feed’s column.',
-    defaultEnabled: false,
-  },
   {
     key: 'follow-space',
     name: 'Follow a space',
@@ -1026,24 +1001,10 @@ export interface FollowingItem {
   contributors: string[]
   subscribed: boolean
 }
-/** What the twice-a-day digest holds back and when it delivers it (ADR 0047). Times are ISO instants. */
-export interface FollowingDigest {
-  timeZone: string
-  /** The slot before `lastDelivery`: the digest that just arrived covers what moved between the two. */
-  previousDelivery: string
-  lastDelivery: string
-  nextDelivery: string
-  /** Stories with unread notifications from between `previousDelivery` and `lastDelivery`. */
-  delivered: number
-  /** Stories with unread notifications waiting for `nextDelivery`, the newest 20 as rows. Listing them reads nothing. */
-  waiting: { stories: number; items: FollowingItem[] }
-}
 export interface Following {
   items: FollowingItem[]
   nextCursor: string | null
   unread: number
-  /** Present only in digest mode; `items` and `unread` then count delivered notifications only. */
-  digest?: FollowingDigest
 }
 export interface Inbox {
   items: InboxItem[]
@@ -1053,10 +1014,6 @@ export interface Inbox {
 export interface InboxStatus {
   unread: number
   capped: boolean
-  /** Digest mode only (ADR 0047): unread notifications held for `nextDelivery`, at most 100, not in `unread`. */
-  waiting?: number
-  nextDelivery?: string
-  timeZone?: string
 }
 export interface Credential {
   scopes?: TokenScope[] | null

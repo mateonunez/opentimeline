@@ -1,6 +1,6 @@
 'use client'
 import type { Feed, Person, Principal, TimelineEvent } from '@opentimeline/events'
-import { credentialAllows, featurePreviewState } from '@opentimeline/events'
+import { credentialAllows } from '@opentimeline/events'
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -8,19 +8,15 @@ import {
   Heart,
   MessageCircle,
   MessagesSquare,
-  Moon,
   Pencil,
-  Sun,
   Trash2,
   X,
 } from 'lucide-react'
-import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
 import { includeAskAnswers, refreshAskReplies } from '@/lib/ask-replies'
 import { clientApi } from '@/lib/client-api'
 import { withoutRunNoise } from '@/lib/conversation-replies'
 import { appendFeedPage } from '@/lib/feed-state'
-import { recordPreviewUse } from '@/lib/preview-usage'
 import { readingMinutes } from '@/lib/reading-time'
 import { routes } from '@/lib/routes'
 import { AppSidebar } from './app-sidebar'
@@ -42,12 +38,9 @@ import { EventContent } from './event-content'
 import { EventContext } from './event-context'
 import { EventMentions } from './event-mentions'
 import { EventTime } from './event-time'
-import { InboxIndicator } from './inbox'
-import { KeyboardTriage } from './keyboard-triage'
 import { OrganizationRail } from './live-timeline-feed'
 import { LiveTopbar } from './live-timeline-shell'
 import { PersonAvatar } from './person-avatar'
-import { OutlineRail } from './reading-lab'
 import { ReadingProgress } from './reading-progress'
 import { ReadingTracker } from './reading-tracker'
 import { followContribution } from './search-navigation'
@@ -83,26 +76,19 @@ export function EventPage({
   useEffect(() => {
     if (window.location.hash === '#page-reply-composer') setComposing(true)
   }, [])
-  // Reading lab (preview, ADR 0057): a serif reading face, the outline beside the text, replies in a side panel.
-  const lab = featurePreviewState(principal.featurePreviews)['reading-lab']
+  // The reading face, with replies in a side panel (ADR 0057, standard since ADR 0074).
   const [drawer, setDrawer] = useState(false)
   const drawerTrigger = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    if (!lab) return
-    recordPreviewUse('reading-lab')
     // A link to a reply, the replies or the reply box opens the panel it lives in.
     const hash = window.location.hash.slice(1)
     if (hash && (hash === 'replies' || document.getElementById(hash)?.closest('#replies'))) setDrawer(true)
-  }, [lab])
-  // Stories in the feed (preview): the story keeps the feed's top bar and right rail, in the feed's column.
-  const feedFrame = featurePreviewState(principal.featurePreviews)['story-in-feed']
+  }, [])
+  // The story keeps the feed's top bar and right rail, in the feed's column (ADR 0070, standard since ADR 0074).
   const [query, setQuery] = useState(''),
     [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const searchInput = useRef<HTMLInputElement>(null),
     searchToggle = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (feedFrame) recordPreviewUse('story-in-feed')
-  }, [feedFrame])
   useEffect(() => {
     if (!drawer) return
     function close(event: KeyboardEvent) {
@@ -166,7 +152,7 @@ export function EventPage({
   const canWrite = principal.actor.role !== 'reader' && credentialAllows(principal, 'publish')
   function focusComposer() {
     setComposing(true)
-    if (lab) setDrawer(true)
+    setDrawer(true)
     requestAnimationFrame(() => {
       const input = document.querySelector<HTMLTextAreaElement>('#page-reply-composer .compose-writing-input')
       input?.scrollIntoView({ block: 'center' })
@@ -237,41 +223,39 @@ export function EventPage({
   )
   return (
     // The story sits in the timeline's shell: navigation on the left, the reading across the whole workspace (ADR 0056).
-    <div className={`timeline-app live-app story-app${feedFrame ? ' story-in-feed' : ''}`} data-theme={theme}>
+    <div className="timeline-app live-app story-app story-in-feed" data-theme={theme}>
       <AppSidebar principal={principal} onError={setError} />
       <div className="workspace live-columns">
-        {feedFrame && (
-          <LiveTopbar
-            story={kind}
-            mobileSearchOpen={mobileSearchOpen}
-            setMobileSearchOpen={setMobileSearchOpen}
-            link={routes.view}
-            view="home"
-            searching={false}
-            feedView
-            peopleFilter="all"
-            initialSearchFilters={{
-              authorId: '',
-              kind: '',
-              topic: '',
-              order: '',
-              relatedTo: '',
-              conversationId: '',
-              space: '',
-            }}
-            searchInput={searchInput}
-            searchToggle={searchToggle}
-            query={query}
-            setQuery={setQuery}
-            principal={principal}
-            people={people}
-            theme={theme}
-            setTheme={setTheme}
-          />
-        )}
+        <LiveTopbar
+          story={kind}
+          mobileSearchOpen={mobileSearchOpen}
+          setMobileSearchOpen={setMobileSearchOpen}
+          link={routes.view}
+          view="home"
+          searching={false}
+          feedView
+          peopleFilter="all"
+          initialSearchFilters={{
+            authorId: '',
+            kind: '',
+            topic: '',
+            order: '',
+            relatedTo: '',
+            conversationId: '',
+            space: '',
+          }}
+          searchInput={searchInput}
+          searchToggle={searchToggle}
+          query={query}
+          setQuery={setQuery}
+          principal={principal}
+          people={people}
+          theme={theme}
+          setTheme={setTheme}
+        />
         <main
-          className={`standalone-event reading-view live-feed-column${lab ? ' reading-lab' : ''}`}
-          data-replies={lab ? (drawer ? 'open' : 'closed') : undefined}
+          className="standalone-event reading-view live-feed-column reading-lab"
+          data-replies={drawer ? 'open' : 'closed'}
           data-theme={theme}
           onClickCapture={(event) => followContribution(event, returnTo ?? null, resume)}
         >
@@ -286,16 +270,8 @@ export function EventPage({
             >
               <ArrowLeft size={20} />
             </a>
-            {/* In the feed's frame the top bar names the kind and holds the bell, keyboard and theme. */}
-            {!feedFrame && (
-              <a className="reading-brand" href="/" aria-label={`${principal.organization.name} timeline`}>
-                <Image src="/assets/timeline-mark.svg" width={28} height={28} alt="" />
-                <span>{kind}</span>
-              </a>
-            )}
+            {/* The feed's top bar names the kind and holds the bell, keyboard and theme. */}
             <div className="conversation-header-actions">
-              {!feedFrame && <InboxIndicator href={routes.view('inbox')} />}
-              {!feedFrame && <KeyboardTriage />}
               <ContributionMenu
                 event={currentEvent}
                 label="Conversation options"
@@ -317,16 +293,6 @@ export function EventPage({
                     </button>
                   )}
               </ContributionMenu>
-              {!feedFrame && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-                  onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                >
-                  {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-                </Button>
-              )}
             </div>
             <ReadingProgress target="contribution" />
           </div>
@@ -456,24 +422,22 @@ export function EventPage({
                       <span className="action-label">{currentEvent.saved ? 'Saved' : 'Save'}</span>
                     </Button>
                   </ButtonGroup>
-                  {lab && (
-                    <Button
-                      ref={drawerTrigger}
-                      variant="ghost"
-                      size="sm"
-                      className="reading-drawer-toggle post-conversation"
-                      aria-expanded={drawer}
-                      aria-controls="replies"
-                      onClick={() => {
-                        setDrawer(!drawer)
-                        // The panel is focusable once it is visible again; then the reader lands on its heading.
-                        if (!drawer) setTimeout(() => document.getElementById('replies-title')?.focus(), 60)
-                      }}
-                    >
-                      <MessagesSquare size={18} aria-hidden="true" />
-                      <span>{replyCount ? `Replies · ${replyCount}` : 'Replies'}</span>
-                    </Button>
-                  )}
+                  <Button
+                    ref={drawerTrigger}
+                    variant="ghost"
+                    size="sm"
+                    className="reading-drawer-toggle post-conversation"
+                    aria-expanded={drawer}
+                    aria-controls="replies"
+                    onClick={() => {
+                      setDrawer(!drawer)
+                      // The panel is focusable once it is visible again; then the reader lands on its heading.
+                      if (!drawer) setTimeout(() => document.getElementById('replies-title')?.focus(), 60)
+                    }}
+                  >
+                    <MessagesSquare size={18} aria-hidden="true" />
+                    <span>{replyCount ? `Replies · ${replyCount}` : 'Replies'}</span>
+                  </Button>
                 </fieldset>
                 {signalError && (
                   <p className="form-error" role="alert">
@@ -483,8 +447,6 @@ export function EventPage({
                 <div className="reading-body">
                   <EventContent content={currentEvent.content} edition={currentEvent.readingEdition} full outline />
                 </div>
-                {/* The feed's frame has no margin for the outline rail; the outline stays a disclosure there. */}
-                {lab && !feedFrame && <OutlineRail target="contribution" />}
               </>
             )}
             <EventMentions event={currentEvent} people={people} />
@@ -505,20 +467,18 @@ export function EventPage({
               <h2 id="replies-title" tabIndex={-1}>
                 {replyCount ? `Replies · ${replyCount}` : 'Replies'}
               </h2>
-              {lab && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="reading-drawer-close"
-                  aria-label="Close replies"
-                  onClick={() => {
-                    setDrawer(false)
-                    drawerTrigger.current?.focus()
-                  }}
-                >
-                  <X size={18} aria-hidden="true" />
-                </Button>
-              )}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="reading-drawer-close"
+                aria-label="Close replies"
+                onClick={() => {
+                  setDrawer(false)
+                  drawerTrigger.current?.focus()
+                }}
+              >
+                <X size={18} aria-hidden="true" />
+              </Button>
             </div>
             <ConversationUpdates key={`updates-${currentEvent.id}`} eventId={currentEvent.id} />
             {!replyTarget && !currentEvent.deleted && canWrite && replyComposer}
@@ -632,14 +592,12 @@ export function EventPage({
             )}
           </Dialog>
         </main>
-        {feedFrame && (
-          <OrganizationRail
-            principal={principal}
-            people={people}
-            items={[currentEvent, ...replies.items]}
-            link={routes.view}
-          />
-        )}
+        <OrganizationRail
+          principal={principal}
+          people={people}
+          items={[currentEvent, ...replies.items]}
+          link={routes.view}
+        />
       </div>
     </div>
   )

@@ -1,5 +1,4 @@
 import type pg from 'pg'
-import { delivered, readerDigest } from './digest.ts'
 import { storyTitle } from './reading.ts'
 import { attempt, TimelineError } from './result.ts'
 import {
@@ -102,22 +101,11 @@ export function createInbox({ pool, getRaw }: Core) {
       }),
     inboxStatus: (p: Principal) =>
       attempt(async (): Promise<InboxStatus> => {
-        const digest = await readerDigest(pool, p)
-        const unread = (held: boolean) =>
-          `SELECT count(*) FROM (SELECT 1 FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable}${spaceRows(p)} AND ${held ? 'NOT ' : ''}${delivered('$3')} LIMIT 100) r`
         const r = await pool.query(
-          `SELECT (${unread(false)})::int AS unread${digest ? `,(${unread(true)})::int AS waiting` : ''}`,
-          [p.organization.id, p.actor.id, digest?.last ?? null],
+          `SELECT count(*)::int AS unread FROM (SELECT 1 FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable}${spaceRows(p)} LIMIT 100) r`,
+          [p.organization.id, p.actor.id],
         )
-        const status = { unread: r.rows[0].unread as number, capped: r.rows[0].unread === 100 }
-        return digest
-          ? {
-              ...status,
-              waiting: r.rows[0].waiting,
-              nextDelivery: digest.next.toISOString(),
-              timeZone: digest.timeZone,
-            }
-          : status
+        return { unread: r.rows[0].unread as number, capped: r.rows[0].unread === 100 }
       }),
     inbox: (p: Principal, cursor?: string) =>
       attempt(async (): Promise<Inbox> => {
@@ -160,25 +148,21 @@ export function createInbox({ pool, getRaw }: Core) {
     following: (p: Principal, cursor?: string) =>
       attempt(async (): Promise<Following> => {
         if (cursor && !validSequence(cursor)) throw new TimelineError('INVALID_CURSOR', 'Invalid following cursor.')
-        const digest = await readerDigest(pool, p)
-        // Delivered stories page by cursor; in digest mode the stories still waiting for the next slot are listed apart.
-        const stories = (waiting: boolean) =>
+        const stories = () =>
           pool.query(
             // The newest 5,000 records bound the grouping, however long a reader's history grows.
             `WITH recent AS (
-            SELECT n.*,${delivered('$4')} AS delivered FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2${spaceRows(p)} ORDER BY n.sequence DESC LIMIT ${followingWindow}
+            SELECT n.* FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2${spaceRows(p)} ORDER BY n.sequence DESC LIMIT ${followingWindow}
           ), g AS (
             SELECT n.conversation_id,max(n.sequence) AS position,
               count(*) FILTER (WHERE n.read_at IS NULL)::int AS unread,
               COALESCE(bool_or(n.reason='mention') FILTER (WHERE n.read_at IS NULL),false) AS mentioned,
               COALESCE(bool_or(parent.actor_id=n.actor_id) FILTER (WHERE n.read_at IS NULL),false) AS replied,
-              (array_agg(DISTINCT a.name) FILTER (WHERE n.read_at IS NULL))[1:3] AS contributors,
-              count(*) OVER ()::int AS stories
+              (array_agg(DISTINCT a.name) FILTER (WHERE n.read_at IS NULL))[1:3] AS contributors
             FROM recent n
             JOIN events e ON e.organization_id=n.organization_id AND e.id=n.event_id AND ${visible('e', '$2')}
             JOIN actors a ON a.id=e.actor_id
             LEFT JOIN events parent ON parent.organization_id=e.organization_id AND parent.id=e.parent_id
-            WHERE CASE WHEN $5::boolean THEN NOT n.delivered AND n.read_at IS NULL ELSE n.delivered END
             GROUP BY n.conversation_id HAVING max(n.sequence)<$3
             ORDER BY position DESC LIMIT 21)
           SELECT g.*,g.position::text AS cursor,latest.reason,e.id AS event_id,e.sequence::text AS event_sequence,e.created_at,
@@ -194,13 +178,7 @@ export function createInbox({ pool, getRaw }: Core) {
           LEFT JOIN LATERAL (SELECT r.presentation,r.activity,r.content,r.deleted_at FROM events r WHERE r.organization_id=$1 AND r.conversation_id=g.conversation_id AND r.parent_id IS NULL ORDER BY r.sequence DESC LIMIT 1) root ON true
           LEFT JOIN conversation_states cs ON cs.organization_id=$1 AND cs.actor_id=$2 AND cs.conversation_id=g.conversation_id
           ORDER BY g.position DESC`,
-            [
-              p.organization.id,
-              p.actor.id,
-              waiting ? '9223372036854775807' : (cursor ?? '9223372036854775807'),
-              digest?.last ?? null,
-              waiting,
-            ],
+            [p.organization.id, p.actor.id, cursor ?? '9223372036854775807'],
           )
         const item = (row: pg.QueryResultRow): FollowingItem => {
           const unread = row.unread > 0
@@ -236,15 +214,11 @@ export function createInbox({ pool, getRaw }: Core) {
             subscribed: row.subscribed,
           }
         }
-        const [r, held, count] = await Promise.all([
-          stories(false),
-          digest ? stories(true) : null,
-          // The digest that just arrived covers the stories that moved between the two latest slots.
+        const [r, count] = await Promise.all([
+          stories(),
           pool.query(
-            `SELECT count(*) FILTER (WHERE ${delivered('$3')})::int AS unread,
-              count(DISTINCT n.conversation_id) FILTER (WHERE n.created_at>=$4::timestamptz AND n.created_at<$3::timestamptz)::int AS arrived
-            FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable}${spaceRows(p)}`,
-            [p.organization.id, p.actor.id, digest?.last ?? null, digest?.previous ?? null],
+            `SELECT count(*)::int AS unread FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable}${spaceRows(p)}`,
+            [p.organization.id, p.actor.id],
           ),
         ])
         const rows = r.rows.slice(0, 20)
@@ -252,28 +226,14 @@ export function createInbox({ pool, getRaw }: Core) {
           items: rows.map(item),
           nextCursor: r.rows.length > 20 ? rows[rows.length - 1].cursor : null,
           unread: count.rows[0].unread,
-          ...(digest && held
-            ? {
-                digest: {
-                  timeZone: digest.timeZone,
-                  previousDelivery: digest.previous.toISOString(),
-                  lastDelivery: digest.last.toISOString(),
-                  nextDelivery: digest.next.toISOString(),
-                  delivered: count.rows[0].arrived,
-                  waiting: { stories: held.rows[0]?.stories ?? 0, items: held.rows.slice(0, 20).map(item) },
-                },
-              }
-            : {}),
         }
       }),
     readNotifications: (p: Principal, through: string, conversationId?: string) =>
       attempt(async () => {
         if (!validSequence(through)) throw new TimelineError('INVALID_CURSOR', 'Invalid inbox cursor.')
-        // In digest mode a notification still waiting for its slot stays unread: the reader has not been shown it.
-        const digest = await readerDigest(pool, p)
         await pool.query(
-          `UPDATE notifications n SET read_at=now() WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.sequence<=$3 AND n.read_at IS NULL AND ($4::uuid IS NULL OR n.conversation_id=$4) AND ${delivered('$5')}`,
-          [p.organization.id, p.actor.id, through, conversationId ?? null, digest?.last ?? null],
+          `UPDATE notifications n SET read_at=now() WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.sequence<=$3 AND n.read_at IS NULL AND ($4::uuid IS NULL OR n.conversation_id=$4)`,
+          [p.organization.id, p.actor.id, through, conversationId ?? null],
         )
         return { readThrough: through }
       }),

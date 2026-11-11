@@ -1,10 +1,17 @@
 import type { Space } from '@opentimeline/events'
 
-/** Where the sidebar remembers whether its spaces list is collapsed, per browser. */
-export const sidebarSpacesKey = 'timeline:sidebar-spaces'
+/** The cookie where the sidebar remembers whether its spaces list is folded, so the server renders it that way. */
+export const sidebarSpacesCookie = 'timeline_sidebar_spaces'
 
-/** The sidebar's spaces list starts open on a space's page, and elsewhere as the viewer last left it (open by default). */
-export const sidebarSpacesOpen = (stored: string | null, onSpace: boolean) => onSpace || stored !== 'collapsed'
+/** Where earlier versions kept that choice, per browser; read once to carry it into the cookie. */
+export const legacySidebarSpacesKey = 'timeline:sidebar-spaces'
+
+/** The sidebar's spaces list is open unless the viewer folded it; navigating never changes it. */
+export const sidebarSpacesOpen = (stored: string | null | undefined) => stored !== 'collapsed'
+
+/** The cookie that remembers the viewer's choice for a year, on every page. */
+export const sidebarSpacesSetCookie = (open: boolean) =>
+  `${sidebarSpacesCookie}=${open ? 'expanded' : 'collapsed'}; Path=/; Max-Age=31536000; SameSite=Lax`
 
 /**
  * What switching a space's visibility does to who reads it, said before it happens (ADR 0073); null when it stays.

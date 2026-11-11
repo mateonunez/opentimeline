@@ -7,6 +7,7 @@ import { AccessRequired } from '@/components/access-required'
 import { LiveTimeline } from '@/components/live-timeline'
 import { serverApi } from '@/lib/api'
 import { parseTimelinePath, profileSearch, routes, spaceSlugPattern } from '@/lib/routes'
+import { sidebarSpacesCookie, sidebarSpacesOpen } from '@/lib/spaces'
 export const dynamic = 'force-dynamic'
 type Props = {
   params: Promise<{ path?: string[] }>
@@ -49,7 +50,8 @@ export default async function Page({ params, searchParams }: Props) {
     segments = (await params).path ?? []
   const route = parseTimelinePath(segments)
   if (!route) notFound()
-  const savedTheme = (await cookies()).get('timeline_theme')?.value
+  const jar = await cookies()
+  const savedTheme = jar.get('timeline_theme')?.value
   const theme = (query.theme ?? savedTheme) === 'light' ? 'light' : 'dark'
   const searching = route.view === 'search'
   const view = searching ? 'home' : route.view
@@ -126,6 +128,7 @@ export default async function Page({ params, searchParams }: Props) {
         initialView={view}
         initialSettingsSection={route.section}
         initialTheme={theme}
+        initialSpacesOpen={sidebarSpacesOpen(jar.get(sidebarSpacesCookie)?.value)}
         initialQuery={q}
         initialProfileId={profileId || undefined}
         initialSearchFilters={filters}

@@ -4,7 +4,7 @@ import { credentialAllows, type Principal, type Space } from '@opentimeline/even
 import { Bell, Bookmark, ChevronRight, House, Layers3, Plus, Settings2, Users } from 'lucide-react'
 import { type MouseEvent, useEffect, useId, useState } from 'react'
 import { routes } from '@/lib/routes'
-import { sidebarSpacesKey, sidebarSpacesOpen } from '@/lib/spaces'
+import { legacySidebarSpacesKey, sidebarSpacesCookie, sidebarSpacesSetCookie } from '@/lib/spaces'
 import { Brand } from './brand'
 import { NavUser } from './nav-user'
 import { readable, SpaceMark } from './spaces'
@@ -29,6 +29,7 @@ export function AppSidebar({
   onError,
   spaces = [],
   activeSpace,
+  initialSpacesOpen = true,
 }: {
   principal: Principal
   active?: string
@@ -36,6 +37,8 @@ export function AppSidebar({
   spaces?: Space[]
   /** The slug of the space page being shown. */
   activeSpace?: string
+  /** Whether the spaces list is open, from the viewer's cookie, so the first render already matches their choice. */
+  initialSpacesOpen?: boolean
   /** Opens the composer in place; without it, New post goes to For you's composer. */
   onCompose?: (event: MouseEvent<HTMLAnchorElement>) => void
   onError: (message: string) => void
@@ -44,27 +47,28 @@ export function AppSidebar({
   const canWrite = principal.actor.role !== 'reader' && credentialAllows(principal, 'publish')
   const shown = spaces.filter(readable)
   const listId = useId()
-  // Server and first client render agree on open; the remembered choice applies once mounted. `animate` keeps that
-  // first adjustment instant, so only the viewer's own toggles slide.
-  const [open, setOpen] = useState(true),
+  // Only the chevron changes this; the server already rendered the viewer's choice. `animate` keeps the one-time
+  // carry-over of an older stored choice instant, so only the viewer's own toggles slide.
+  const [open, setOpen] = useState(initialSpacesOpen),
     [animate, setAnimate] = useState(false)
   useEffect(() => {
-    let stored: string | null = null
+    if (document.cookie.split('; ').some((c) => c.startsWith(`${sidebarSpacesCookie}=`))) return
     try {
-      stored = localStorage.getItem(sidebarSpacesKey)
+      const stored = localStorage.getItem(legacySidebarSpacesKey)
+      if (!stored) return
+      localStorage.removeItem(legacySidebarSpacesKey)
+      // biome-ignore lint/suspicious/noDocumentCookie: non-sensitive SSR preference also supports browsers without Cookie Store
+      document.cookie = sidebarSpacesSetCookie(stored !== 'collapsed')
+      setOpen(stored !== 'collapsed')
     } catch {
-      // Blocked storage only means the list starts open.
+      // Blocked storage has nothing to carry over.
     }
-    setOpen(sidebarSpacesOpen(stored, Boolean(activeSpace)))
-  }, [activeSpace])
+  }, [])
   const toggle = () => {
     setAnimate(true)
     setOpen(!open)
-    try {
-      localStorage.setItem(sidebarSpacesKey, open ? 'collapsed' : 'expanded')
-    } catch {
-      // The choice still holds for this page.
-    }
+    // biome-ignore lint/suspicious/noDocumentCookie: non-sensitive SSR preference also supports browsers without Cookie Store
+    document.cookie = sidebarSpacesSetCookie(!open)
   }
   return (
     <aside className="sidebar" aria-label="Workspace navigation">

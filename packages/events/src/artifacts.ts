@@ -38,10 +38,10 @@ export function createArtifacts(
   blobs: BlobStore,
   secret: string | undefined = process.env.TIMELINE_ARTIFACT_SECRET,
 ) {
-  if (secret !== undefined && secret.length < 32)
-    throw new Error('TIMELINE_ARTIFACT_SECRET must be at least 32 characters.')
+  // Compose passes an unset variable as an empty string; that means no secret, not a short one.
+  if (secret && secret.length < 32) throw new Error('TIMELINE_ARTIFACT_SECRET must be at least 32 characters.')
   // Without a configured secret, links work only on the API process that signed them.
-  const key = secret ?? randomBytes(32)
+  const key = secret || randomBytes(32)
   async function find(p: Principal, id: string) {
     const found = await pool.query(
       `SELECT a.media_type,a.filename,a.byte_size,a.artifact_text,a.artifact_truncated FROM assets a

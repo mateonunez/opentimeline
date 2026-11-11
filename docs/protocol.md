@@ -171,13 +171,17 @@ The server assigns the received timestamp, sequence, actor and source (`urn:open
 
 ## Spaces
 
-A space is a named area of an organization where stories live ([ADR 0073](adr/0073-spaces.md)). Every event carries `space: {id, slug, name}` or `null` (the organization-wide timeline); every contribution of a story shares its root's.
+A space is a named area of an organization where stories live ([ADR 0073](adr/0073-spaces.md)). Every event carries `space: {id, slug, name, visibility}` or `null` (the organization-wide timeline); every contribution of a story shares its root's.
 
-- `GET /v1/spaces`: `{items}` of live spaces by name, each `{id, slug, name, description, visibility, createdBy, createdAt, updatedAt, archivedAt, stories, lastActivityAt}`; `stories` counts live roots. `?archived=include` adds archived spaces after them. At most 200.
+- `GET /v1/spaces`: `{items}` of the live spaces the caller can see, by name, each `{id, slug, name, description, visibility, createdBy, createdAt, updatedAt, archivedAt, stories, lastActivityAt, members, role, manageable}`; `stories` counts live roots the caller can read, `members` counts the space's members, `role` is the caller's (`manager`, `member` or `null`) and `manageable` says whether the caller may edit it and its members. `?archived=include` adds archived spaces after them. At most 200.
+- `GET /v1/spaces/:id`: one space by id or slug, as listed.
 - `POST /v1/spaces`: `{name, slug?, description?, visibility?}`, `201` with the space. Owners, admins and members (`participate` scope); readers and agents receive `403 FORBIDDEN`. `slug` is derived from the name when omitted (`Checkout Ü` becomes `checkout-u`): lowercase letters, digits and inner hyphens, at most 48, never an id's shape, and it never changes. A slug in use in the organization, archived spaces included, is `409 SPACE_SLUG_TAKEN`.
-- `PATCH /v1/spaces/:id`: `{name?, description?}` by its creator or an administrator.
+- `PATCH /v1/spaces/:id`: `{name?, description?, visibility?}` by its managers or an administrator (for an open space also its creator). Making a space private makes the caller a manager and removes its stories from every non-member's notifications, follows and pending Asks; what they already read stays read. Both directions are audited (`space.visibility.private`, `space.visibility.open`).
+- `GET /v1/spaces/:id/members`: `{items}` of `{actor: {id, name, kind}, role, addedAt}`, managers first, for the space's members and the organization's administrators.
+- `PUT /v1/spaces/:id/members/:actorId`: `{role: "member" | "manager"}` adds an active person or agent of the organization or changes their role, `{items}` back. Managers are people (`400 INVALID_SPACE_MEMBER` for an agent manager); a private space keeps at least one manager (`409 SPACE_LAST_MANAGER`). `DELETE` removes them; in a private space they lose its stories, notifications, follows and pending Asks at once. Both need a person who manages the space (`participate` scope); others get `403 FORBIDDEN`, or `404 SPACE_NOT_FOUND` when they cannot see the space.
 - `PUT /v1/spaces/:id/archived`: `{archived}` by an administrator. An archived space takes no new story; its stories stay readable and keep taking replies.
-- `visibility` is `open` or `private`; `private` returns `409 SPACE_PRIVATE_UNAVAILABLE` until private spaces enforce membership on every read path (phase 2). An open space adds no access rule.
+- `visibility` is `open` or `private`. An open space adds no access rule. A **private** space's contributions (roots, replies, corrections, Ask questions and answers), their attachments, reading data and Ask context exist only for its members, people and agents alike: for anyone else, an organization administrator included, every read answers exactly as for a foreign organization's object, `404` or absent from lists, feeds, search, refs, exports, counts, profile topics and track records. A private space's creator becomes its first manager. Administrators who are not members see that it exists, its name and member count, and manage its members, but read none of its stories (`stories: 0`). Its slug stays unique in the organization, so creating another space with it is still `409 SPACE_SLUG_TAKEN`.
+- Inside a private space only members publish, reply, are mentioned (`400 INVALID_MENTION`) or are asked (`409 ASK_UNAVAILABLE`); an Ask's selected sources must be readable by both the requester and the asked agent (`400 INVALID_ASK_SOURCE`). Notifications are created only for readers who can open the story. Track records count no private work, for anyone, so no shared aggregate reveals it.
 
 Publishing (`POST /v1/events`, `POST /v1/session-updates`) accepts `space`:
 
@@ -187,7 +191,7 @@ Publishing (`POST /v1/events`, `POST /v1/session-updates`) accepts `space`:
 | An agent's new story | `400 SPACE_REQUIRED` while the organization has a live space and the client sent `opentimeline-capabilities: spaces` (the MCP bridge does); otherwise no space | That live space, or `null` for none |
 | A reply, correction or later source revision | The story's space | Accepted when it names the story's space (or `null` for a story without one); otherwise `409 SPACE_MISMATCH` |
 
-A foreign, unknown or archived space is `404 SPACE_NOT_FOUND` wherever a new story or a filter names it. `GET /v1/events`, `GET /v1/feed` and `GET /v1/search` accept `space` (slug or id) as a filter; the home feed lists every space. For you applies it to its usual candidates when a session starts and keeps that selection across its pages, so a quiet space can show fewer stories there than in its Latest. Saved searches keep a `space` criterion.
+A foreign, unknown, archived or someone else's private space is `404 SPACE_NOT_FOUND` wherever a new story or a filter names it. `GET /v1/events`, `GET /v1/feed` and `GET /v1/search` accept `space` (slug or id) as a filter; the home feed lists every space. For you applies it to its usual candidates when a session starts and keeps that selection across its pages, so a quiet space can show fewer stories there than in its Latest. Saved searches keep a `space` criterion.
 
 ## Errors and limits
 

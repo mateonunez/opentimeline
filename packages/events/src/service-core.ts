@@ -93,8 +93,20 @@ export const askColumn = `(SELECT jsonb_build_object('id',q.id,'targetActorId',q
    WHERE pq.organization_id=q.organization_id AND pe.parent_id=q.question_id AND pq.requester_actor_id=q.target_actor_id
      AND cardinality(pq.options)>0 HAVING count(*)>0),'{}'::jsonb)
  FROM ask_requests q WHERE q.organization_id=e.organization_id AND q.question_id=e.id) AS ask`
-/** The event's space as `{id,slug,name}`, or null (ADR 0073). */
-export const spaceColumn = `(SELECT jsonb_build_object('id',sp.id,'slug',sp.slug,'name',sp.name) FROM spaces sp
+/**
+ * Private spaces (ADR 0073, phase 2): the one rule every read applies. An event is visible to an actor when it lives in
+ * no space, in an open space, or in a private space that actor is a member of; otherwise it does not exist for them,
+ * exactly like a foreign organization's. `actor` is the SQL expression of the viewer's actor id (a placeholder or a
+ * column). Every contribution carries its story's space, so testing the row itself is enough.
+ */
+export const visible = (alias: string, actor: string) =>
+  // The private spaces the actor is outside of form one small set: with a placeholder actor PostgreSQL computes it once
+  // per query and probes it by hash, instead of looking up a space per row. A space id names one organization's space
+  // (the event_space foreign key), so the set needs no organization.
+  `(${alias}.space_id IS NULL OR ${alias}.space_id NOT IN (SELECT vs.id FROM spaces vs WHERE vs.visibility='private'
+ AND NOT EXISTS(SELECT 1 FROM space_members vm WHERE vm.organization_id=vs.organization_id AND vm.space_id=vs.id AND vm.actor_id=${actor})))`
+/** The event's space as `{id,slug,name,visibility}`, or null (ADR 0073). */
+export const spaceColumn = `(SELECT jsonb_build_object('id',sp.id,'slug',sp.slug,'name',sp.name,'visibility',sp.visibility) FROM spaces sp
  WHERE sp.organization_id=e.organization_id AND sp.id=e.space_id) AS space`
 export const select = `SELECT e.*, ${identityColumns}, ${askColumn},
  (SELECT jsonb_build_object('content',r.content,'editor',r.editor,'time',r.created_at)
@@ -107,7 +119,7 @@ export const select = `SELECT e.*, ${identityColumns}, ${askColumn},
  EXISTS(SELECT 1 FROM signals s WHERE s.organization_id=e.organization_id AND s.event_id=e.id AND s.actor_id=$2 AND s.kind='save') AS saved,
  (SELECT count(*)::int FROM events r WHERE r.organization_id=e.organization_id AND (r.parent_id=e.id OR (e.parent_id IS NULL AND r.conversation_id=e.conversation_id AND r.parent_id IS NOT NULL)) AND r.deleted_at IS NULL) AS reply_count,
  ${spaceColumn}
- FROM events e JOIN memberships m ON m.actor_id=e.actor_id AND m.organization_id=e.organization_id ${identityJoins}`
+ FROM events e JOIN memberships m ON m.actor_id=e.actor_id AND m.organization_id=e.organization_id AND ${visible('e', '$2')} ${identityJoins}`
 export function event(row: pg.QueryResultRow): TimelineEvent {
   return {
     __type: 'timeline_event',

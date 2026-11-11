@@ -311,7 +311,7 @@ export const SpaceInput = object({
   /** Derived from the name when omitted; it never changes afterwards. */
   slug: Type.Optional(SpaceSlug),
   description: Type.Optional(Type.String({ maxLength: 280 })),
-  /** Phase 1 accepts `open` only; `private` returns SPACE_PRIVATE_UNAVAILABLE. */
+  /** `private` stories are visible only to the space's members; its creator becomes its first manager (ADR 0073). */
   visibility: Type.Optional(SpaceVisibility),
 })
 export type SpaceWrite = Static<typeof SpaceInput>
@@ -322,6 +322,15 @@ export const SpaceUpdateInput = object({
 })
 export type SpaceUpdate = Static<typeof SpaceUpdateInput>
 export const SpaceArchiveInput = object({ archived: Type.Boolean() })
+export const spaceRoles = ['member', 'manager'] as const
+export type SpaceRole = (typeof spaceRoles)[number]
+export const SpaceMemberInput = object({ role: Type.Union(spaceRoles.map((r) => Type.Literal(r))) })
+/** Someone who may read a private space's stories; managers add and remove members (ADR 0073). */
+export interface SpaceMember {
+  actor: { id: string; name: string; kind: 'human' | 'agent' }
+  role: SpaceRole
+  addedAt: string
+}
 export const SpacesQuery = object({ archived: Type.Optional(Type.Literal('include')) })
 export interface Space {
   id: string
@@ -337,9 +346,15 @@ export interface Space {
   stories: number
   /** When the newest contribution in the space was published; null when it has none. */
   lastActivityAt: string | null
+  /** How many people and agents are members (a private space's readers). */
+  members: number
+  /** The caller's role in the space, or null when they are not a member. */
+  role: SpaceRole | null
+  /** Whether the caller may rename it, change its visibility and manage its members. */
+  manageable: boolean
 }
 /** The space an event belongs to, on every event; null is the organization-wide timeline. */
-export type EventSpace = Pick<Space, 'id' | 'slug' | 'name'>
+export type EventSpace = Pick<Space, 'id' | 'slug' | 'name' | 'visibility'>
 export const PublishInput = object({
   id: Id,
   kind: Type.Union([Type.Literal('post'), Type.Literal('question'), Type.Literal('reply')]),

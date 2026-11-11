@@ -89,14 +89,6 @@ test('people create and manage open spaces; readers, agents, other members and o
   const taken = await call(owner.headers, 'POST', '/v1/spaces', { name: 'Another', slug: 'checkout-u' })
   assert.equal(taken.statusCode, 409)
   assert.equal(taken.json().error.code, 'SPACE_SLUG_TAKEN')
-  // Phase 1 has no read-side enforcement, so a private space is refused rather than half private.
-  for (const response of [
-    await call(owner.headers, 'POST', '/v1/spaces', { name: 'Secret', visibility: 'private' }),
-    await call(owner.headers, 'PATCH', `/v1/spaces/${space.id}`, { visibility: 'private' }),
-  ]) {
-    assert.equal(response.statusCode, 409)
-    assert.equal(response.json().error.code, 'SPACE_PRIVATE_UNAVAILABLE')
-  }
   assert.equal((await call(owner.headers, 'POST', '/v1/spaces', { name: 'Bad', slug: 'Not A Slug' })).statusCode, 400)
   const renamed = await call(member.headers, 'PATCH', `/v1/spaces/${space.id}`, { name: 'Checkout' })
   assert.equal(renamed.json().name, 'Checkout')
@@ -140,7 +132,12 @@ test('a story lives in one space: replies inherit it, a different one is refused
   const root = post({ space: 'checkout', topics: ['payments'] })
   const published = await call(member.headers, 'POST', '/v1/events', root)
   assert.equal(published.statusCode, 201, published.body)
-  assert.deepEqual(published.json().event.space, { id: checkout.id, slug: 'checkout', name: 'Checkout' })
+  assert.deepEqual(published.json().event.space, {
+    id: checkout.id,
+    slug: 'checkout',
+    name: 'Checkout',
+    visibility: 'open',
+  })
   const reply = { id: randomUUID(), kind: 'reply', parentId: root.id, content: [{ type: 'text', text: 'Confirmed.' }] }
   const inherited = await call(owner.headers, 'POST', '/v1/events', reply)
   assert.equal(inherited.json().event.space.id, checkout.id)

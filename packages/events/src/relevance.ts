@@ -1,12 +1,13 @@
 import type pg from 'pg'
 import { attempt, TimelineError } from './result.ts'
 import type { PersonalRelevance, Principal, RelevanceValue } from './schema.ts'
+import { visible } from './service-core.ts'
 
 export function createRelevance(pool: pg.Pool) {
   async function conversation(p: Principal, id: string): Promise<string> {
     const rows = await pool.query(
       `SELECT e.conversation_id FROM events e JOIN memberships m ON m.organization_id=e.organization_id
-       AND m.actor_id=$2 AND m.active WHERE e.organization_id=$1 AND e.id=$3`,
+       AND m.actor_id=$2 AND m.active WHERE e.organization_id=$1 AND e.id=$3 AND ${visible('e', '$2')}`,
       [p.organization.id, p.actor.id, id],
     )
     if (!rows.rowCount) throw new TimelineError('NOT_FOUND', 'Event not found.', 404)

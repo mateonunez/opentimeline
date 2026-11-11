@@ -66,6 +66,9 @@ import {
   SourceQuery,
   SpaceArchiveInput,
   SpaceInput,
+  SpaceMemberInput,
+  SpaceRef,
+  type SpaceRole,
   SpacesQuery,
   type SpaceUpdate,
   SpaceUpdateInput,
@@ -149,6 +152,12 @@ const httpReadingQuery = (schema: typeof SearchQuery | typeof CatchUpQuery) =>
     { additionalProperties: false },
   )
 const params = { type: 'object', required: ['id'], properties: { id: Id }, additionalProperties: false }
+const memberParams = {
+  type: 'object',
+  required: ['id', 'actorId'],
+  properties: { id: Id, actorId: Id },
+  additionalProperties: false,
+}
 function send<T>(request: FastifyRequest, reply: FastifyReply, result: Result<T>, status = 200) {
   if (result.ok) return reply.code(status).send(result.value)
   if (result.error.status >= 500)
@@ -359,7 +368,8 @@ export async function buildApp(
                         ].includes(route)) ||
                       (request.method === 'PUT' && route === '/asks/jobs')
                     ? 'respond'
-                    : (request.method === 'DELETE' && route === '/saved-searches/:id') ||
+                    : (request.method === 'DELETE' &&
+                          ['/saved-searches/:id', '/spaces/:id/members/:actorId'].includes(route)) ||
                         (request.method === 'POST' && route === '/spaces') ||
                         (request.method === 'PATCH' && route === '/spaces/:id') ||
                         (request.method === 'PUT' &&
@@ -378,6 +388,7 @@ export async function buildApp(
                             '/events/:id/relevance',
                             '/attention/ack',
                             '/spaces/:id/archived',
+                            '/spaces/:id/members/:actorId',
                           ].includes(route))
                       ? 'participate'
                       : undefined
@@ -818,6 +829,31 @@ export async function buildApp(
         '/spaces/:id',
         { schema: { params, body: SpaceUpdateInput } },
         async (r, s) => send(r, s, await api.timeline.updateSpace(r.principal, r.params.id, r.body)),
+      )
+      // One space by slug or id; someone else's private space is not found (ADR 0073).
+      api.get<{ Params: { id: string } }>(
+        '/spaces/:id',
+        {
+          schema: {
+            params: { type: 'object', required: ['id'], properties: { id: SpaceRef }, additionalProperties: false },
+          },
+        },
+        async (r, s) => send(r, s, await api.timeline.space(r.principal, r.params.id)),
+      )
+      // Private spaces' members (ADR 0073): managers and administrators add people and agents, and remove them.
+      api.get<{ Params: { id: string } }>('/spaces/:id/members', { schema: { params } }, async (r, s) =>
+        send(r, s, await api.timeline.spaceMembers(r.principal, r.params.id)),
+      )
+      api.put<{ Params: { id: string; actorId: string }; Body: { role: SpaceRole } }>(
+        '/spaces/:id/members/:actorId',
+        { schema: { params: memberParams, body: SpaceMemberInput } },
+        async (r, s) =>
+          send(r, s, await api.timeline.setSpaceMember(r.principal, r.params.id, r.params.actorId, r.body.role)),
+      )
+      api.delete<{ Params: { id: string; actorId: string } }>(
+        '/spaces/:id/members/:actorId',
+        { schema: { params: memberParams } },
+        async (r, s) => send(r, s, await api.timeline.removeSpaceMember(r.principal, r.params.id, r.params.actorId)),
       )
       api.put<{ Params: { id: string }; Body: { archived: boolean } }>(
         '/spaces/:id/archived',

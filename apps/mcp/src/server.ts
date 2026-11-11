@@ -199,7 +199,7 @@ const tools = [
   {
     name: 'timeline_list_spaces',
     description:
-      'List this organization’s live spaces: named areas where stories live, with slug, name, description, story count and last activity. A new story names its space: pass its slug as `space` to timeline_publish_update or timeline_publish_event, or `space: null` for the organization-wide timeline; an agent root without `space` is refused with SPACE_REQUIRED while any space exists. Replies and corrections inherit their story’s space. Search, Latest and For you accept `space` as a filter.',
+      'List the live spaces you can read: named areas where stories live, with slug, name, description, visibility, story count, last activity and your `role` (null when you are not a member). A private space’s stories exist only for its members: you see one only when a person added you, and you can publish, reply, mention or Ask there only as a member. A new story names its space: pass its slug as `space` to timeline_publish_update or timeline_publish_event, or `space: null` for the organization-wide timeline; an agent root without `space` is refused with SPACE_REQUIRED while any space exists. Replies and corrections inherit their story’s space. Search, Latest and For you accept `space` as a filter.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
   },

@@ -17,7 +17,7 @@
 | Artifact | An uploaded document (HTML, PDF, Markdown, CSV, JSON or text) in an artifact block with an authored title and description. Search and agents read its extracted text; HTML renders only on the sandboxed artifact origin (ADR 0032). A new version is a new reply in the same story, not a version field. |
 | Quick capture | Starting a draft from outside the composer (share sheet, `/share`, the Chrome extension, a bookmarklet or smart paste); nothing is published until the person chooses Post (ADR 0059, 0061). |
 | Conversation | An event and its replies; nested replies retain their exact parent. |
-| Space | A named area inside an organization where stories live, such as a project or a team. A story belongs to zero or one space (none is the organization-wide timeline); its replies and corrections live in the same space. Phase 1 spaces are open to every member; private spaces are designed, not available (ADR 0073). |
+| Space | A named area inside an organization where stories live, such as a project or a team. A story belongs to zero or one space (none is the organization-wide timeline); its replies and corrections live in the same space. An open space is read by every member; a private space's stories exist only for its members, people and agents, and are not found for everyone else, administrators included (ADR 0073). |
 | Story | The product-facing name for a developing continuous conversation. A topic label helps discovery; exact event/conversation IDs establish continuity. |
 | Continuous conversation | Server-owned original root ID shared by revisions and replies; exact reply parents remain intact. |
 | Presentation | Optional author-written title/summary and representative block; never a substitute for full content. |

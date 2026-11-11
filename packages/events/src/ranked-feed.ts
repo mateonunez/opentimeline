@@ -11,11 +11,17 @@ import {
 import type pg from 'pg'
 import { attempt, TimelineError } from './result.ts'
 import type { Principal, RankedFeed, TimelineEvent } from './schema.ts'
+import { visible } from './service-core.ts'
 import { resolveSpace } from './spaces.ts'
 import { trackRecords } from './track-record.ts'
 
-// The eligibility seam is server-owned. Policy inputs never confer access.
-const eligible = (alias: string) => `${alias}.deleted_at IS NULL AND NOT (
+// The eligibility seam is server-owned. Policy inputs never confer access; a private space's story exists only for
+// its members (ADR 0073), so every candidate and interest passes `visible` for the joined viewer. Activity facts count
+// inside candidate conversations, already visible, whose contributions all share their story's space: they skip it.
+const eligible = (
+  alias: string,
+  spaceChecked = false,
+) => `${alias}.deleted_at IS NULL ${spaceChecked ? '' : `AND ${visible(alias, '$2')}`} AND NOT (
  viewer.preferences->'mutedActors' @> to_jsonb(${alias}.actor_id::text)
  OR EXISTS(SELECT 1 FROM jsonb_array_elements_text(viewer.preferences->'mutedTopics') t WHERE lower(t)=ANY(SELECT lower(topic) FROM unnest(${alias}.topics) topic)))`
 const root = `JOIN LATERAL (SELECT r.* FROM events r WHERE r.organization_id=$1 AND r.conversation_id=e.conversation_id
@@ -26,9 +32,10 @@ const fields = `root.conversation_id,root.id AS root_id,root.sequence::text AS r
  COALESCE(root.provenance->'agent'->>'client',root.actor_id::text) AS publisher,
  e.id AS event_id,e.sequence::text AS sequence,root.topics`
 const viewer = 'JOIN memberships viewer ON viewer.organization_id=$1 AND viewer.actor_id=$2 AND viewer.active'
+// A contribution shares its root's space, so only the root pays the visibility rule.
 // Discovery has no age cutoff: freshness decay orders it and the feed keeps content while any eligible root exists.
 const shared = (windowed = true) =>
-  `e.organization_id=$1 AND e.sequence<=$3 ${windowed ? 'AND e.created_at>=$4' : ''} AND ${eligible('e')} AND ${eligible('root')}`
+  `e.organization_id=$1 AND e.sequence<=$3 ${windowed ? 'AND e.created_at>=$4' : ''} AND ${eligible('e', true)} AND ${eligible('root')}`
 const boundedRoots = (following: boolean) => `SELECT ${fields},'${following ? 'followed' : 'discovery'}' AS code FROM
  (SELECT m.actor_id FROM feed_author_activity m
  WHERE m.organization_id=$1 ${
@@ -109,17 +116,17 @@ const activityFacts = `SELECT c.id,a.replies,a.participants,a.people,a.latest_at
   count(DISTINCT x.actor_id) FILTER (WHERE xa.kind='human')::int AS people,
   ${utc('max(x.created_at)')} AS latest_at,max(x.sequence)::text AS latest_sequence
   FROM events x JOIN actors xa ON xa.id=x.actor_id WHERE x.organization_id=$1 AND x.conversation_id=c.id AND x.parent_id IS NOT NULL AND x.deleted_at IS NULL
-  AND x.sequence<=$2 AND x.created_at>=$3 AND x.actor_id<>$5 AND ${eligible('x')}
+  AND x.sequence<=$2 AND x.created_at>=$3 AND x.actor_id<>$5 AND ${eligible('x', true)}
   AND EXISTS(SELECT 1 FROM events parent WHERE parent.organization_id=$1 AND parent.id=x.parent_id AND parent.deleted_at IS NULL)) a
  CROSS JOIN LATERAL (SELECT count(*)::int AS reactions FROM events x JOIN signals s ON s.organization_id=x.organization_id AND s.event_id=x.id
-  WHERE x.organization_id=$1 AND x.conversation_id=c.id AND x.deleted_at IS NULL AND x.sequence<=$2 AND ${eligible('x')}
+  WHERE x.organization_id=$1 AND x.conversation_id=c.id AND x.deleted_at IS NULL AND x.sequence<=$2 AND ${eligible('x', true)}
   AND (x.parent_id IS NULL OR EXISTS(SELECT 1 FROM events parent WHERE parent.organization_id=$1 AND parent.id=x.parent_id AND parent.deleted_at IS NULL))) r
  CROSS JOIN LATERAL (SELECT CASE WHEN bool_or(x.content @> '[{"type":"video"}]') THEN 'video'
   WHEN bool_or(x.content @> '[{"type":"image"}]' OR x.content @> '[{"type":"chart"}]') THEN 'visual' END AS media
   FROM events x WHERE x.organization_id=$1 AND x.conversation_id=c.id AND x.deleted_at IS NULL AND x.sequence<=$2
   AND x.actor_id<>$5 AND (x.parent_id IS NULL OR (x.created_at>=$3
    AND EXISTS(SELECT 1 FROM events parent WHERE parent.organization_id=$1 AND parent.id=x.parent_id AND parent.deleted_at IS NULL)))
-  AND ${eligible('x')}
+  AND ${eligible('x', true)}
   AND NOT EXISTS(SELECT 1 FROM events next WHERE next.organization_id=$1 AND next.supersedes_id=x.id AND next.sequence<=$2)) m`
 // Count only selections at/after the latest eligible contribution, never penalize a new change for an older capture.
 const impressionFacts = `SELECT i.item->>'conversationId' AS id,count(*)::int AS impressions FROM feed_sessions fs
@@ -294,7 +301,7 @@ export function createRankedFeed(
           if (query.space) {
             // shortcut: a space's selection keeps For you's usual candidates that are in the space, so a quiet space
             // may show fewer stories than its Latest; push the filter into each source when spaces get their own For you.
-            const space = await resolveSpace(db, p.organization.id, query.space)
+            const space = await resolveSpace(db, p.organization.id, query.space, p.actor.id)
             const inSpace = await db.query(
               'SELECT id FROM events WHERE organization_id=$1 AND id=ANY($2::uuid[]) AND space_id=$3',
               [p.organization.id, [...new Set(candidates.map((c) => c.rootId))], space.id],
@@ -398,14 +405,14 @@ export function createRankedFeed(
               [p.organization.id, p.actor.id, ids],
             )
           : { rows: [] }
-        const visible = new Set<string>(live.rows.map((r) => r.id))
+        const shown = new Set<string>(live.rows.map((r) => r.id))
         const selected: RankedConversation[] = []
         let ordinal = after
         for (const item of remaining) {
           ordinal++
-          const reasons = item.reasons.filter((r) => visible.has(r.eventId))
+          const reasons = item.reasons.filter((r) => shown.has(r.eventId))
           // Do not silently promote a weaker, possibly stale explanation inside a frozen session.
-          if (visible.has(item.rootId) && reasons[0]?.eventId === item.reasons[0]?.eventId)
+          if (shown.has(item.rootId) && reasons[0]?.eventId === item.reasons[0]?.eventId)
             selected.push({ ...item, reasons })
           if (selected.length === limit) break
         }

@@ -1,6 +1,7 @@
 import { recordFactor } from '@opentimeline/attention'
 import type pg from 'pg'
 import { admission, type TrackRecord } from './schema.ts'
+import { visible } from './service-core.ts'
 
 type Queryable = Pick<pg.Pool, 'query'> | Pick<pg.PoolClient, 'query'>
 
@@ -30,13 +31,15 @@ export function trackRecords(db: Queryable, organizationId: string, actorId?: st
   return entry.records
 }
 
+/** Track records are shared by every reader, so a private space's work never counts (ADR 0073): no aggregate reveals it. */
+const everyone = (alias: string) => visible(alias, 'NULL::uuid')
 async function countRecords(db: Queryable, organizationId: string, actorId?: string) {
   const rows = await db.query(
     `WITH roots AS (
        SELECT e.id,e.actor_id,e.conversation_id,e.deleted_at IS NOT NULL AS removed FROM events e
        JOIN actors a ON a.id=e.actor_id AND a.kind='agent'
        WHERE e.organization_id=$1 AND e.parent_id IS NULL AND e.supersedes_id IS NULL AND e.origin IS NULL
-         AND e.created_at>now()-interval '30 days' AND ($2::uuid IS NULL OR e.actor_id=$2)),
+         AND e.created_at>now()-interval '30 days' AND ($2::uuid IS NULL OR e.actor_id=$2) AND ${everyone('e')}),
      stories AS (
        SELECT r.actor_id,count(*) FILTER (WHERE NOT r.removed)::int AS stories,count(*) FILTER (WHERE r.removed)::int AS removed,
          count(*) FILTER (WHERE NOT r.removed AND EXISTS(SELECT 1 FROM reading_engagement re JOIN actors h ON h.id=re.actor_id
@@ -51,11 +54,13 @@ async function countRecords(db: Queryable, organizationId: string, actorId?: str
        SELECT e.actor_id,round(sum(rc.seconds)/60.0)::int AS reader_minutes FROM reading_contributions rc
        JOIN events e ON e.organization_id=rc.organization_id AND e.id=rc.event_id
        JOIN actors h ON h.id=rc.actor_id AND h.kind='human'
-       WHERE rc.organization_id=$1 AND rc.day>current_date-30 AND ($2::uuid IS NULL OR e.actor_id=$2) GROUP BY e.actor_id),
+       WHERE rc.organization_id=$1 AND rc.day>current_date-30 AND ($2::uuid IS NULL OR e.actor_id=$2) AND ${everyone('e')}
+       GROUP BY e.actor_id),
      asks AS (
        SELECT q.target_actor_id AS actor_id,count(*)::int AS received,count(*) FILTER (WHERE q.state='answered')::int AS answered
-       FROM ask_requests q WHERE q.organization_id=$1 AND q.created_at>now()-interval '30 days'
-         AND ($2::uuid IS NULL OR q.target_actor_id=$2) GROUP BY q.target_actor_id)
+       FROM ask_requests q JOIN events e ON e.organization_id=q.organization_id AND e.id=q.question_id
+       WHERE q.organization_id=$1 AND q.created_at>now()-interval '30 days'
+         AND ($2::uuid IS NULL OR q.target_actor_id=$2) AND ${everyone('e')} GROUP BY q.target_actor_id)
      SELECT m.actor_id,COALESCE(s.stories,0) AS stories,COALESCE(s.opened,0) AS opened,COALESCE(s.engaged,0) AS engaged,
        COALESCE(s.removed,0) AS removed,COALESCE(mi.reader_minutes,0) AS reader_minutes,
        COALESCE(q.received,0) AS received,COALESCE(q.answered,0) AS answered

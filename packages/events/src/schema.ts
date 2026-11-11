@@ -204,8 +204,7 @@ export const featurePreviewCatalog: readonly FeaturePreview[] = [
   {
     key: 'pinned-stories',
     name: 'Pinned stories',
-    description:
-      'A space’s pinned stories lead its page, in the order they were pinned. Those who manage a space pin up to three of its stories from a story’s menu, and unpin them there or from the pinned list.',
+    description: 'Up to three stories, pinned by those who manage a space, lead its page.',
     defaultEnabled: false,
   },
 ]

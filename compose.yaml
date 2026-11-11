@@ -13,5 +13,34 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+  # Optional S3-compatible storage for trying the s3 asset store (ADR 0072): `docker compose --profile minio up -d minio minio-init`.
+  # MinIO no longer publishes its own images; this is the community build of the same server, which includes `mc`.
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    profiles: [minio]
+    command: [minio, server, /data, --console-address, ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-timeline}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-timeline-minio}
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+    volumes: ["minio:/data"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  minio-init:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    profiles: [minio]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-timeline}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-timeline-minio}
+    entrypoint: [sh, -c]
+    command:
+      - mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" && mc mb --ignore-existing local/${TIMELINE_S3_BUCKET:-timeline} local/${TIMELINE_VIDEO_S3_BUCKET:-timeline-videos}
+    depends_on:
+      minio: { condition: service_healthy }
+    restart: "no"
 volumes:
   postgres:
+  minio:

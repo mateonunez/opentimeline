@@ -30,6 +30,8 @@ export const blobKey = (organizationId: string, id: string) =>
 /** A video's key; with the file store it is the same path videos had before ADR 0068, so nothing moves on upgrade. */
 export const videoKey = (organizationId: string, id: string) =>
   `${organizationId.toLowerCase()}/${id.toLowerCase()}.mp4`
+/** Whether a key is a video's (`videoKey`); `blobKey` never ends in `.mp4`. */
+export const isVideoKey = (key: string) => key.endsWith('.mp4')
 /** The key of any asset row. */
 export const assetKey = (row: { organization_id: string; id: string; media_type: string }) =>
   row.media_type === 'video/mp4' ? videoKey(row.organization_id, row.id) : blobKey(row.organization_id, row.id)
@@ -194,21 +196,58 @@ export function s3Store(config: S3Config, request: typeof fetch = fetch): BlobSt
   }
 }
 
-/** `TIMELINE_ASSET_STORE=files` (default, the media directory) or `s3` with the `TIMELINE_S3_*` settings. */
-export function blobStoreFromEnv(mediaDir: string, env: NodeJS.ProcessEnv = process.env): BlobStore {
-  const kind = env.TIMELINE_ASSET_STORE ?? 'files'
+/** The store for each asset class (ADR 0072): videos may live apart from images and artifacts, in their own bucket. */
+export interface AssetStores {
+  assets: BlobStore
+  videos: BlobStore
+}
+
+/** One `BlobStore` that sends each key to its class's store, so callers and keys stay as they are. */
+export function routedStore(stores: AssetStores): BlobStore & AssetStores {
+  const to = (key: string) => (isVideoKey(key) ? stores.videos : stores.assets)
+  return {
+    ...stores,
+    kind: stores.assets.kind,
+    put: (key, bytes, mediaType) => to(key).put(key, bytes, mediaType),
+    putFile: (key, path, mediaType) => to(key).putFile(key, path, mediaType),
+    get: (key) => to(key).get(key),
+    size: (key) => to(key).size(key),
+    stream: (key, start, end) => to(key).stream(key, start, end),
+    async remove(keys) {
+      await Promise.all([
+        stores.assets.remove(keys.filter((key) => !isVideoKey(key))),
+        stores.videos.remove(keys.filter(isVideoKey)),
+      ])
+    },
+  }
+}
+
+function storeFromEnv(variable: string, prefix: string, mediaDir: string, env: NodeJS.ProcessEnv): BlobStore {
+  const kind = env[variable] ?? 'files'
   if (kind === 'files') return fileStore(mediaDir)
-  if (kind !== 's3') throw new Error('TIMELINE_ASSET_STORE must be files or s3.')
+  if (kind !== 's3') throw new Error(`${variable} must be files or s3.`)
+  // A video bucket inherits each setting it does not override, so a second bucket at the same provider is one line.
+  const read = (name: string) => env[`${prefix}${name}`] || env[`TIMELINE_S3_${name}`] || ''
   const config = {
-    endpoint: env.TIMELINE_S3_ENDPOINT ?? '',
-    bucket: env.TIMELINE_S3_BUCKET ?? '',
-    region: env.TIMELINE_S3_REGION ?? 'us-east-1',
-    accessKeyId: env.TIMELINE_S3_ACCESS_KEY_ID ?? '',
-    secretAccessKey: env.TIMELINE_S3_SECRET_ACCESS_KEY ?? '',
+    endpoint: read('ENDPOINT'),
+    bucket: read('BUCKET'),
+    region: read('REGION') || 'us-east-1',
+    accessKeyId: read('ACCESS_KEY_ID'),
+    secretAccessKey: read('SECRET_ACCESS_KEY'),
   }
   if (!config.endpoint || !config.bucket || !config.accessKeyId || !config.secretAccessKey)
     throw new Error(
-      'Set TIMELINE_S3_ENDPOINT, TIMELINE_S3_BUCKET, TIMELINE_S3_ACCESS_KEY_ID and TIMELINE_S3_SECRET_ACCESS_KEY.',
+      `Set ${prefix}ENDPOINT, ${prefix}BUCKET, ${prefix}ACCESS_KEY_ID and ${prefix}SECRET_ACCESS_KEY${prefix === 'TIMELINE_S3_' ? '' : ' (each falls back to its TIMELINE_S3_ value)'}.`,
     )
   return s3Store(config)
+}
+
+/**
+ * `TIMELINE_ASSET_STORE=files` (default, the media directory) or `s3` with the `TIMELINE_S3_*` settings. Set
+ * `TIMELINE_VIDEO_STORE` to keep videos in another store, such as their own bucket with `TIMELINE_VIDEO_S3_*`.
+ */
+export function blobStoreFromEnv(mediaDir: string, env: NodeJS.ProcessEnv = process.env): BlobStore {
+  const assets = storeFromEnv('TIMELINE_ASSET_STORE', 'TIMELINE_S3_', mediaDir, env)
+  if (!env.TIMELINE_VIDEO_STORE) return assets
+  return routedStore({ assets, videos: storeFromEnv('TIMELINE_VIDEO_STORE', 'TIMELINE_VIDEO_S3_', mediaDir, env) })
 }

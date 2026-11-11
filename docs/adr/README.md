@@ -77,3 +77,4 @@ There are two ADRs numbered 0009 ([attention-v2](0009-attention-v2.md) and [boun
 | 0068 | [Videos in the asset store](0068-videos-in-the-asset-store.md) | Accepted, 9 November 2026 |  |
 | 0069 | [Request limits shared across API instances, opt-in](0069-shared-request-limits.md) | Accepted, 9 November 2026 |  |
 | 0070 | [Stories in the feed: a story keeps the feed's top bar and rail](0070-stories-in-the-feed.md) | Accepted, 9 November 2026 |  |
+| 0071 | [Faster semantic search with pgvector, opt-in and exact](0071-pgvector-exact-similarity.md) | Accepted, 11 November 2026 |  |

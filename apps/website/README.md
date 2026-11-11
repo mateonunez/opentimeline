@@ -17,6 +17,9 @@ What the build ships for search engines and link previews:
 - `<title>`, a description under 160 characters, the canonical URL, Open Graph and Twitter cards with `public/social-preview.png`;
 - `og:video` with the MP4 demo, so platforms that play inline video show it;
 - JSON-LD for the website, the software, its source code, the demo video and the FAQ;
-- `sitemap.xml` with a video entry, `robots.txt`, `manifest.webmanifest` and `llms.txt` for language models.
+- `sitemap.xml` with a video entry (no build-time `lastmod`), `robots.txt`, `manifest.webmanifest` and `llms.txt` for language models;
+- a 404 that is `noindex` with no canonical, and a poster preloaded as the largest image on the first screen.
 
-The demo is rendered from `media/remotion` (`Demo` composition, `--scale=2`, H.264 with `faststart`) and shows only synthetic data. Content lives in `content/`; the page in `app/page.tsx`.
+`next build` ends with `scripts/check-seo.mjs`, which reads the export with the same variables and fails the build when any of this goes missing: one title and h1, a 70–160 character description, the canonical, robots matching `SITE_INDEXABLE`, every Open Graph and Twitter tag with alt text, `og:video`, the JSON-LD graph, local files behind every shared URL, and the sitemap and robots rules above.
+
+The demo is rendered from `media/remotion` (`Demo` composition, `--scale=2`, H.264 with `faststart`; poster as WebP) and shows only synthetic data. Content lives in `content/`; the page in `app/page.tsx`.

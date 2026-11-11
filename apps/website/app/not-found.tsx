@@ -1,6 +1,11 @@
 import type { Metadata } from 'next'
 
-export const metadata: Metadata = { title: 'Not found', robots: { index: false } }
+// The 404 must not inherit the home page's index directive or claim the home page as its canonical.
+export const metadata: Metadata = {
+  title: 'Not found',
+  robots: { index: false, follow: false },
+  alternates: { canonical: null },
+}
 
 export default function NotFound() {
   return (

@@ -28,7 +28,7 @@ export const site = {
   author: { name: 'Mateo Nunez', url: 'https://mateonunez.co' },
   video: {
     src: '/media/opentimeline-demo.mp4',
-    poster: '/media/opentimeline-demo-poster.jpg',
+    poster: '/media/opentimeline-demo-poster.webp',
     width: 1920,
     height: 1080,
     duration: 'PT18S',

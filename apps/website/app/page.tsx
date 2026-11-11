@@ -1,3 +1,4 @@
+import { preload } from 'react-dom'
 import { faq } from '@/content/faq'
 import { site, url } from '@/content/site'
 import { CopyCommand } from './copy-command'
@@ -106,6 +107,8 @@ function Arrow() {
 }
 
 export default function Home() {
+  // The demo's poster is the largest thing on the first screen: fetch it first.
+  preload(site.video.poster, { as: 'image', fetchPriority: 'high' })
   return (
     <>
       <script

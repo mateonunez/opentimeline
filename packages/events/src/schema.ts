@@ -198,8 +198,7 @@ export const featurePreviewCatalog: readonly FeaturePreview[] = [
   {
     key: 'follow-space',
     name: 'Follow a space',
-    description:
-      'Follow a space you read, from its page or its card: each new story there shows in Following as “New in” the space, and gets a small lift in For you. Unfollow anytime.',
+    description: 'New stories in the spaces you follow show in Following and rise a little in For you.',
     defaultEnabled: false,
   },
   {

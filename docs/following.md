@@ -53,7 +53,7 @@ Use **keyboard triage** (standard since [ADR 0058](adr/0058-graduate-four-previe
 | Go to Following, Saved, Timeline | `g` then `f`, `s`, `h` | `g` then `f`, `s`, `h` |
 | Show the shortcuts | `?` | `?` |
 
-Choose the layout in Settings → Personal; Colemak changes only the navigation letters. **Mark read** is the same explicit read as the buttons: in Following it is the row's Mark read; in a feed or on a story page it advances the story's read position to that card. Open, Save, Like and Reply press the card's own buttons, so they behave exactly as clicks do; in a feed, Open and Reply use the conversation dialog, and Escape returns to the card. Ask opens Ask where the page offers it, otherwise the reply composer. Shortcuts pause while you type, hold a modifier key, or have a dialog or menu open, and each result is announced to screen readers.
+Choose the layout in Settings → Keyboard; Colemak changes only the navigation letters. **Mark read** is the same explicit read as the buttons: in Following it is the row's Mark read; in a feed or on a story page it advances the story's read position to that card. Open, Save, Like and Reply press the card's own buttons, so they behave exactly as clicks do; in a feed, Open and Reply use the conversation dialog, and Escape returns to the card. Ask opens Ask where the page offers it, otherwise the reply composer. Shortcuts pause while you type, hold a modifier key, or have a dialog or menu open, and each result is announced to screen readers.
 
 ## For agents
 

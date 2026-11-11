@@ -20,6 +20,10 @@ test('every page is a path and the parser reads back what the builders write', (
   assert.equal(routes.settings('access'), '/settings/access')
   assert.deepEqual(parseTimelinePath(['settings']), { view: 'settings', section: 'personal' })
   assert.deepEqual(parseTimelinePath(['settings', 'access']), { view: 'settings', section: 'access' })
+  // Profile keeps the old Personal address; the account sections each have their own.
+  for (const section of ['personal', 'notifications', 'reading', 'keyboard'])
+    assert.deepEqual(parseTimelinePath(['settings', section]), { view: 'settings', section })
+  assert.equal(routes.settings('keyboard'), '/settings/keyboard')
   assert.equal(routes.profile(id.toUpperCase()), `/folks/${id}`)
   assert.equal(routes.profile('me', 'question'), '/folks/me/questions')
   assert.deepEqual(parseTimelinePath(['folks', 'me']), { view: 'profile', profile: 'me', kind: '' })

@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { ContentBlock, TimelineEvent } from '@opentimeline/events'
+import { previewOf } from '../apps/web/lib/event-preview.ts'
+
+const post = (content: ContentBlock[], extra: Partial<TimelineEvent> = {}) =>
+  ({ content, ...extra }) as unknown as TimelineEvent
+const image = { type: 'image', assetId: 'a', alt: 'A chart' } as unknown as ContentBlock
+
+test('a card offers Continue reading only when opening the post shows more than the card', () => {
+  // A title and its paragraph: the card shows both, so only a cut on screen would hide anything.
+  const whole = previewOf(post([{ type: 'text', text: 'Title\n\nThe whole body.' }]))
+  assert.equal(whole.title, 'Title')
+  assert.equal(whole.hidesMore, false)
+  // The visual is on the card already.
+  assert.equal(previewOf(post([{ type: 'text', text: 'Title\n\nBody.' }, image])).hidesMore, false)
+  // A second block waits in the post.
+  assert.equal(previewOf(post([{ type: 'text', text: 'Title\n\nBody.' }, image, { ...image }])).hidesMore, true)
+  // The presentation summary stands in for the body.
+  assert.equal(
+    previewOf(post([{ type: 'text', text: 'Body.' }], { presentation: { title: 'T', summary: 'Deck.' } })).hidesMore,
+    true,
+  )
+  // A long summary is shortened, and a search excerpt is a fragment.
+  assert.equal(previewOf(post([{ type: 'text', text: `Title\n\n${'word '.repeat(200)}` }])).hidesMore, true)
+  assert.equal(previewOf(post([{ type: 'text', text: 'Title\n\nBody.' }]), 'Body').hidesMore, true)
+})

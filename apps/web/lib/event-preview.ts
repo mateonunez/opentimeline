@@ -1,0 +1,35 @@
+import type { TimelineEvent } from '@opentimeline/events'
+
+/** What a feed card shows of a post, and whether opening it in place shows more than the card. */
+export function previewOf(event: TimelineEvent, excerpt?: string) {
+  const content = event.readingEdition?.content ?? event.content
+  const textBlock = content.find((b) => b.type === 'text')
+  const plainText = textBlock?.text
+  const text = plainText ?? content.find((b) => b.type === 'prompt' || b.type === 'code')?.text ?? ''
+  const [first, ...rest] = text.split('\n\n')
+  const title =
+    event.presentation?.title ??
+    (plainText && textBlock?.format !== 'markdown' && rest.length && first.length <= 200 ? first : '')
+  const body = title === first ? rest.join('\n\n') : text
+  const summary = event.readingEdition ? text : (event.presentation?.summary ?? body)
+  const attachments = content.filter((b) => b.type !== 'text')
+  const selected = event.readingEdition ? undefined : event.presentation?.previewBlock
+  // A video (such as a recap) is what people watch first, so it leads the card over an image or chart.
+  const visual =
+    selected !== undefined
+      ? content[selected]
+      : (content.find((b) => b.type === 'video') ?? content.find((b) => b.type === 'image' || b.type === 'chart'))
+  const long = Boolean(
+    event.readingEdition || excerpt || title || text.length > 600 || attachments.length > 0 || content.length > 2,
+  )
+  // Beyond a summary cut on screen (measured by the card), the card hides more when the summary stands in for the
+  // body, a long summary is shortened, or blocks other than the text and the visual wait in the post.
+  const hidesMore = Boolean(
+    excerpt ||
+      event.readingEdition ||
+      summary.length > 600 ||
+      summary !== body ||
+      content.some((b) => b !== textBlock && b !== visual),
+  )
+  return { content, textBlock, title, summary, attachments, visual, long, hidesMore }
+}

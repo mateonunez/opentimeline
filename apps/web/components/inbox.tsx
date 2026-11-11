@@ -10,6 +10,8 @@ import { EventTime } from './event-time'
 import { attentionChanged, NeedsYou } from './needs-you'
 import { PersonAvatar } from './person-avatar'
 import { Button, ButtonGroup } from './ui/button'
+import { Page, PageToolbar } from './ui/page'
+import { EmptyState } from './ui/panel'
 
 export const inboxChanged = 'timeline:inbox-changed'
 export function InboxIndicator({ href }: { href: string }) {
@@ -187,145 +189,153 @@ export function InboxView() {
     }
   }
   return (
-    <section className="inbox-page" aria-label="Following" aria-busy={busy}>
-      <NeedsYou />
-      <div className="inbox-toolbar">
-        <p>
-          {list
-            ? list.unread
-              ? `${list.unread >= 100 ? '100+' : list.unread} new across ${list.items.filter((item) => item.unread).length}${list.nextCursor ? '+' : ''} stories`
-              : 'You are up to date'
-            : 'Loading what moved…'}
+    <Page>
+      <section className="inbox-page" aria-label="Following" aria-busy={busy}>
+        <NeedsYou />
+        <PageToolbar
+          actions={
+            <>
+              <Button variant="ghost" size="sm" loading={busy} onClick={() => void load()}>
+                <RefreshCw size={16} aria-hidden="true" />
+                Refresh
+              </Button>
+              {!!list?.unread && (
+                <Button variant="ghost" size="sm" disabled={busy} onClick={() => void markAllRead()}>
+                  Mark all read
+                </Button>
+              )}
+            </>
+          }
+        >
+          <p className="result-count">
+            {list
+              ? list.unread
+                ? `${list.unread >= 100 ? '100+' : list.unread} new across ${list.items.filter((item) => item.unread).length}${list.nextCursor ? '+' : ''} stories`
+                : 'You are up to date'
+              : 'Loading what moved…'}
+          </p>
+        </PageToolbar>
+        <p className="inbox-notice" role="status">
+          {notice}
         </p>
-        <Button variant="ghost" loading={busy} onClick={() => void load()}>
-          <RefreshCw size={16} aria-hidden="true" />
-          Refresh
-        </Button>
-        {!!list?.unread && (
-          <Button variant="ghost" disabled={busy} onClick={() => void markAllRead()}>
-            Mark all read
-          </Button>
+        {error && (
+          <p role="alert" className="form-error">
+            {error}
+          </p>
         )}
-      </div>
-      <p className="inbox-notice" role="status">
-        {notice}
-      </p>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
-      {list && !list.items.length && (
-        <div className="directory-empty">
-          <Bell size={24} aria-hidden="true" />
-          <h2>Nothing has moved yet.</h2>
-          <p>Stories you follow, mentions and replies to you appear here, one row per story.</p>
-          <Link href={routes.settings('notifications')}>Notification preferences</Link>
-        </div>
-      )}
-      <ul className="inbox-list">
-        {list?.items.map((item) => (
-          <li key={item.conversationId} id={`following-${item.conversationId}`} data-unread={item.unread > 0}>
-            <PersonAvatar
-              person={{ id: item.latest.actorId, name: item.latest.author, kind: item.latest.authorKind }}
-            />
-            <div className="inbox-story">
-              <div className="inbox-story-meta">
-                <span>{whyOf(item)}</span>
-                <span className={`inbox-state${item.unread ? ' is-unread' : ''}`}>
-                  {item.unread ? `${item.unread} new` : 'Read'}
-                </span>
-                <EventTime value={item.latest.at} />
-              </div>
-              <Link
-                className="inbox-story-title"
-                href={routes.event(item.latest.eventId)}
-                onClick={() => {
-                  if (!item.unread) return
-                  // Opening a story reads its notifications; its reading place stays where the reader left it.
-                  setList(
-                    (old) =>
-                      old && {
-                        ...old,
-                        unread: old.unread - item.unread,
-                        items: old.items.map((row) =>
-                          row.conversationId === item.conversationId ? { ...row, unread: 0 } : row,
-                        ),
-                      },
-                  )
-                  void clientApi('inbox/read', 'PUT', { through: item.position, conversationId: item.conversationId })
-                    .then(() => window.dispatchEvent(new Event(inboxChanged)))
-                    .catch(() => {})
-                }}
-              >
-                {item.title}
-              </Link>
-              <p className="inbox-story-detail">
-                <span>{(item.contributors.length ? item.contributors : [item.latest.author]).join(', ')}</span>
-              </p>
-              <ButtonGroup className="inbox-story-actions" aria-label={`Actions for ${item.title}`}>
-                {item.unread > 0 && (
+        {list && !list.items.length && (
+          <EmptyState
+            icon={<Bell size={24} aria-hidden="true" />}
+            title="Nothing has moved yet."
+            action={<Link href={routes.settings('notifications')}>Notification preferences</Link>}
+          >
+            Stories you follow, mentions and replies to you appear here, one row per story.
+          </EmptyState>
+        )}
+        <ul className="inbox-list">
+          {list?.items.map((item) => (
+            <li key={item.conversationId} id={`following-${item.conversationId}`} data-unread={item.unread > 0}>
+              <PersonAvatar
+                person={{ id: item.latest.actorId, name: item.latest.author, kind: item.latest.authorKind }}
+              />
+              <div className="inbox-story">
+                <div className="inbox-story-meta">
+                  <span>{whyOf(item)}</span>
+                  <span className={`inbox-state${item.unread ? ' is-unread' : ''}`}>
+                    {item.unread ? `${item.unread} new` : 'Read'}
+                  </span>
+                  <EventTime value={item.latest.at} />
+                </div>
+                <Link
+                  className="inbox-story-title"
+                  href={routes.event(item.latest.eventId)}
+                  onClick={() => {
+                    if (!item.unread) return
+                    // Opening a story reads its notifications; its reading place stays where the reader left it.
+                    setList(
+                      (old) =>
+                        old && {
+                          ...old,
+                          unread: old.unread - item.unread,
+                          items: old.items.map((row) =>
+                            row.conversationId === item.conversationId ? { ...row, unread: 0 } : row,
+                          ),
+                        },
+                    )
+                    void clientApi('inbox/read', 'PUT', { through: item.position, conversationId: item.conversationId })
+                      .then(() => window.dispatchEvent(new Event(inboxChanged)))
+                      .catch(() => {})
+                  }}
+                >
+                  {item.title}
+                </Link>
+                <p className="inbox-story-detail">
+                  <span>{(item.contributors.length ? item.contributors : [item.latest.author]).join(', ')}</span>
+                </p>
+                <ButtonGroup className="inbox-story-actions" aria-label={`Actions for ${item.title}`}>
+                  {item.unread > 0 && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() =>
+                        void change(
+                          () =>
+                            clientApi(`events/${item.conversationId}/conversation`, 'PUT', {
+                              readSequence: item.latest.sequence,
+                            }),
+                          (row) => ({ ...row, unread: 0 }),
+                          item.conversationId,
+                          'Marked read. This story comes back when something new arrives.',
+                        )
+                      }
+                    >
+                      <Check size={14} aria-hidden="true" />
+                      Mark read<span className="visually-hidden">: {item.title}</span>
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="sm"
                     disabled={busy}
+                    aria-pressed={item.subscribed}
                     onClick={() =>
                       void change(
                         () =>
                           clientApi(`events/${item.conversationId}/conversation`, 'PUT', {
-                            readSequence: item.latest.sequence,
+                            subscribed: !item.subscribed,
                           }),
-                        (row) => ({ ...row, unread: 0 }),
+                        (row) => ({ ...row, subscribed: !row.subscribed }),
                         item.conversationId,
-                        'Marked read. This story comes back when something new arrives.',
+                        item.subscribed
+                          ? 'Unfollowed. Mentions and replies to you still arrive.'
+                          : 'Following again. New contributions will appear here.',
                       )
                     }
                   >
-                    <Check size={14} aria-hidden="true" />
-                    Mark read<span className="visually-hidden">: {item.title}</span>
+                    {item.subscribed ? 'Unfollow' : 'Follow'}
+                    <span className="visually-hidden">: {item.title}</span>
                   </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  aria-pressed={item.subscribed}
-                  onClick={() =>
-                    void change(
-                      () =>
-                        clientApi(`events/${item.conversationId}/conversation`, 'PUT', {
-                          subscribed: !item.subscribed,
-                        }),
-                      (row) => ({ ...row, subscribed: !row.subscribed }),
-                      item.conversationId,
-                      item.subscribed
-                        ? 'Unfollowed. Mentions and replies to you still arrive.'
-                        : 'Following again. New contributions will appear here.',
-                    )
-                  }
-                >
-                  {item.subscribed ? 'Unfollow' : 'Follow'}
-                  <span className="visually-hidden">: {item.title}</span>
-                </Button>
-              </ButtonGroup>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {list?.nextCursor && (
-        <AutoLoadButton
-          page={list.nextCursor}
-          paused={Boolean(error)}
-          loading={busy}
-          onLoad={() => void load(list.nextCursor ?? undefined)}
-        >
-          Older stories
-        </AutoLoadButton>
-      )}
-      <p className="field-help">
-        Only in Timeline. Marking read does not acknowledge work or invoke an agent.{' '}
-        <Link href={routes.settings('notifications')}>Preferences</Link>
-      </p>
-    </section>
+                </ButtonGroup>
+              </div>
+            </li>
+          ))}
+        </ul>
+        {list?.nextCursor && (
+          <AutoLoadButton
+            page={list.nextCursor}
+            paused={Boolean(error)}
+            loading={busy}
+            onLoad={() => void load(list.nextCursor ?? undefined)}
+          >
+            Older stories
+          </AutoLoadButton>
+        )}
+        <p className="field-help">
+          Only in Timeline. Marking read does not acknowledge work or invoke an agent.{' '}
+          <Link href={routes.settings('notifications')}>Preferences</Link>
+        </p>
+      </section>
+    </Page>
   )
 }

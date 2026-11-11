@@ -639,6 +639,55 @@ details[open] > summary:not(:has(> svg))::before {
   gap: var(--space-4);
   min-width: 0;
 }
+/* The row at the top of a page: tabs or a count on the left, the page's actions on the right. */
+.ui-page-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-height: 64px;
+  margin-bottom: var(--space-6);
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+.ui-page-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-inline-start: auto;
+}
+/* An empty page or panel: an icon, a title, one line and the way onward, centred. */
+.ui-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-10) var(--space-6);
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+}
+.ui-empty > svg {
+  margin-bottom: var(--space-2);
+}
+.ui-empty h2 {
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--foreground);
+}
+.ui-empty p {
+  max-width: 45ch;
+  line-height: var(--leading-copy);
+}
+.ui-empty > a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ui-empty .ui-button {
+  margin-top: var(--space-3);
+}
 /* Panel: a titled card of label/control rows with an optional footer; one topic per panel. */
 .ui-panel {
   container-type: inline-size;
@@ -667,6 +716,12 @@ details[open] > summary:not(:has(> svg))::before {
 }
 .ui-panel-header a:hover {
   text-decoration-color: currentColor;
+}
+.ui-panel-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 .ui-panel-header p {
   margin: var(--space-1) 0 0;
@@ -719,6 +774,10 @@ details[open] > summary:not(:has(> svg))::before {
 .ui-panel-row-stacked > .ui-panel-row-control > * {
   flex: 1;
 }
+/* A field among an item's controls is as wide as its choice, not the whole row. */
+.ui-panel-item-actions > .ui-input {
+  width: auto;
+}
 .ui-panel-row-control > .ui-input {
   width: 280px;
 }
@@ -740,6 +799,49 @@ details[open] > summary:not(:has(> svg))::before {
   font-family: var(--mono);
   font-size: var(--text-xs);
   white-space: nowrap;
+}
+.ui-panel-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding-block: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.ui-panel-item:first-child {
+  border-top: 0;
+  padding-top: var(--space-2);
+}
+.ui-panel-item-plain {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.ui-panel-item-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.ui-panel-item-text > strong {
+  font-size: var(--text-body);
+  font-weight: 600;
+  color: var(--foreground);
+}
+.ui-panel-item-text a {
+  color: inherit;
+}
+.ui-panel-item-text a:hover {
+  text-decoration: underline;
+}
+.ui-panel-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
 }
 .ui-panel-footer {
   display: flex;
@@ -769,15 +871,6 @@ details[open] > summary:not(:has(> svg))::before {
   padding-block: var(--space-2) var(--space-4);
   font-size: var(--text-sm);
   color: var(--muted-foreground);
-}
-.ui-panel-empty {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-2);
-  padding: var(--space-8) 0 var(--space-10);
-  font-size: var(--text-sm);
-  color: var(--muted-foreground);
-  text-align: center;
 }
 @container page (max-width: 760px) {
   .ui-page-layout {
@@ -831,6 +924,17 @@ details[open] > summary:not(:has(> svg))::before {
   .ui-panel-row:has(> .ui-panel-row-control > :is([role="switch"], kbd, .ui-panel-value)) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
+  .ui-panel-item-actions {
+    grid-column: 2 / -1;
+    justify-content: flex-start;
+  }
+  .ui-panel-item-plain > .ui-panel-item-actions {
+    grid-column: 1 / -1;
+  }
+  /* A lone … menu stays at the end of the row. */
+  .ui-panel-item > .ui-panel-item-actions:has(> .ui-action-menu:only-child) {
+    grid-column: auto;
+  }
   .ui-panel-row-control > :is(.ui-input, .ui-button) {
     flex: 1;
     width: 100%;
@@ -839,6 +943,10 @@ details[open] > summary:not(:has(> svg))::before {
 @media (max-width: 700px) {
   .ui-page {
     padding: var(--space-4) var(--space-4) var(--space-8);
+  }
+  .ui-page-toolbar {
+    min-height: 0;
+    margin-bottom: var(--space-4);
   }
   .ui-panel .ui-input {
     min-height: var(--tap-target);

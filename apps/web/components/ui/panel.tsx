@@ -16,9 +16,12 @@ export function Panel({
   onSubmit,
   id,
   className,
+  actions,
 }: {
   title: string
   description?: ReactNode
+  /** Buttons beside the title, for actions on the whole panel such as adding an item. */
+  actions?: ReactNode
   children?: ReactNode
   footer?: ReactNode
   onSubmit?: (event: FormEvent<HTMLFormElement>) => void
@@ -35,7 +38,14 @@ export function Panel({
   return (
     <Card className={cn('ui-panel', className)} aria-labelledby={titleId} id={id}>
       <header className="ui-panel-header">
-        <h2 id={titleId}>{title}</h2>
+        {actions ? (
+          <div className="ui-panel-title">
+            <h2 id={titleId}>{title}</h2>
+            {actions}
+          </div>
+        ) : (
+          <h2 id={titleId}>{title}</h2>
+        )}
         {description && <p>{description}</p>}
       </header>
       {onSubmit ? (
@@ -82,12 +92,60 @@ export function PanelRow({
   )
 }
 
-/** A panel's quiet message when it has nothing to list: an icon and one line that says what will appear. */
-export function PanelEmpty({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
+/**
+ * One item in a panel's list (a person, an agent, a member): its avatar, its name with a few short lines under it,
+ * and its controls at the end. On a narrow panel the controls go under the text.
+ */
+export function PanelItem({
+  media,
+  title,
+  children,
+  actions,
+  className,
+  as: Tag = 'div',
+}: {
+  media?: ReactNode
+  title: ReactNode
+  /** `li` inside a list the panel names. */
+  as?: 'div' | 'li'
+  /** Short lines under the title, each its own element. */
+  children?: ReactNode
+  actions?: ReactNode
+  className?: string
+}) {
   return (
-    <div className="ui-panel-empty">
+    <Tag className={cn('ui-panel-item', !media && 'ui-panel-item-plain', className)}>
+      {media}
+      <div className="ui-panel-item-text">
+        <strong>{title}</strong>
+        {children}
+      </div>
+      {actions && <div className="ui-panel-item-actions">{actions}</div>}
+    </Tag>
+  )
+}
+
+/**
+ * What a page or panel shows when it has nothing to list: an icon, an optional title, one line that says what will
+ * appear and how, and an optional way onward.
+ */
+export function EmptyState({
+  icon,
+  title,
+  children,
+  action,
+}: {
+  icon?: ReactNode
+  title?: string
+  children: ReactNode
+  action?: ReactNode
+}) {
+  return (
+    <div className="ui-empty">
       {icon}
+      {title && <h2>{title}</h2>}
       <p>{children}</p>
+      {action}
     </div>
   )
 }

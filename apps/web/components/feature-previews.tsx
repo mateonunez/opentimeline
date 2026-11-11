@@ -10,7 +10,7 @@ import { FlaskConical } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { clientApi } from '@/lib/client-api'
 import { Button } from './ui/button'
-import { Panel, PanelEmpty, PanelRow } from './ui/panel'
+import { EmptyState, Panel, PanelRow } from './ui/panel'
 import { Switch } from './ui/switch'
 
 export function FeaturePreviews({ principal }: { principal: Principal }) {
@@ -87,9 +87,9 @@ export function FeaturePreviews({ principal }: { principal: Principal }) {
         </p>
       )}
       {choices && !featurePreviewCatalog.length && (
-        <PanelEmpty icon={<FlaskConical size={20} aria-hidden="true" />}>
+        <EmptyState icon={<FlaskConical size={20} aria-hidden="true" />}>
           No previews right now. New experiments show up here.
-        </PanelEmpty>
+        </EmptyState>
       )}
       {choices &&
         featurePreviewCatalog.map((feature) => (

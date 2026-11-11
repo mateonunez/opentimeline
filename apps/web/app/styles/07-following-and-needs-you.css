@@ -1,18 +1,4 @@
 /* biome-ignore-all lint/style/noDescendingSpecificity: Disjoint component roots keep their overrides beside the owning component. */
-.inbox-page {
-  padding: var(--space-4) var(--space-6);
-}
-.inbox-toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.inbox-toolbar > p {
-  margin-right: auto;
-  color: var(--muted-foreground);
-  font-size: var(--text-sm);
-}
 .inbox-list {
   list-style: none;
   margin: var(--space-3) 0 0;

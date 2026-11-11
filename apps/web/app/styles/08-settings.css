@@ -1,43 +1,4 @@
 /* biome-ignore-all lint/style/noDescendingSpecificity: Disjoint component roots keep their overrides beside the owning component. */
-.management-section {
-  padding: 0 0 24px;
-  border-bottom: 1px solid var(--border);
-}
-.management-section h2 {
-  margin-bottom: 8px;
-}
-.management-section > p {
-  color: var(--muted-foreground);
-  margin-bottom: 16px;
-}
-.management-section form {
-  display: flex;
-  flex-wrap: wrap;
-}
-.management-section label {
-  display: grid;
-  flex: 1;
-  min-width: 150px;
-}
-.access-row {
-  display: flex;
-  align-items: center;
-  border-bottom: 1px solid var(--border);
-  flex-wrap: wrap;
-}
-.access-row > div {
-  flex: 1;
-  display: grid;
-  gap: var(--space-1);
-}
-.access-row > div span {
-  color: var(--muted-foreground);
-}
-.access-row > .ui-select {
-  flex: 0 0 auto;
-  width: 132px;
-  font-size: var(--text-sm);
-}
 .credential-label {
   display: grid;
   gap: var(--space-2);
@@ -49,78 +10,6 @@
   font-family: var(--mono);
   resize: vertical;
   overflow-wrap: anywhere;
-}
-@media (max-width: 700px) {
-  .live-app .directory-page,
-  .management-page {
-    padding-inline: 16px;
-  }
-  .access-row > .live-avatar {
-    width: 32px;
-    height: 32px;
-  }
-  .management-section form {
-    display: grid;
-    width: 100%;
-  }
-  .management-section label {
-    min-width: 0;
-  }
-}
-.management-page {
-  padding: var(--space-6);
-}
-.management-section {
-  margin-bottom: 32px;
-  padding-bottom: 32px;
-}
-.management-section h2 {
-  font-size: var(--text-lg);
-}
-.management-section > p {
-  margin: 8px 0 20px;
-  font-size: var(--text-body);
-}
-.management-section form {
-  align-items: end;
-  gap: 16px;
-}
-.management-section label {
-  font-size: var(--text-sm);
-  gap: 8px;
-}
-.access-row {
-  padding: 16px 0;
-  gap: 12px;
-}
-.access-row > div strong {
-  font-size: var(--text-body);
-}
-.access-row > div span {
-  font-size: var(--text-xs);
-}
-@media (max-width: 700px) {
-  .management-page {
-    padding: 20px 16px;
-  }
-  .management-section form {
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
-  .management-section .ui-input {
-    font-size: var(--text-base);
-    min-height: 44px;
-  }
-  .access-row {
-    flex-wrap: wrap;
-  }
-  .access-row > div {
-    flex: 1;
-  }
-  .access-row > .ui-select {
-    font-size: var(--text-base);
-    min-height: 44px;
-  }
 }
 .identity-fields {
   display: grid;
@@ -135,10 +24,25 @@
 .identity-fields > .ui-button[type="submit"] {
   justify-self: end;
 }
-.management-section .contributor-create-form {
-  display: grid;
+.contributor-create-form {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
+}
+@media (max-width: 640px) {
+  .contributor-create-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Settings › Folks & access › Inactive agents (ADR 0062): what each agent left, and the owner's choices under it. */
+.inactive-agent > .ui-panel-item-actions {
+  grid-column: 2 / -1;
+  justify-content: flex-start;
+}
+/* The identity choice is as wide as its label, on one line, beside the small buttons. */
+.inactive-agent .ui-panel-item-actions > .ui-select {
+  flex: 0 1 auto;
+  max-width: 100%;
+  white-space: nowrap;
 }
 .contributor-create-form label {
   min-width: 0;
@@ -146,11 +50,6 @@
 .contributor-create-form > button {
   grid-column: 1 / -1;
   justify-self: end;
-}
-@media (max-width: 640px) {
-  .management-section .contributor-create-form {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 .settings-form {
   min-width: 0;
@@ -236,11 +135,6 @@
   font-size: var(--text-xs);
   color: var(--muted-foreground);
   overflow-wrap: anywhere;
-}
-.management-section > details > summary {
-  min-height: 44px;
-  align-content: center;
-  cursor: pointer;
 }
 .managed-agent:last-child {
   border-bottom: 0;
@@ -330,38 +224,6 @@
   color: var(--muted-foreground);
   font-size: var(--text-sm);
 }
-.settings-access > .settings-compact-section {
-  padding-bottom: 0;
-  margin-bottom: var(--space-2);
-  border-bottom: 0;
-}
-.settings-compact-section + .management-section:not(.settings-compact-section) {
-  margin-top: var(--space-5);
-}
-@media (max-width: 700px) {
-  .settings-access .access-row {
-    display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) 40px;
-    align-items: start;
-  }
-  .settings-access .access-row > .person-avatar {
-    grid-column: 1;
-    grid-row: 1 / span 2;
-  }
-  .settings-access .access-row > div:nth-child(2) {
-    grid-column: 2;
-    grid-row: 1;
-    min-width: 0;
-  }
-  .settings-access .access-row > .ui-select {
-    grid-column: 2;
-    grid-row: 2;
-  }
-  .settings-access .access-row > .ui-action-menu {
-    grid-column: 3;
-    grid-row: 1;
-  }
-}
 /* A two-option segmented control from native radios: arrows move the choice, the label shows focus. */
 .delivery-choice {
   display: grid;
@@ -433,80 +295,16 @@
   font-size: var(--text-sm);
   color: var(--muted-foreground);
 }
-/* Settings › Folks & access › Inactive agents (ADR 0062): what each agent left, and the owner's choices beside it. */
-.inactive-agent {
-  flex-wrap: wrap;
-}
-.access-row.inactive-agent > div:not(.inactive-agent-actions) {
-  flex: 1 1 18rem;
-  min-width: 0;
-  gap: 2px;
-}
-.access-row > .inactive-agent-actions {
-  display: flex;
-  flex: 0 1 30rem;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
-}
-/* The identity choice is as wide as its label, on one line, beside the small buttons. */
-.inactive-agent-actions > .ui-select {
-  flex: 0 1 auto;
-  width: auto;
-  max-width: 100%;
-  white-space: nowrap;
-}
-@media (max-width: 700px) {
-  /* Settings rows become a three-column grid on phones; the choices go under the agent's details. */
-  .settings-access .access-row.inactive-agent > .inactive-agent-actions {
-    grid-column: 2 / span 2;
-    grid-row: 2;
-    justify-content: flex-start;
-  }
-}
 .profile-successor {
   margin: var(--space-1) 0 0;
   font-size: var(--text-sm);
   color: var(--muted-foreground);
-}
-/* Settings › Folks & access › Agents (ADR 0064). */
-.agent-fleet-row > div > a {
-  color: inherit;
-  text-decoration: none;
-}
-.agent-fleet-row > div > a:hover strong {
-  text-decoration: underline;
 }
 .agent-fleet-ask.agent-fleet-ok {
   color: var(--success);
 }
 .agent-fleet-ask.agent-fleet-warn {
   color: var(--warning);
-}
-@media (max-width: 700px) {
-  /* The Ask switch goes under the agent's details, like the inactive agents' choices. */
-  .settings-access .access-row.agent-fleet-row > .ui-button {
-    grid-column: 2 / span 2;
-    grid-row: 2;
-    justify-self: start;
-  }
-}
-/* Settings: one comfortable reading measure and one heading scale across every section. */
-.management-page > * {
-  max-width: 760px;
-}
-.management-section h2 {
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-.management-section h3 {
-  font-size: var(--text-body);
-  font-weight: 600;
-}
-/* The page ends with its last section; no rule hangs under it. */
-.management-page > .management-section:last-child {
-  border-bottom: 0;
 }
 /* Settings shell: grouped section navigation beside one column of cards; sideways pills when the page is narrow. */
 .quick-capture {
@@ -595,40 +393,4 @@
 .ui-panel .managed-agent:first-child {
   border-top: 0;
   padding-top: var(--space-2);
-}
-/* Folks & access keeps its sections; inside the shell each one reads as a card like the rest. */
-.ui-page-content .management-page {
-  display: grid;
-  gap: var(--space-4);
-  padding: 0;
-}
-.ui-page-content .management-page > * {
-  max-width: none;
-}
-.ui-page-content .management-page > .management-section {
-  margin: 0;
-  padding: var(--space-5) var(--space-6);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--card);
-}
-.ui-page-content .management-page > .management-section.settings-compact-section {
-  padding-block: var(--space-2);
-}
-.ui-page-content .management-section h2 {
-  font-size: var(--text-base);
-}
-.ui-page-content .management-section > p {
-  margin: var(--space-1) 0 var(--space-2);
-  font-size: var(--text-sm);
-}
-.ui-page-content .management-section > .access-row:last-child,
-.ui-page-content .management-section > :last-child > .access-row:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
-}
-@media (max-width: 700px) {
-  .ui-page-content .management-page > .management-section {
-    padding: var(--space-4);
-  }
 }

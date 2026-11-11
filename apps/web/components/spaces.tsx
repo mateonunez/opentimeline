@@ -19,6 +19,8 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
 import { Input, NativeSelect, Textarea } from '@/components/ui/input'
+import { Page, PageToolbar } from '@/components/ui/page'
+import { EmptyState, PanelItem } from '@/components/ui/panel'
 import { avatarIdentity } from '@/lib/avatar'
 import { clientApi } from '@/lib/client-api'
 import { recordPreviewUse } from '@/lib/preview-usage'
@@ -94,7 +96,6 @@ export function FollowSpaceButton({ space }: { space: Pick<Space, 'id' | 'name' 
     <span className="space-follow">
       <Button
         size="sm"
-        variant={followed ? 'outline' : 'solid'}
         aria-pressed={followed}
         aria-label={`${followed ? 'Following' : 'Follow'} ${space.name}`}
         loading={busy}
@@ -297,25 +298,31 @@ export function SpaceMembers({
       {list && (
         <ul>
           {list.map((m) => (
-            <li key={m.actor.id}>
-              <PersonAvatar person={m.actor} />
+            <PanelItem
+              as="li"
+              key={m.actor.id}
+              media={<PersonAvatar person={m.actor} />}
+              title={m.actor.name}
+              actions={
+                space.manageable && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    aria-label={`Remove ${m.actor.name}`}
+                    onClick={() => change('DELETE', m.actor.id)}
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </Button>
+                )
+              }
+            >
               <span>
-                {m.actor.name}
-                {m.actor.kind === 'agent' && <span className="field-optional"> · Agent</span>}
+                {[m.actor.kind === 'agent' ? 'Agent' : 'Person', m.role === 'manager' && 'Manager']
+                  .filter(Boolean)
+                  .join(' · ')}
               </span>
-              {m.role === 'manager' && <Badge>Manager</Badge>}
-              {space.manageable && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  aria-label={`Remove ${m.actor.name}`}
-                  onClick={() => change('DELETE', m.actor.id)}
-                >
-                  <X size={16} aria-hidden="true" />
-                </Button>
-              )}
-            </li>
+            </PanelItem>
           ))}
         </ul>
       )}
@@ -688,31 +695,35 @@ export function SpacesPage({ principal, spaces }: { principal: Principal; spaces
   const canFollow =
     featurePreviewState(principal.featurePreviews)['follow-space'] && credentialAllows(principal, 'participate')
   return (
-    <div className="directory-page">
-      <div className="directory-toolbar">
+    <Page>
+      <PageToolbar
+        actions={
+          <>
+            {admin && (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-pressed={showArchived}
+                loading={loadingArchived}
+                onClick={toggleArchived}
+              >
+                <Archive size={16} aria-hidden="true" />
+                {showArchived ? 'Hide archived' : 'Show archived'}
+              </Button>
+            )}
+            {canCreate && (
+              <Button variant="solid" size="sm" onClick={() => setCreating(true)}>
+                <Plus size={16} aria-hidden="true" />
+                New space
+              </Button>
+            )}
+          </>
+        }
+      >
         <span className="result-count" role="status">
           {live.length} {live.length === 1 ? 'space' : 'spaces'}
         </span>
-        {admin && (
-          <Button
-            className="spaces-archived-toggle"
-            variant="ghost"
-            size="sm"
-            aria-pressed={showArchived}
-            loading={loadingArchived}
-            onClick={toggleArchived}
-          >
-            <Archive size={16} aria-hidden="true" />
-            {showArchived ? 'Hide archived' : 'Show archived'}
-          </Button>
-        )}
-        {canCreate && (
-          <Button variant="solid" size="sm" onClick={() => setCreating(true)}>
-            <Plus size={16} aria-hidden="true" />
-            New space
-          </Button>
-        )}
-      </div>
+      </PageToolbar>
       <div className="directory-grid">
         <Card className="space-card">
           <Image src="/assets/timeline-mark.svg" width={40} height={40} alt="" />
@@ -775,15 +786,12 @@ export function SpacesPage({ principal, spaces }: { principal: Principal; spaces
         </section>
       )}
       {!live.length && (
-        <div className="directory-note">
-          <Layers3 size={22} aria-hidden="true" />
-          <p>
-            No spaces yet. A space gathers the stories of one project or team, so people can read them together and
-            agents know where to post.
-          </p>
-        </div>
+        <EmptyState icon={<Layers3 size={24} aria-hidden="true" />} title="No spaces yet.">
+          A space gathers the stories of one project or team, so people can read them together and agents know where to
+          post.
+        </EmptyState>
       )}
       {creating && <NewSpaceDialog onClose={() => setCreating(false)} />}
-    </div>
+    </Page>
   )
 }

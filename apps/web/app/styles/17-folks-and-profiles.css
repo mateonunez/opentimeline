@@ -20,13 +20,6 @@
     overflow-wrap: anywhere;
   }
 }
-.live-app .directory-page {
-  padding: 24px;
-}
-.live-app .directory-toolbar {
-  margin-bottom: 24px;
-  align-items: center;
-}
 .live-app .directory-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   gap: 16px;
@@ -93,15 +86,8 @@
   box-shadow: var(--shadow-control);
 }
 @media (max-width: 700px) {
-  .live-app .directory-page {
-    padding: 20px 16px;
-  }
   .live-app .directory-grid {
     grid-template-columns: 1fr;
-  }
-  .live-app .directory-toolbar {
-    flex-wrap: wrap;
-    gap: 12px;
   }
   .live-app .page-tabs {
     width: 100%;
@@ -520,7 +506,6 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  margin-inline-start: auto;
   font-size: var(--text-sm);
   font-weight: 500;
   color: var(--muted-foreground);

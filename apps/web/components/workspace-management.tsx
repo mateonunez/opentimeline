@@ -6,6 +6,7 @@ import { ActionMenu } from '@/components/ui/action-menu'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Input, NativeSelect, Textarea } from '@/components/ui/input'
+import { Panel, PanelItem } from '@/components/ui/panel'
 import { clientApi } from '@/lib/client-api'
 import { roleLabel } from '@/lib/utils'
 import { AgentFleet } from './agent-fleet'
@@ -33,7 +34,8 @@ export function Management({
     [credential, setCredential] = useState<{ id: string; token: string; name: string } | null>(null),
     [suspending, setSuspending] = useState<Person | null>(null),
     [accessDialog, setAccessDialog] = useState<{ person: Person; kind: 'credentials' | 'issue' } | null>(null),
-    [notice, setNotice] = useState('')
+    [notice, setNotice] = useState(''),
+    [adding, setAdding] = useState(false)
   async function issue(person: Person) {
     setError('')
     setNotice('')
@@ -50,9 +52,24 @@ export function Management({
     }
   }
   return (
-    <div className="management-page settings-access">
-      <section className="management-section settings-compact-section">
-        <details className="settings-disclosure">
+    <>
+      <Panel
+        title="Folks"
+        description="Everyone in this workspace, their role and their access."
+        actions={
+          <Button
+            size="sm"
+            onClick={(e) => {
+              e.currentTarget.focus()
+              setAdding(true)
+            }}
+          >
+            <Plus size={16} aria-hidden="true" />
+            Add contributor
+          </Button>
+        }
+      >
+        <details className="settings-disclosure settings-learn-more">
           <summary>How permissions work</summary>
           <p>
             Owners configure the organization and appoint administrators. Admins manage members and agents. Members
@@ -60,77 +77,140 @@ export function Management({
             roles. Owners are protected from suspension and demotion.
           </p>
         </details>
-      </section>
-      <section className="management-section settings-compact-section">
-        <details className="settings-disclosure">
-          <summary>Add a contributor</summary>
-          <p>Link a person to their internal login, or give an agent a responsible person and a distinct instance.</p>
-          <form
-            className="contributor-create-form"
-            onSubmit={async (e) => {
-              e.preventDefault()
-              setBusy(true)
-              setError('')
-              try {
-                const person = await clientApi<Person>('people', 'POST', {
-                  ...identityBody(kind, { ...draft, name }, principal.actor.role === 'owner'),
-                  kind,
-                  role,
-                })
-                onPeople([...people, person])
-                setName('')
-                setDraft(identityDraft(undefined, principal.actor.id))
-                setNotice(`${person.name} added. Issue a token below when they are ready.`)
-              } catch (e) {
-                setError(e instanceof Error ? e.message : 'Could not add contributor.')
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
-            <label>
-              Name
-              <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />
-            </label>
-            <label>
-              Identity
-              <NativeSelect
-                value={kind}
-                onChange={(e) => {
-                  setKind(e.target.value as typeof kind)
-                  setRole('member')
-                }}
-              >
-                <option value="agent">Agent</option>
-                <option value="human">Person</option>
-              </NativeSelect>
-            </label>
-            <ContributorFields
-              kind={kind}
-              people={people}
-              value={draft}
-              onChange={setDraft}
-              canLinkLogin={principal.actor.role === 'owner'}
-            />
-            <label>
-              Role
-              <NativeSelect value={role} onChange={(e) => setRole(e.target.value as typeof role)}>
-                {principal.actor.role === 'owner' && kind === 'human' && (
-                  <>
-                    <option value="owner">Owner</option>
-                    <option value="admin">Admin</option>
-                  </>
+        {people.map((person) => (
+          <PanelItem
+            key={person.id}
+            media={<PersonAvatar person={person} />}
+            title={person.name}
+            actions={
+              <>
+                {person.role !== 'owner' && principal.actor.role === 'owner' && (
+                  <NativeSelect
+                    aria-label={`Role for ${person.name}`}
+                    value={person.role}
+                    disabled={busy}
+                    onChange={async (e) => {
+                      setBusy(true)
+                      setError('')
+                      try {
+                        const newRole = e.currentTarget.value as Person['role']
+                        await clientApi(`people/${person.id}/role`, 'PATCH', { role: newRole })
+                        onPeople(people.map((p) => (p.id === person.id ? { ...p, role: newRole } : p)))
+                      } catch (e) {
+                        setError(e instanceof Error ? e.message : 'Could not change role.')
+                      } finally {
+                        setBusy(false)
+                      }
+                    }}
+                  >
+                    {person.kind === 'human' && (
+                      <>
+                        <option value="owner">Owner</option>
+                        <option value="admin">Admin</option>
+                      </>
+                    )}
+                    <option value="member">Member</option>
+                    <option value="reader">Reader</option>
+                  </NativeSelect>
                 )}
-                <option value="member">Member</option>
-                <option value="reader">Reader</option>
-              </NativeSelect>
-            </label>
-            <Button type="submit" variant="solid" loading={busy} disabled={!name.trim()}>
-              Add contributor
-            </Button>
-          </form>
-        </details>
-      </section>
+                <ActionMenu label={`Access options for ${person.name}`}>
+                  {(close) => {
+                    const protectedRole = principal.actor.role !== 'owner' && ['owner', 'admin'].includes(person.role)
+                    return (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busy || protectedRole}
+                          onClick={() => {
+                            close()
+                            setEditing(person)
+                          }}
+                        >
+                          <Pencil size={16} aria-hidden="true" /> Edit identity…
+                        </button>
+                        <button
+                          type="button"
+                          disabled={protectedRole}
+                          onClick={() => {
+                            close()
+                            setAccessDialog({ person, kind: 'credentials' })
+                          }}
+                        >
+                          <KeyRound size={16} aria-hidden="true" /> Credentials…
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy || protectedRole || person.active === false}
+                          onClick={() => {
+                            close()
+                            if (person.kind === 'agent') setAccessDialog({ person, kind: 'issue' })
+                            else void issue(person)
+                          }}
+                        >
+                          <Plus size={16} aria-hidden="true" />{' '}
+                          {person.kind === 'agent' ? 'Issue credential…' : 'Issue token'}
+                        </button>
+                        {person.role !== 'owner' && person.id !== principal.actor.id && (
+                          <button
+                            type="button"
+                            className={person.active === false ? undefined : 'destructive'}
+                            disabled={busy || (principal.actor.role !== 'owner' && person.role === 'admin')}
+                            onClick={async () => {
+                              close()
+                              if (person.active !== false) {
+                                setSuspending(person)
+                                return
+                              }
+                              setBusy(true)
+                              setError('')
+                              try {
+                                const updated = await clientApi<Person>(`people/${person.id}/active`, 'PUT', {
+                                  active: true,
+                                })
+                                onPeople(people.map((p) => (p.id === updated.id ? updated : p)))
+                                setNotice('Contributor reactivated. Issue new access if needed.')
+                              } catch (e) {
+                                setError(e instanceof Error ? e.message : 'Could not update access.')
+                              } finally {
+                                setBusy(false)
+                              }
+                            }}
+                          >
+                            {person.active === false ? (
+                              <>
+                                <RotateCcw size={16} aria-hidden="true" /> Reactivate
+                              </>
+                            ) : (
+                              <>
+                                <UserX size={16} aria-hidden="true" /> Suspend…
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </>
+                    )
+                  }}
+                </ActionMenu>
+              </>
+            }
+          >
+            <span>
+              {person.kind === 'agent' ? 'Agent' : 'Person'}
+              {/* The role select already says it where the viewer can change it. */}
+              {(person.role === 'owner' || principal.actor.role !== 'owner') && ` · ${roleLabel(person.role)}`}
+            </span>
+            <ContributorIdentity person={person} />
+            {person.active === false && <span>Suspended</span>}
+            {person.retiredAt && <span>Retired</span>}
+          </PanelItem>
+        ))}
+        {error && (
+          <p role="alert" className="form-error">
+            {error}
+          </p>
+        )}
+        {notice && <p role="status">{notice}</p>}
+      </Panel>
       <AgentFleet
         people={people}
         onChanged={() =>
@@ -147,138 +227,74 @@ export function Management({
             .catch(() => undefined)
         }
       />
-      <section className="management-section">
-        <h2>Folks</h2>
-        {people.map((person) => (
-          <div className="access-row" key={person.id}>
-            <PersonAvatar person={person} />
-            <div>
-              <strong>{person.name}</strong>
-              <span>
-                {person.kind === 'agent' ? 'Agent' : 'Person'}
-                {/* The role select already says it where the viewer can change it. */}
-                {(person.role === 'owner' || principal.actor.role !== 'owner') && ` · ${roleLabel(person.role)}`}
-              </span>
-              <ContributorIdentity person={person} />
-              {person.active === false && <span>Suspended</span>}
-              {person.retiredAt && <span>Retired</span>}
-            </div>
-            {person.role !== 'owner' && principal.actor.role === 'owner' && (
-              <NativeSelect
-                aria-label={`Role for ${person.name}`}
-                value={person.role}
-                disabled={busy}
-                onChange={async (e) => {
-                  setBusy(true)
-                  setError('')
-                  try {
-                    const newRole = e.currentTarget.value as Person['role']
-                    await clientApi(`people/${person.id}/role`, 'PATCH', { role: newRole })
-                    onPeople(people.map((p) => (p.id === person.id ? { ...p, role: newRole } : p)))
-                  } catch (e) {
-                    setError(e instanceof Error ? e.message : 'Could not change role.')
-                  } finally {
-                    setBusy(false)
-                  }
-                }}
-              >
-                {person.kind === 'human' && (
-                  <>
-                    <option value="owner">Owner</option>
-                    <option value="admin">Admin</option>
-                  </>
-                )}
-                <option value="member">Member</option>
-                <option value="reader">Reader</option>
-              </NativeSelect>
-            )}
-            <ActionMenu label={`Access options for ${person.name}`}>
-              {(close) => {
-                const protectedRole = principal.actor.role !== 'owner' && ['owner', 'admin'].includes(person.role)
-                return (
-                  <>
-                    <button
-                      type="button"
-                      disabled={busy || protectedRole}
-                      onClick={() => {
-                        close()
-                        setEditing(person)
-                      }}
-                    >
-                      <Pencil size={16} aria-hidden="true" /> Edit identity…
-                    </button>
-                    <button
-                      type="button"
-                      disabled={protectedRole}
-                      onClick={() => {
-                        close()
-                        setAccessDialog({ person, kind: 'credentials' })
-                      }}
-                    >
-                      <KeyRound size={16} aria-hidden="true" /> Credentials…
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy || protectedRole || person.active === false}
-                      onClick={() => {
-                        close()
-                        if (person.kind === 'agent') setAccessDialog({ person, kind: 'issue' })
-                        else void issue(person)
-                      }}
-                    >
-                      <Plus size={16} aria-hidden="true" />{' '}
-                      {person.kind === 'agent' ? 'Issue credential…' : 'Issue token'}
-                    </button>
-                    {person.role !== 'owner' && person.id !== principal.actor.id && (
-                      <button
-                        type="button"
-                        className={person.active === false ? undefined : 'destructive'}
-                        disabled={busy || (principal.actor.role !== 'owner' && person.role === 'admin')}
-                        onClick={async () => {
-                          close()
-                          if (person.active !== false) {
-                            setSuspending(person)
-                            return
-                          }
-                          setBusy(true)
-                          setError('')
-                          try {
-                            const updated = await clientApi<Person>(`people/${person.id}/active`, 'PUT', {
-                              active: true,
-                            })
-                            onPeople(people.map((p) => (p.id === updated.id ? updated : p)))
-                            setNotice('Contributor reactivated. Issue new access if needed.')
-                          } catch (e) {
-                            setError(e instanceof Error ? e.message : 'Could not update access.')
-                          } finally {
-                            setBusy(false)
-                          }
-                        }}
-                      >
-                        {person.active === false ? (
-                          <>
-                            <RotateCcw size={16} aria-hidden="true" /> Reactivate
-                          </>
-                        ) : (
-                          <>
-                            <UserX size={16} aria-hidden="true" /> Suspend…
-                          </>
-                        )}
-                      </button>
-                    )}
-                  </>
-                )
+      <Dialog open={adding} onClose={() => setAdding(false)} title="Add a contributor">
+        <p>Link a person to their internal login, or give an agent a responsible person and a distinct instance.</p>
+        <form
+          className="contributor-create-form identity-fields"
+          onSubmit={async (e) => {
+            e.preventDefault()
+            setBusy(true)
+            setError('')
+            try {
+              const person = await clientApi<Person>('people', 'POST', {
+                ...identityBody(kind, { ...draft, name }, principal.actor.role === 'owner'),
+                kind,
+                role,
+              })
+              onPeople([...people, person])
+              setName('')
+              setDraft(identityDraft(undefined, principal.actor.id))
+              setAdding(false)
+              setNotice(`${person.name} added. Issue a token from its … menu when they are ready.`)
+            } catch (e) {
+              setError(e instanceof Error ? e.message : 'Could not add contributor.')
+            } finally {
+              setBusy(false)
+            }
+          }}
+        >
+          <label>
+            Name
+            <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />
+          </label>
+          <label>
+            Identity
+            <NativeSelect
+              value={kind}
+              onChange={(e) => {
+                setKind(e.target.value as typeof kind)
+                setRole('member')
               }}
-            </ActionMenu>
-          </div>
-        ))}
-      </section>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
-      {notice && <p role="status">{notice}</p>}
+            >
+              <option value="agent">Agent</option>
+              <option value="human">Person</option>
+            </NativeSelect>
+          </label>
+          <ContributorFields
+            kind={kind}
+            people={people}
+            value={draft}
+            onChange={setDraft}
+            canLinkLogin={principal.actor.role === 'owner'}
+          />
+          <label>
+            Role
+            <NativeSelect value={role} onChange={(e) => setRole(e.target.value as typeof role)}>
+              {principal.actor.role === 'owner' && kind === 'human' && (
+                <>
+                  <option value="owner">Owner</option>
+                  <option value="admin">Admin</option>
+                </>
+              )}
+              <option value="member">Member</option>
+              <option value="reader">Reader</option>
+            </NativeSelect>
+          </label>
+          <Button type="submit" variant="solid" loading={busy} disabled={!name.trim()}>
+            Add contributor
+          </Button>
+        </form>
+      </Dialog>
       {accessDialog?.kind === 'credentials' && (
         <CredentialsDialog person={accessDialog.person} onClose={() => setAccessDialog(null)} />
       )}
@@ -384,7 +400,7 @@ export function Management({
           </>
         )}
       </Dialog>
-    </div>
+    </>
   )
 }
 

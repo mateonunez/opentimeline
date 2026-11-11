@@ -333,13 +333,6 @@ main {
   color: var(--muted-foreground);
   font-size: var(--text-micro);
 }
-.directory-note > img {
-  flex-shrink: 0;
-}
-.directory-note strong {
-  font-size: var(--text-sm);
-  font-weight: 500;
-}
 .caught-up > span {
   font-size: var(--text-xs);
 }
@@ -679,18 +672,6 @@ dialog > h2 {
   }
 }
 
-.directory-page {
-  padding-bottom: var(--space-6);
-}
-.directory-toolbar {
-  min-height: 64px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  border-bottom: 1px solid var(--border);
-  margin-bottom: var(--space-6);
-}
 .page-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -771,43 +752,6 @@ dialog > h2 {
 .profile-actions .ui-button {
   min-width: 108px;
 }
-.directory-note {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  border-top: 1px solid var(--border);
-  margin-top: var(--space-8);
-  padding: var(--space-6) 0;
-}
-.directory-note p {
-  font-size: var(--text-xs);
-  color: var(--muted-foreground);
-  margin-top: var(--space-1);
-}
-.directory-empty {
-  display: grid;
-  justify-items: center;
-  text-align: center;
-  padding: var(--space-10) var(--space-6);
-}
-.directory-empty > svg {
-  color: var(--muted-foreground);
-  margin-bottom: var(--space-4);
-}
-.directory-empty h2 {
-  font-size: var(--text-base);
-  font-weight: 600;
-  margin: var(--space-3) 0 var(--space-2);
-}
-.directory-empty p {
-  max-width: 45ch;
-  color: var(--muted-foreground);
-  font-size: var(--text-sm);
-  line-height: var(--leading-copy);
-}
-.directory-empty .ui-button {
-  margin-top: var(--space-5);
-}
 
 .space-card {
   padding: var(--space-6);
@@ -846,15 +790,6 @@ dialog > h2 {
   }
 }
 @media (max-width: 760px) {
-  .directory-page {
-    padding: 0 var(--space-4);
-  }
-  .directory-toolbar {
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    padding: var(--space-3) 0;
-    margin-bottom: var(--space-4);
-  }
   .page-tabs > button {
     padding: 0 10px;
     font-size: var(--text-xs);
@@ -865,10 +800,6 @@ dialog > h2 {
   .profile-card,
   .space-card {
     padding: var(--space-5);
-  }
-
-  .directory-note {
-    align-items: flex-start;
   }
 }
 

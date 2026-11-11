@@ -3,7 +3,6 @@
 /* Critique: compact bylines, readable contributions, one quiet conversation surface. */
 .login-panel input,
 .event-composer input,
-.management-page input,
 .credential-label textarea {
   border: 1px solid var(--input);
   border-radius: var(--radius-md);

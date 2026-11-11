@@ -109,7 +109,7 @@ export function FeedEmpty({
   principal: Principal
 }) {
   return (
-    <div className="directory-empty" tabIndex={-1}>
+    <div className="ui-empty" tabIndex={-1}>
       <Image src="/assets/timeline-mark.svg" width={56} height={56} alt="" />
       <h2>
         {shown

@@ -370,7 +370,9 @@ export async function buildApp(
                       (request.method === 'PUT' && route === '/asks/jobs')
                     ? 'respond'
                     : (request.method === 'DELETE' &&
-                          ['/saved-searches/:id', '/spaces/:id/members/:actorId'].includes(route)) ||
+                          ['/saved-searches/:id', '/spaces/:id/members/:actorId', '/spaces/:id/pins/:eventId'].includes(
+                            route,
+                          )) ||
                         (request.method === 'POST' && route === '/spaces') ||
                         (request.method === 'PATCH' && route === '/spaces/:id') ||
                         (request.method === 'PUT' &&
@@ -391,6 +393,7 @@ export async function buildApp(
                             '/spaces/:id/archived',
                             '/spaces/:id/members/:actorId',
                             '/spaces/:id/follow',
+                            '/spaces/:id/pins/:eventId',
                           ].includes(route))
                       ? 'participate'
                       : undefined
@@ -867,6 +870,32 @@ export async function buildApp(
           },
         },
         async (r, s) => send(r, s, await api.timeline.followSpace(r.principal, r.params.id, r.body.followed)),
+      )
+      // Pinned stories (the `pinned-stories` preview, ADR 0075): those who manage a space pin up to three stories.
+      const pinParams = {
+        type: 'object',
+        required: ['id', 'eventId'],
+        properties: { id: SpaceRef, eventId: Id },
+        additionalProperties: false,
+      }
+      api.get<{ Params: { id: string } }>(
+        '/spaces/:id/pins',
+        {
+          schema: {
+            params: { type: 'object', required: ['id'], properties: { id: SpaceRef }, additionalProperties: false },
+          },
+        },
+        async (r, s) => send(r, s, await api.timeline.spacePins(r.principal, r.params.id)),
+      )
+      api.put<{ Params: { id: string; eventId: string } }>(
+        '/spaces/:id/pins/:eventId',
+        { schema: { params: pinParams } },
+        async (r, s) => send(r, s, await api.timeline.pinStory(r.principal, r.params.id, r.params.eventId)),
+      )
+      api.delete<{ Params: { id: string; eventId: string } }>(
+        '/spaces/:id/pins/:eventId',
+        { schema: { params: pinParams } },
+        async (r, s) => send(r, s, await api.timeline.unpinStory(r.principal, r.params.id, r.params.eventId)),
       )
       api.put<{ Params: { id: string }; Body: { archived: boolean } }>(
         '/spaces/:id/archived',

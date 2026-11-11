@@ -482,3 +482,62 @@
     margin-left: calc(48px + var(--space-4));
   }
 }
+/* Pinned stories (ADR 0075): a short list in pin order at the top of a space's page. */
+.space-pins {
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--border);
+}
+.space-pins h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.space-pins ol {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.space-pins li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+}
+.space-pins li > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.space-pins li a {
+  overflow: hidden;
+  color: var(--foreground);
+  font-weight: 600;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.space-pins li a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.live-app .space-pin-marker {
+  flex-shrink: 0;
+  color: var(--brand-text);
+}
+.space-pin-meta {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+@media (max-width: 700px) {
+  .space-pins {
+    padding: var(--space-3) var(--space-4);
+  }
+}

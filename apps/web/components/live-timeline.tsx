@@ -10,7 +10,19 @@ import type {
   TimelineEvent,
 } from '@opentimeline/events'
 import { credentialAllows, featurePreviewState } from '@opentimeline/events'
-import { ArrowUpRight, Bookmark, Heart, MessageCircle, RefreshCw, Search, Trash2, VolumeX, X } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Bookmark,
+  Heart,
+  MessageCircle,
+  Pin,
+  PinOff,
+  RefreshCw,
+  Search,
+  Trash2,
+  VolumeX,
+  X,
+} from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Button, ButtonGroup } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -18,6 +30,7 @@ import { includeAskAnswers, refreshAskReplies } from '@/lib/ask-replies'
 import { ClientApiError, clientApi } from '@/lib/client-api'
 import { appendFeedPage, applyFeedEvent, muteFeedActor, prependOwnPost } from '@/lib/feed-state'
 import { groupReplies } from '@/lib/grouped-replies'
+import { recordPreviewUse } from '@/lib/preview-usage'
 import { readingMinutes } from '@/lib/reading-time'
 import { profileSearch, profileTabs, routes } from '@/lib/routes'
 import { settingsNavigation } from '@/lib/settings-navigation'
@@ -48,7 +61,7 @@ import { SavedSearchLibrary, SaveSearchButton } from './saved-searches'
 import { rememberSearch, useSearchResume } from './search-navigation'
 import { SearchStoryReplies } from './search-story-replies'
 import { SourceRecord } from './source-record'
-import { FollowSpaceButton, readable, SpaceChip, SpaceHeader, SpaceMembers, SpacesPage } from './spaces'
+import { FollowSpaceButton, readable, SpaceChip, SpaceHeader, SpaceMembers, SpacePins, SpacesPage } from './spaces'
 
 export function LiveTimeline({
   principal,
@@ -158,6 +171,26 @@ export function LiveTimeline({
   // An administrator outside a private space sees its members, never a feed for it.
   const locked = Boolean(space && !readable(space))
   const previews = featurePreviewState(principal.featurePreviews)
+  // A space's pinned stories (ADR 0075), read once per page while the preview is on.
+  const [pins, setPins] = useState<TimelineEvent[]>([])
+  const showPins = Boolean(space && !locked && previews['pinned-stories'])
+  const spaceId = space?.id
+  useEffect(() => {
+    if (!showPins || !spaceId) return
+    clientApi<{ items: TimelineEvent[] }>(`spaces/${spaceId}/pins`)
+      .then((r) => setPins(r.items))
+      .catch(() => setPins([]))
+  }, [showPins, spaceId])
+  const pinning = (event: TimelineEvent, pinned: boolean) =>
+    action(async () => {
+      const r = await clientApi<{ items: TimelineEvent[] }>(
+        `spaces/${spaceId}/pins/${event.id}`,
+        pinned ? 'PUT' : 'DELETE',
+      )
+      setPins(r.items)
+      recordPreviewUse('pinned-stories')
+      setNotice(pinned ? 'Pinned to the space.' : 'Unpinned.')
+    })
   const searchParams = new URLSearchParams({
     ...(initialQuery ? { q: initialQuery } : {}),
     ...Object.fromEntries(Object.entries(initialSearchFilters).filter(([, v]) => v)),
@@ -635,6 +668,19 @@ export function LiveTimeline({
             <a href={routes.search({ relatedTo: event.id })}>
               <Search size={16} aria-hidden="true" /> Related conversations
             </a>
+            {showPins &&
+              space?.manageable &&
+              !event.parentId &&
+              !event.deleted &&
+              (pins.some((p) => p.conversationId === event.conversationId) ? (
+                <button type="button" onClick={() => void pinning(event, false)}>
+                  <PinOff size={16} aria-hidden="true" /> Unpin from space
+                </button>
+              ) : (
+                <button type="button" onClick={() => void pinning(event, true)}>
+                  <Pin size={16} aria-hidden="true" /> Pin to space
+                </button>
+              ))}
             {event.actor.id !== principal.actor.id && view !== 'saved' && (
               <button type="button" onClick={() => void muteContributor(event.actor, true)}>
                 <VolumeX size={16} aria-hidden="true" /> Mute contributor
@@ -822,6 +868,13 @@ export function LiveTimeline({
                     />
                     {space.visibility === 'private' && (
                       <SpaceMembers space={space} people={people} onCount={countSpaceMembers} />
+                    )}
+                    {showPins && (
+                      <SpacePins
+                        pins={pins}
+                        manageable={space.manageable}
+                        onUnpin={(event) => void pinning(event, false)}
+                      />
                     )}
                     {locked && (
                       <p className="space-locked">

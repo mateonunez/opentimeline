@@ -202,6 +202,13 @@ export const featurePreviewCatalog: readonly FeaturePreview[] = [
       'Follow a space you read, from its page or its card: each new story there shows in Following as “New in” the space, and gets a small lift in For you. Unfollow anytime.',
     defaultEnabled: false,
   },
+  {
+    key: 'pinned-stories',
+    name: 'Pinned stories',
+    description:
+      'A space’s pinned stories lead its page, in the order they were pinned. Those who manage a space pin up to three of its stories from a story’s menu, and unpin them there or from the pinned list.',
+    defaultEnabled: false,
+  },
 ]
 export const FeaturePreviewKeyInput = Type.Union(featurePreviewCatalog.map((feature) => Type.Literal(feature.key)))
 export type FeaturePreviewKey = string

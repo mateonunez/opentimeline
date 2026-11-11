@@ -118,7 +118,10 @@ async function keepManager(db: pg.PoolClient, organizationId: string, spaceId: s
     throw new TimelineError('SPACE_LAST_MANAGER', 'Make someone else a manager before removing the last one.', 409)
 }
 
-export function createSpaces({ pool, transaction, audit }: Core) {
+/** A space keeps at most this many pinned stories (the `pinned-stories` preview, ADR 0075). */
+export const pinLimit = 3
+
+export function createSpaces({ pool, transaction, audit, getRaw, getManyRaw }: Core) {
   /** The space as this actor sees it; someone else's private space is not found unless they administer the organization. */
   async function load(db: pg.Pool | pg.PoolClient, p: Principal, id: string) {
     const found = await db.query(
@@ -152,6 +155,21 @@ export function createSpaces({ pool, transaction, audit }: Core) {
         addedAt: r.created_at.toISOString(),
       }),
     )
+  }
+  /** The live latest revision of each pinned story, in pin order, as `p` may read it: `visible` drops the rest. */
+  async function pins(p: Principal, spaceId: string) {
+    const rows = await pool.query(
+      `SELECT r.id FROM space_pins sp JOIN LATERAL (SELECT e.id,e.deleted_at FROM events e WHERE e.organization_id=sp.organization_id
+       AND e.conversation_id=sp.conversation_id AND e.parent_id IS NULL ORDER BY e.sequence DESC LIMIT 1) r ON r.deleted_at IS NULL
+       WHERE sp.organization_id=$1 AND sp.space_id=$2 ORDER BY sp.pinned_at,sp.conversation_id`,
+      [p.organization.id, spaceId],
+    )
+    return {
+      items: await getManyRaw(
+        p,
+        rows.rows.map((r) => r.id),
+      ),
+    }
   }
   return {
     /** Live spaces, by name; `archived: 'include'` adds archived ones after them. */
@@ -314,6 +332,58 @@ export function createSpaces({ pool, transaction, audit }: Core) {
             p.actor.id,
           ])
         return load(pool, p, current.id)
+      }),
+    /** A space's pinned stories in pin order (the `pinned-stories` preview, ADR 0075); a non-member reads none. */
+    spacePins: (p: Principal, id: string) =>
+      attempt(async () => {
+        const current = await load(pool, p, id)
+        return pins(p, current.id)
+      }),
+    /**
+     * Those who manage a space pin one of its live stories, up to three, in pin order. A story they cannot read is not
+     * found; a reply or another space's story is `INVALID_PIN`. Pinning a pinned story changes nothing.
+     */
+    pinStory: (p: Principal, id: string, eventId: string) =>
+      attempt(async () => {
+        const current = await transaction(async (db) => {
+          const current = await manageable(db, p, id)
+          const story = await getRaw(p, eventId)
+          if (story.parentId || story.deleted || story.space?.id !== current.id)
+            throw new TimelineError('INVALID_PIN', 'Pin a live story of this space, not a reply.')
+          const pinned = await db.query(
+            'SELECT conversation_id FROM space_pins WHERE organization_id=$1 AND space_id=$2',
+            [p.organization.id, current.id],
+          )
+          if (pinned.rows.some((r) => r.conversation_id === story.conversationId)) return current
+          if (pinned.rowCount! >= pinLimit)
+            throw new TimelineError(
+              'PIN_LIMIT',
+              `A space keeps at most ${pinLimit} pinned stories. Unpin one first.`,
+              409,
+            )
+          await db.query(
+            'INSERT INTO space_pins(organization_id,space_id,conversation_id,pinned_by) VALUES($1,$2,$3,$4)',
+            [p.organization.id, current.id, story.conversationId, p.actor.id],
+          )
+          await audit(db, p, 'space.pinned', current.id)
+          return current
+        })
+        return pins(p, current.id)
+      }),
+    /** Those who manage a space unpin a story, by any of its revisions' ids. */
+    unpinStory: (p: Principal, id: string, eventId: string) =>
+      attempt(async () => {
+        const current = await transaction(async (db) => {
+          const current = await manageable(db, p, id)
+          const removed = await db.query(
+            `DELETE FROM space_pins WHERE organization_id=$1 AND space_id=$2
+             AND conversation_id=(SELECT conversation_id FROM events WHERE organization_id=$1 AND id=$3)`,
+            [p.organization.id, current.id, eventId],
+          )
+          if (removed.rowCount) await audit(db, p, 'space.unpinned', current.id)
+          return current
+        })
+        return pins(p, current.id)
       }),
     /** An administrator archives a space: no new stories start there; its stories stay readable everywhere else. */
     archiveSpace: (p: Principal, id: string, archived: boolean) =>

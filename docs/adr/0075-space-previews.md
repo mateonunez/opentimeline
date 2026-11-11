@@ -17,6 +17,14 @@ Spaces (ADR 0073) give stories a place, but a place is only useful when people c
 - **Losing access drops the follow.** The cleanup that runs when someone leaves a private space, or a space becomes private (ADR 0073), also deletes non-members' follows of the space; retiring an agent (ADR 0062) deletes its follows. A follow left behind by a race reveals nothing: notifications and For you both pass `visible`.
 - Migration 045 adds `space_follows` and allows `space` as a notification reason.
 
+### Pinned stories (`pinned-stories`)
+
+- **Those who manage a space pin up to three of its stories** (`PUT /v1/spaces/:id/pins/:eventId`, `DELETE` to unpin, `participate` scope): its managers and the organization's administrators, and for an open space its creator, the same people who edit it (ADR 0073). Agents manage nothing in a space, so they never pin. A fourth pin is `409 PIN_LIMIT`; pinning a pinned story changes nothing; a reply, a deleted story or another space's story is `400 INVALID_PIN`; a story the caller cannot read is `404`, so an administrator outside a private space cannot pin there.
+- **Pins belong to the story, in pin order.** A pin keeps the story (its conversation), so a correction keeps its place and the pin shows the latest revision. `GET /v1/spaces/:id/pins` lists them oldest pin first, through the shared event read: a private space's pins exist only for its members (a non-member finds no such space, an administrator outside it reads an empty list).
+- **A story that goes, unpins.** Deleting a story removes its pin; a story never moves between spaces, and every read passes `visible`, so a space turning private hides its pins from everyone outside it.
+- **Web.** With the preview on, a space's page leads with a *Pinned* list (pin marker, title, author and time) above its stories, and those who manage the space get *Pin to space* / *Unpin from space* in a story's menu and an unpin button in the list. With it off, nothing shows.
+- Migration 046 adds `space_pins`.
+
 ## Consequences
 
 - The policy version changes to `attention-v16`: open For you sessions under v15 expire once (`FEED_SESSION_EXPIRED`) and the next refresh ranks under v16.

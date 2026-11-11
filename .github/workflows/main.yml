@@ -36,7 +36,7 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      # The workflow token cannot trigger checks on the release PR; its merge is verified above before tagging.
+      # Release PRs skip the pull-request gate (pull-request.yml); their merge is checked above before tagging.
       - uses: googleapis/release-please-action@v5
         with:
           token: ${{ secrets.GITHUB_TOKEN }}

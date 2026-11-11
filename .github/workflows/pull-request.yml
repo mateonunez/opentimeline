@@ -2,6 +2,14 @@ name: Pull Request
 on:
   pull_request:
     branches: [main]
+    # A release PR touches only these files. GitHub holds runs for PRs the workflow token opens until someone approves
+    # them, and fails an unapproved run when the PR merges; Main checks any tree no PR run passed before it tags.
+    paths-ignore:
+      - CHANGELOG.md
+      - .release-please-manifest.json
+      - package.json
+      - apps/*/package.json
+      - packages/*/package.json
 permissions:
   contents: read
 concurrency:

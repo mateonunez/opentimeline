@@ -617,7 +617,7 @@ test('agent identity is administrator-managed, tenant-scoped and captured immuta
   await pool.query('UPDATE events SET provenance=NULL WHERE organization_id=$1 AND id=$2', [owner.org, payload.id])
   assert.equal((await app.inject({ url: `/v1/events/${payload.id}`, headers })).json().provenance, null)
   await migrate(pool)
-  assert.equal((await pool.query('SELECT version FROM schema_migrations ORDER BY version')).rows.length, 48)
+  assert.equal((await pool.query('SELECT version FROM schema_migrations ORDER BY version')).rows.length, 49)
 })
 
 test('verified external sign-ins bind only invited human accounts and keep membership roles authoritative', async () => {

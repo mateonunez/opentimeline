@@ -1,5 +1,6 @@
 'use client'
 import type {
+  CardSurface,
   Feed,
   Person,
   Preferences,
@@ -244,6 +245,17 @@ export function LiveTimeline({
   })
   const ranked = 'ranking' in feed ? (feed as RankedFeed) : null
   const forYou = initialView === 'home' && !searching
+  const cardSurface: CardSurface = shown
+    ? 'profile'
+    : searching
+      ? 'search'
+      : view === 'space'
+        ? 'space'
+        : forYou
+          ? 'for-you'
+          : view === 'following' || view === 'saved'
+            ? view
+            : 'latest'
   const [sessionExpired, setSessionExpired] = useState(false)
   const [newActivity, setNewActivity] = useState(false)
   const rankedSession = ranked?.ranking.sessionId
@@ -760,6 +772,7 @@ export function LiveTimeline({
             footer={postFooter}
             excerpt={searchResults?.search.excerpts[event.id]}
             searchQuery={initialQuery}
+            surface={cardSurface}
           />
         )}
         {searchResults?.search.storyMatches?.[event.id] && (

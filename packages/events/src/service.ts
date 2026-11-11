@@ -57,6 +57,7 @@ import { trackRecords } from './track-record.ts'
 import { createUploads } from './uploads.ts'
 
 export { type Embedder, embedPending } from './embeddings.ts'
+export { type CardTotals, cardTelemetry } from './engagement.ts'
 export { type FeedTelemetry, feedTelemetry } from './ranked-feed.ts'
 export { type Result, TimelineError } from './result.ts'
 export {

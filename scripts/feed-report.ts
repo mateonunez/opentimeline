@@ -1,5 +1,5 @@
 import { database } from '@opentimeline/events/database'
-import { feedTelemetry, trackRecords } from '@opentimeline/events/service'
+import { cardTelemetry, feedTelemetry, trackRecords } from '@opentimeline/events/service'
 
 // Internal For you telemetry: aggregate retrieval and outcome counts per organization, nothing personal.
 const days = Number(process.argv[2] ?? 7)
@@ -53,6 +53,17 @@ try {
       [found.rows[0].id, days],
     )
     if (searches.rows[0].searches) console.table(searches.rows)
+    // Continue reading on cut feed cards, per surface: organization totals only, no reader is stored.
+    const cards = await cardTelemetry(pool, found.rows[0].id, days)
+    if (Object.keys(cards).length)
+      console.table(
+        Object.fromEntries(
+          Object.entries(cards).map(([surface, c]) => [
+            surface,
+            { ...c, 'expand rate': c.shown ? `${Math.round((100 * c.expanded) / c.shown)}%` : '–' },
+          ]),
+        ),
+      )
   }
 } finally {
   await pool.end()

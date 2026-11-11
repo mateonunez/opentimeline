@@ -265,29 +265,69 @@
   overflow: visible;
   mask-image: none;
 }
-/* Only a cut summary fades: over two lines, leaving its last line clear for Continue reading. */
-.preview-summary[data-clamped] {
+/* A cut card fades the bottom of whatever ends it, the summary or its visual, over three lines' height (--fade), and
+   Continue reading floats centred on that fade. The fade is a mask, so it works on any card background; a soft
+   glow of the page colour behind the button's label keeps it readable over the faded lines. */
+.event-preview {
+  --fade: calc(3 * var(--leading-copy) * var(--text-post));
+}
+.preview-body {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.preview-body[data-cut] {
   mask-image: linear-gradient(
     to bottom,
-    #000 calc(100% - 3 * var(--leading-copy) * 1em),
-    transparent calc(100% - var(--leading-copy) * 1em)
+    #000 calc(100% - var(--fade)),
+    rgb(0 0 0 / 0.5) calc(100% - 0.6 * var(--fade)),
+    rgb(0 0 0 / 0.2) calc(100% - 0.3 * var(--fade)),
+    rgb(0 0 0 / 0.08)
   );
 }
-/* Continue reading: centred on the fade of a cut summary, or on its own row after a visual. The row lets clicks
-   through to the preview beneath; only its button takes them. */
+/* Nothing is cut on screen, but the post holds more: room under the last block, so only its edge fades. */
+.preview-body[data-cut="end"] {
+  padding-bottom: calc(0.35 * var(--fade));
+}
+/* A cut summary above a visual fades its own last line. */
+.preview-body[data-cut="end"] .preview-summary[data-clamped] {
+  mask-image: linear-gradient(
+    to bottom,
+    #000 calc(100% - 2 * var(--leading-copy) * 1em),
+    transparent calc(100% - 0.2 * var(--leading-copy) * 1em)
+  );
+}
+/* The row covers the fade without taking clicks; only its button does. */
 .preview-continue {
   position: relative;
   display: flex;
+  align-items: center;
   justify-content: center;
+  height: var(--fade);
+  margin-top: calc(-1 * (var(--space-3) + var(--fade)));
   pointer-events: none;
 }
-.preview-summary[data-clamped]:not(:focus-within) + .preview-continue {
-  font-size: var(--text-post);
-  margin-top: calc(-1 * (var(--space-3) + var(--leading-copy) * 1em));
+/* The row takes no height in the grid; the attachments line keeps one gap from the card, not two. */
+.preview-continue + .preview-attachments {
+  margin-top: calc(-1 * var(--space-3));
 }
 .preview-continue > .ui-button {
   pointer-events: auto;
   color: var(--brand-text);
+  background: radial-gradient(closest-side, var(--background) 65%, transparent);
+  padding-inline: var(--space-6);
+}
+.preview-continue > .ui-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* A focused link unclamps the summary (above): no fade, and the button moves under it. */
+.preview-body:has(.preview-summary:focus-within) {
+  mask-image: none;
+}
+.preview-body:has(.preview-summary:focus-within) + .preview-continue {
+  height: auto;
+  margin-top: 0;
 }
 .event-preview:focus {
   outline: none;

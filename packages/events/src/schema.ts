@@ -601,6 +601,22 @@ export interface ReadingEngagement {
   /** Other people's contributions credited with reading time by this report. */
   contributions?: number
 }
+/** The feed surfaces whose cards offer Continue reading. */
+export const cardSurfaces = ['for-you', 'latest', 'following', 'saved', 'space', 'profile', 'search'] as const
+/** One reader's Continue reading counts on one surface since the last report; stored only as organization totals. */
+export const CardActivityInput = object({
+  surface: Type.Union(cardSurfaces.map((s) => Type.Literal(s))),
+  /** Cut previews whose Continue reading came on screen. */
+  shown: Type.Integer({ minimum: 0, maximum: 500 }),
+  /** Continue reading pressed: the card opened in place. */
+  expanded: Type.Integer({ minimum: 0, maximum: 100 }),
+  /** Collapse pressed on an opened card. */
+  collapsed: Type.Integer({ minimum: 0, maximum: 100 }),
+  /** The story or its conversation opened from an opened card. */
+  opened: Type.Integer({ minimum: 0, maximum: 100 }),
+})
+export type CardActivity = Static<typeof CardActivityInput>
+export type CardSurface = (typeof cardSurfaces)[number]
 export const RankedFeedQuery = object({
   session: Type.Optional(Id),
   after: Type.Optional(Type.Integer({ minimum: 0, maximum: 499 })),

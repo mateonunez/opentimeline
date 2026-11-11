@@ -1,6 +1,6 @@
 import type pg from 'pg'
 import { attempt, TimelineError } from './result.ts'
-import type { Principal, Reading, ReadingEngagement } from './schema.ts'
+import type { CardActivity, CardSurface, Principal, Reading, ReadingEngagement } from './schema.ts'
 import { visible } from './service-core.ts'
 
 type Transaction = <T>(fn: (db: pg.PoolClient) => Promise<T>) => Promise<T>
@@ -9,7 +9,38 @@ export function createEngagement(transaction: Transaction) {
   return {
     recordReading: (p: Principal, id: string, reading: Reading) =>
       attempt(() => transaction((db) => record(db, p, id, reading))),
+    recordCardActivity: (p: Principal, activity: CardActivity) =>
+      attempt(() => transaction((db) => recordCards(db, p, activity))),
   }
+}
+/** Adds a reader's Continue reading counts to the organization's daily totals, unless that reader turned reading off. */
+async function recordCards(db: pg.PoolClient, p: Principal, a: CardActivity) {
+  const enabled = await db.query(
+    `SELECT COALESCE((preferences->>'readingSignals')::boolean,true) AS enabled FROM memberships
+     WHERE organization_id=$1 AND actor_id=$2 AND active FOR SHARE`,
+    [p.organization.id, p.actor.id],
+  )
+  if (!enabled.rows[0]?.enabled) return { recorded: false }
+  if (a.shown + a.expanded + a.collapsed + a.opened)
+    await db.query(
+      `INSERT INTO card_stats(organization_id,day,surface,shown,expanded,collapsed,opened)
+       VALUES($1,(now() AT TIME ZONE 'UTC')::date,$2,$3,$4,$5,$6) ON CONFLICT(organization_id,day,surface) DO UPDATE SET
+       shown=card_stats.shown+excluded.shown,expanded=card_stats.expanded+excluded.expanded,
+       collapsed=card_stats.collapsed+excluded.collapsed,opened=card_stats.opened+excluded.opened`,
+      [p.organization.id, a.surface, a.shown, a.expanded, a.collapsed, a.opened],
+    )
+  return { recorded: true }
+}
+export type CardTotals = Record<CardSurface, Omit<CardActivity, 'surface'>>
+/** An organization's Continue reading totals per surface over the last `days` days, for `pnpm feed:report`. */
+export async function cardTelemetry(pool: pg.Pool, organizationId: string, days = 7): Promise<Partial<CardTotals>> {
+  const rows = await pool.query(
+    `SELECT surface,sum(shown)::int AS shown,sum(expanded)::int AS expanded,sum(collapsed)::int AS collapsed,
+     sum(opened)::int AS opened FROM card_stats WHERE organization_id=$1 AND day>(now() AT TIME ZONE 'UTC')::date-$2::int
+     GROUP BY surface ORDER BY surface`,
+    [organizationId, days],
+  )
+  return Object.fromEntries(rows.rows.map(({ surface, ...totals }) => [surface, totals]))
 }
 async function record(db: pg.PoolClient, p: Principal, id: string, reading: Reading): Promise<ReadingEngagement> {
   // Any visible contribution identifies its story; a foreign or deleted one is not found. The shared lock on the

@@ -485,7 +485,8 @@ export function createMcp(options: {
     { capabilities: { tools: {}, resources: {} }, instructions },
   )
   // Timeline shows each agent's bridge version to its operator, so a bridge started before an upgrade is visible.
-  const client = `mcp/${version}`
+  const client = `mcp/${version}`,
+    capabilities = 'spaces'
   async function request(path: string, body?: unknown, method = body ? 'POST' : 'GET') {
     const form = body instanceof FormData
     const response = await fetch(new URL(`/v1/${path}`, base), {
@@ -493,6 +494,8 @@ export function createMcp(options: {
       headers: {
         authorization: `Bearer ${token()}`,
         'opentimeline-client': client,
+        // Contract changes this bridge knows (ADR 0073): it passes `space` through, so the server may require it.
+        'opentimeline-capabilities': capabilities,
         ...(body && !form ? { 'content-type': 'application/json' } : {}),
       },
       body: form ? body : body ? JSON.stringify(body) : undefined,
@@ -712,7 +715,11 @@ export function createMcp(options: {
     const assetId = r.params.uri.match(/^timeline:\/\/assets\/([0-9a-fA-F-]{36})$/)?.[1]
     if (assetId) {
       const response = await fetch(new URL(`/v1/assets/${assetId}`, base), {
-        headers: { authorization: `Bearer ${token()}`, 'opentimeline-client': client },
+        headers: {
+          authorization: `Bearer ${token()}`,
+          'opentimeline-client': client,
+          'opentimeline-capabilities': capabilities,
+        },
         redirect: 'error',
         signal: AbortSignal.timeout(30000),
       })

@@ -677,6 +677,11 @@ export interface Principal {
   /** `renewAfter`: when an agent credential may renew itself; the server owns that window. */
   credential?: { scopes: TokenScope[] | null; expiresAt: string; renewAfter?: string }
   authentication?: 'timeline_token' | 'external'
+  /**
+   * Contract changes this connection opted into (`opentimeline-capabilities` header), such as `spaces` (ADR 0073).
+   * A client that predates a change keeps the old behavior until it says it knows the new one.
+   */
+  capabilities?: string[]
 }
 export interface Provenance {
   author: Pick<Person, 'id' | 'name' | 'kind' | 'username'>

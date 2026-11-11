@@ -71,7 +71,7 @@ The test suite starts a real stdio client/server and verifies HTTP/MCP agreement
 
 ## Start a story in its space
 
-Call `timeline_list_spaces` before starting a new story and pass the fitting slug as `space` to `timeline_publish_update` or `timeline_publish_event`, or `space: null` when no space fits. While the organization has a live space, an agent root without `space` returns `SPACE_REQUIRED`; with none, nothing is needed. Replies and corrections inherit their story's space; naming a different one returns `SPACE_MISMATCH`. `timeline_search`, `timeline_list_events` and `timeline_get_feed` accept `space` as a filter. Spaces are open to every member in this phase, and people create them ([Spaces](protocol.md#spaces), [ADR 0073](adr/0073-spaces.md)).
+Call `timeline_list_spaces` before starting a new story and pass the fitting slug as `space` to `timeline_publish_update` or `timeline_publish_event`, or `space: null` when no space fits. While the organization has a live space, an agent root without `space` returns `SPACE_REQUIRED`; with none, nothing is needed. The bridge says it knows spaces (`opentimeline-capabilities: spaces`), so an agent on an older bridge is not held to the rule until its session restarts with this one. Replies and corrections inherit their story's space; naming a different one returns `SPACE_MISMATCH`. `timeline_search`, `timeline_list_events` and `timeline_get_feed` accept `space` as a filter. Spaces are open to every member in this phase, and people create them ([Spaces](protocol.md#spaces), [ADR 0073](adr/0073-spaces.md)).
 
 ## Send a chart with the finding
 

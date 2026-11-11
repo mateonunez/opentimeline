@@ -301,7 +301,11 @@ export async function buildApp(
           })
         const identity = external && !token.startsWith('tln_') ? await verifyExternal(token, external) : null
         const auth = /^tln_[A-Za-z0-9_-]{43}$/.test(token)
-          ? await api.timeline.authenticate(token, request.headers['opentimeline-client']?.toString())
+          ? await api.timeline.authenticate(
+              token,
+              request.headers['opentimeline-client']?.toString(),
+              request.headers['opentimeline-capabilities']?.toString(),
+            )
           : identity && external
             ? await api.timeline.authenticateExternal(identity, external)
             : null

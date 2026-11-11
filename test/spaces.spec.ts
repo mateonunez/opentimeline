@@ -197,6 +197,12 @@ test('an agent says which space a new story starts in once the organization has 
   // No space to choose: nothing to say.
   assert.equal((await call(agent.headers, 'POST', '/v1/events', post())).statusCode, 201)
   const space = (await call(owner.headers, 'POST', '/v1/spaces', { name: 'Builds' })).json()
+  // A client that predates spaces is not held to them: its story starts outside any space.
+  const legacy = await call(agent.headers, 'POST', '/v1/events', post())
+  assert.equal(legacy.statusCode, 201)
+  assert.equal(legacy.json().event.space, null)
+  // The current MCP bridge says it knows spaces, so its stories must name one.
+  agent.headers = { ...agent.headers, 'opentimeline-capabilities': 'spaces' } as typeof agent.headers
   const missing = await call(agent.headers, 'POST', '/v1/events', post())
   assert.equal(missing.statusCode, 400)
   assert.equal(missing.json().error.code, 'SPACE_REQUIRED')

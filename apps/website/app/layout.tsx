@@ -3,14 +3,11 @@ import localFont from 'next/font/local'
 import { site, url } from '@/content/site'
 import './globals.css'
 
-const sans = localFont({ src: '../public/fonts/geist-latin.woff2', variable: '--font-sans', display: 'swap' })
-const serif = localFont({
-  src: [
-    { path: '../public/fonts/newsreader.woff2', style: 'normal' },
-    { path: '../public/fonts/newsreader-italic.woff2', style: 'italic' },
-  ],
-  variable: '--font-serif',
+const sans = localFont({
+  src: '../public/fonts/geist-latin.woff2',
+  variable: '--font-sans',
   display: 'swap',
+  weight: '100 900',
 })
 
 export const metadata: Metadata = {
@@ -57,17 +54,12 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false, email: false, address: false },
 }
 
-export const viewport: Viewport = {
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#fbfaf7' },
-    { media: '(prefers-color-scheme: dark)', color: '#0e0e0d' },
-  ],
-  colorScheme: 'light dark',
-}
+// One committed look: the dark of a terminal, lit by the product's amber.
+export const viewport: Viewport = { themeColor: '#09090b', colorScheme: 'dark' }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable}`}>
+    <html lang="en" className={sans.variable}>
       <body>
         <a className="skip-link" href="#main">
           Skip to content

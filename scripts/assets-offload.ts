@@ -2,7 +2,14 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { type BlobStore, blobKey, blobStoreFromEnv, fileStore, videoKey } from '@opentimeline/events/blob-store'
+import {
+  type AssetStores,
+  type BlobStore,
+  blobKey,
+  blobStoreFromEnv,
+  fileStore,
+  videoKey,
+} from '@opentimeline/events/blob-store'
 import { defaultMediaDir } from '@opentimeline/events/service'
 import pg from 'pg'
 
@@ -10,7 +17,8 @@ import pg from 'pg'
  * Moves image and artifact bytes written before ADR 0066 from PostgreSQL to the asset store, a batch at a time. Each
  * object is read back and compared by checksum before its row lets go of the bytes, so an interrupted run loses
  * nothing and a second run continues where it stopped. With a remote store, videos move too (ADR 0068): from the
- * media directory to the store, checked by size, then removed locally.
+ * media directory to the store, checked by size, then removed locally. With a separate video store (ADR 0071), that
+ * store decides: videos kept in the media directory stay put.
  */
 export async function offloadAssets(
   pool: pg.Pool,
@@ -44,10 +52,15 @@ export async function offloadAssets(
       moved++
     }
   }
-  const videos =
-    store.kind === 'files' || !options.mediaDir ? { moved: 0 } : await offloadVideos(pool, store, options.mediaDir)
+  const videoStore = videosOf(store),
+    videos =
+      videoStore.kind === 'files' || !options.mediaDir
+        ? { moved: 0 }
+        : await offloadVideos(pool, videoStore, options.mediaDir)
   return { ...total, moved: moved + videos.moved }
 }
+
+const videosOf = (store: BlobStore) => (store as Partial<AssetStores>).videos ?? store
 
 async function offloadVideos(pool: pg.Pool, store: BlobStore, mediaDir: string) {
   const local = fileStore(mediaDir)
@@ -70,13 +83,15 @@ async function offloadVideos(pool: pg.Pool, store: BlobStore, mediaDir: string) 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { values } = parseArgs({ options: { 'dry-run': { type: 'boolean' } } })
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL })
-  const store = blobStoreFromEnv(defaultMediaDir())
+  const store = blobStoreFromEnv(defaultMediaDir()),
+    videos = videosOf(store).kind,
+    where = `the ${store.kind} store${videos === store.kind ? '' : `, videos to the ${videos} store`}`
   offloadAssets(pool, store, { dryRun: values['dry-run'], mediaDir: defaultMediaDir() })
     .then((result) =>
       console.log(
         values['dry-run']
-          ? `${result.count} assets (${Math.round(result.bytes / 1048576)} MB) would move to the ${store.kind} store.`
-          : `Moved ${result.moved} assets (${Math.round(result.bytes / 1048576)} MB) to the ${store.kind} store.`,
+          ? `${result.count} assets (${Math.round(result.bytes / 1048576)} MB) would move to ${where}.`
+          : `Moved ${result.moved} assets (${Math.round(result.bytes / 1048576)} MB) to ${where}.`,
       ),
     )
     .catch((error) => {

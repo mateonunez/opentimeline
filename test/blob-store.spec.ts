@@ -9,6 +9,7 @@ import {
   blobKey,
   blobStoreFromEnv,
   fileStore,
+  routedStore,
   s3Store,
   signS3,
   videoKey,
@@ -134,4 +135,60 @@ test('the S3 store reads a video size with HEAD and its ranges with an unsigned 
   assert.equal(await text(await store.stream('org/id.mp4', 2, 5)), '2345')
   assert.equal(calls[1].range, 'bytes=2-5')
   assert.doesNotMatch(calls[1].signed, /range/)
+})
+
+test('a routed store sends video keys to the video store and every other key to the asset store (ADR 0071)', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'timeline-routes-'))
+  try {
+    const assets = fileStore(join(dir, 'assets')),
+      videos = fileStore(join(dir, 'videos')),
+      store = routedStore({ assets, videos }),
+      image = blobKey('org', 'image'),
+      video = videoKey('org', 'video')
+    await store.put(image, Buffer.from('image'), 'image/webp')
+    await store.put(video, Buffer.from('0123456789'), 'video/mp4')
+    assert.equal((await assets.get(image))?.toString(), 'image')
+    assert.equal(await videos.get(image), null)
+    assert.equal(await assets.size(video), null)
+    assert.equal(await store.size(video), 10)
+    assert.equal(await text(await store.stream(video, 2, 5)), '2345')
+    await store.remove([image, video])
+    assert.equal(await assets.get(image), null)
+    assert.equal(await videos.size(video), null)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('TIMELINE_VIDEO_STORE adds a video store; its bucket settings fall back to TIMELINE_S3_*', async () => {
+  const s3 = {
+    TIMELINE_ASSET_STORE: 's3',
+    TIMELINE_S3_ENDPOINT: 'http://127.0.0.1:9000',
+    TIMELINE_S3_BUCKET: 'timeline',
+    TIMELINE_S3_ACCESS_KEY_ID: 'k',
+    TIMELINE_S3_SECRET_ACCESS_KEY: 's',
+  }
+  assert.equal('videos' in blobStoreFromEnv('/tmp', s3), false, 'unset: one store, as before')
+  const urls: string[] = [],
+    original = globalThis.fetch
+  // The S3 store takes the global fetch when it is built.
+  globalThis.fetch = (async (url: URL) => {
+    urls.push(String(url))
+    return new Response(null, { status: 404 })
+  }) as typeof fetch
+  try {
+    const store = blobStoreFromEnv('/tmp', { ...s3, TIMELINE_VIDEO_STORE: 's3', TIMELINE_VIDEO_S3_BUCKET: 'videos' })
+    assert.equal(store.kind, 's3')
+    await store.get(blobKey('org', 'id'))
+    await store.get(videoKey('org', 'id'))
+  } finally {
+    globalThis.fetch = original
+  }
+  assert.deepEqual(urls, ['http://127.0.0.1:9000/timeline/org/assets/id', 'http://127.0.0.1:9000/videos/org/id.mp4'])
+  assert.equal(blobStoreFromEnv('/tmp', { TIMELINE_VIDEO_STORE: 'files' }).kind, 'files')
+  assert.throws(
+    () => blobStoreFromEnv('/tmp', { TIMELINE_VIDEO_STORE: 's3', TIMELINE_VIDEO_S3_BUCKET: 'videos' }),
+    /TIMELINE_VIDEO_S3_ENDPOINT.*falls back/,
+  )
+  assert.throws(() => blobStoreFromEnv('/tmp', { TIMELINE_VIDEO_STORE: 'gcs' }), /TIMELINE_VIDEO_STORE must be/)
 })

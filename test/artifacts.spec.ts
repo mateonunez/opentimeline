@@ -319,7 +319,7 @@ test('with a remote store, offloading also moves videos and leaves none on local
   const { mkdtemp, mkdir, rm, writeFile } = await import('node:fs/promises')
   const { tmpdir } = await import('node:os')
   const { join } = await import('node:path')
-  const { fileStore, videoKey } = await import('../packages/events/src/blob-store.ts')
+  const { fileStore, routedStore, videoKey } = await import('../packages/events/src/blob-store.ts')
   const { offloadAssets } = await import('../scripts/assets-offload.ts')
   const { org, owner } = await workspace()
   const media = await mkdtemp(join(tmpdir(), 'timeline-local-')),
@@ -334,6 +334,9 @@ test('with a remote store, offloading also moves videos and leaves none on local
     await mkdir(join(media, org), { recursive: true })
     await writeFile(join(media, org, `${id}.mp4`), 'mp4!')
     const remote = { ...fileStore(bucket), kind: 's3' as const }
+    // Videos kept on local disk by their own store (ADR 0071) are never copied onto themselves and deleted.
+    await offloadAssets(pool, routedStore({ assets: remote, videos: fileStore(media) }), { mediaDir: media })
+    assert.equal(await fileStore(media).size(key), 4, 'a local video store keeps its videos')
     assert.ok((await offloadAssets(pool, remote, { mediaDir: media })).moved >= 1)
     assert.equal(await remote.size(key), 4)
     assert.equal(await fileStore(media).size(key), null, 'the local copy goes once the store has it')

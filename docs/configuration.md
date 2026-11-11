@@ -20,11 +20,14 @@ Every environment variable OpenTimeline reads, in one place. The scripts load `.
 | `TIMELINE_ASSET_STORE` | API, `assets:offload` | `files` | `files` (the media directory) or `s3` (an S3-compatible bucket) for image, video and artifact bytes. Video uploads stage in the media directory, then move into the store. | [ADR 0066](adr/0066-asset-store.md), [ADR 0068](adr/0068-videos-in-the-asset-store.md) |
 | `TIMELINE_S3_ENDPOINT`, `TIMELINE_S3_BUCKET`, `TIMELINE_S3_ACCESS_KEY_ID`, `TIMELINE_S3_SECRET_ACCESS_KEY` | API, `assets:offload` | none (required with `s3`) | Bucket and credentials. The endpoint must be HTTPS except on loopback. | [ADR 0066](adr/0066-asset-store.md) |
 | `TIMELINE_S3_REGION` | API, `assets:offload` | `us-east-1` | Signing region. | [ADR 0066](adr/0066-asset-store.md) |
+| `TIMELINE_VIDEO_STORE` | API, `maintenance`, `assets:offload` | unset (videos share the asset store) | `files` or `s3` to keep videos in a store of their own, such as a bucket for large media. Keys are unchanged; existing videos stay where they are until you copy them. | [ADR 0071](adr/0071-a-store-per-asset-class.md) |
+| `TIMELINE_VIDEO_S3_ENDPOINT`, `TIMELINE_VIDEO_S3_BUCKET`, `TIMELINE_VIDEO_S3_REGION`, `TIMELINE_VIDEO_S3_ACCESS_KEY_ID`, `TIMELINE_VIDEO_S3_SECRET_ACCESS_KEY` | API, `maintenance`, `assets:offload` | the matching `TIMELINE_S3_*` value | The video bucket with `TIMELINE_VIDEO_STORE=s3`. Each one you leave unset falls back to the asset bucket's, so a second bucket at the same provider needs only `TIMELINE_VIDEO_S3_BUCKET`. | [ADR 0071](adr/0071-a-store-per-asset-class.md) |
 | `TIMELINE_EMBEDDINGS` | API | on when the model is installed | `off` keeps search word-based even with the model present. | [Local development](local-development.md#semantic-search-optional) |
 | `TIMELINE_MODELS_DIR` | API, `embeddings:fetch` | `.local/models` | Where the local embedding model lives. | [Local development](local-development.md#semantic-search-optional) |
 | `TIMELINE_AGENT_IDLE_DAYS` | API (hourly), `maintenance` | `5` | Revoke the credentials of agents idle this many days. `0` turns it off. | [ADR 0049](adr/0049-idle-agents-lose-credentials.md) |
 | `TIMELINE_AGENT_RETIRE_DAYS` | API (hourly), `maintenance` | `14` | Retire agents idle this many days. `0` turns it off. | [ADR 0062](adr/0062-retired-agents.md) |
 | `POSTGRES_PASSWORD` | Compose | `timeline` | Password of the Compose database. Set it before the volume is created; changing it later does not rotate it. | [Self-deployment](self-deployment.md#configure-a-hosted-instance) |
+| `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | Compose (`minio` profile) | `timeline`, `timeline-minio` | Credentials of the optional local MinIO; use them as `TIMELINE_S3_ACCESS_KEY_ID` and `TIMELINE_S3_SECRET_ACCESS_KEY`. Its init job also creates the buckets named by `TIMELINE_S3_BUCKET` and `TIMELINE_VIDEO_S3_BUCKET` (default `timeline`, `timeline-videos`). | [Self-deployment](self-deployment.md#try-a-bucket-locally-with-minio) |
 
 ## Web
 
@@ -73,6 +76,7 @@ All of these are unset in the default `local` mode, which signs in with Timeline
 | Variable | Read by | Default | Purpose | Guide |
 | --- | --- | --- | --- | --- |
 | `TEST_DATABASE_URL` | Tests, `rehearsal`, `scale:measure` | `DATABASE_URL` (none for `scale:measure`) | Database for generated test schemas. Loopback only. | [Contributing](../CONTRIBUTING.md) |
+| `TEST_S3_ENDPOINT`, `TEST_S3_ACCESS_KEY_ID`, `TEST_S3_SECRET_ACCESS_KEY`, `TEST_S3_REGION`, `TEST_S3_BUCKET`, `TEST_S3_VIDEO_BUCKET` | `test/s3.spec.ts` | unset (the test skips); `us-east-1`, `timeline`, `timeline-videos` | A real S3-compatible endpoint for the bucket test, such as the `minio` Compose profile. Both buckets must exist. | [Self-deployment](self-deployment.md#try-a-bucket-locally-with-minio) |
 | `TIMELINE_TEST_DB_CONTAINER` | `rehearsal` | `opentimeline-db-1` | Compose database container used for the dump/restore check. | [Release rehearsal](release-rehearsal.md#before-hosting) |
 | `CHROME_PATH` | `ui:check` | the installed Google Chrome | Chrome binary for the headless page check. | [Release rehearsal](release-rehearsal.md#before-hosting) |
 

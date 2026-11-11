@@ -30,7 +30,7 @@ Every variable, its default and its owner are in [Configuration](configuration.m
 - Terminate TLS at a reverse proxy you control. Keep PostgreSQL private; expose API only where an integration needs it, with bearer authentication and TLS.
 - `TIMELINE_DEPLOYMENT` is `self-hosted` for a Timeline shared inside your organization, or `hosted` for one run as a service; the default `local` is for one machine. It sets what the leak guard refuses and requires scoped agent credentials when shared ([ADR 0034](adr/0034-leak-guard-by-deployment.md)).
 - Uploaded HTML renders only on the artifact origin ([ADR 0032](adr/0032-artifacts-in-a-sandboxed-origin.md)). `TIMELINE_ARTIFACT_ORIGIN` is the public origin browsers use to reach the API's `/artifacts/:id` route (default `http://127.0.0.1:4431`, the API itself). On a shared deployment give it its own hostname, routed to the API, never the web app's. The API also reads `WEB_ORIGIN`: only that origin may frame an artifact. Set `TIMELINE_ARTIFACT_SECRET` (at least 32 characters) to the same value on every API instance: without it each process signs with a random key, so a view link fails on another instance and after a restart.
-- Image, video and artifact bytes go to an asset store: the media directory by default (`TIMELINE_ASSET_STORE=files`), or an S3-compatible bucket (`TIMELINE_ASSET_STORE=s3` with the `TIMELINE_S3_*` settings, [ADR 0066](adr/0066-asset-store.md), [ADR 0068](adr/0068-videos-in-the-asset-store.md)). A video upload is checked in `<media>/.staging` on the instance that receives it, then moves into the store. `pnpm assets:offload` moves bytes written before migration 039 out of PostgreSQL and, with a remote store, also moves existing videos from the media directory, deleting each local file only after the stored size matches.
+- Image, video and artifact bytes go to an asset store: the media directory by default (`TIMELINE_ASSET_STORE=files`), or an S3-compatible bucket (`TIMELINE_ASSET_STORE=s3` with the `TIMELINE_S3_*` settings, [ADR 0066](adr/0066-asset-store.md), [ADR 0068](adr/0068-videos-in-the-asset-store.md)). A video upload is checked in `<media>/.staging` on the instance that receives it, then moves into the store. `pnpm assets:offload` moves bytes written before migration 039 out of PostgreSQL and, with a remote store, also moves existing videos from the media directory, deleting each local file only after the stored size matches. `TIMELINE_VIDEO_STORE` keeps videos in a store of their own, such as a separate bucket with the `TIMELINE_VIDEO_S3_*` settings ([ADR 0071](adr/0071-a-store-per-asset-class.md), [below](#try-a-bucket-locally-with-minio)).
 - `TIMELINE_API_URL` is server-only and points to the trusted API. In Compose it is `http://api:4431`; browsers receive neither that URL's credentials nor bearer values.
 - Bind host ports according to your proxy topology. The sample deliberately binds loopback; changing it is an operator decision.
 - `DATABASE_URL`, `API_HOST`, `API_PORT`, `LOG_LEVEL` configure Fastify. Production API defaults from its Docker target are all-container-interfaces on port 4431.
@@ -44,16 +44,41 @@ State lives in PostgreSQL, so API instances can sit behind one load balancer onc
 | Shared | How |
 | --- | --- |
 | Artifact links | the same `TIMELINE_ARTIFACT_SECRET` on every instance |
-| Image, artifact and video bytes | `TIMELINE_ASSET_STORE=s3` with one bucket, or one shared `TIMELINE_MEDIA_DIR` |
+| Image, artifact and video bytes | `TIMELINE_ASSET_STORE=s3` with a bucket (and `TIMELINE_VIDEO_STORE=s3` if videos have their own), or one shared `TIMELINE_MEDIA_DIR` |
 | Semantic search | the embedding model in `TIMELINE_MODELS_DIR` on every instance, or none of them |
 
 Each instance starts the idle-agent sweep and the embedding backlog; a database lock lets only one of them work per tick. Request limits are counted per instance by default, so N instances allow N times the per-person budget; set `TIMELINE_RATE_LIMIT_STORE=postgres` on every instance to share one budget ([ADR 0069](adr/0069-shared-request-limits.md)). Each instance opens up to 10 database connections: keep the total under PostgreSQL's `max_connections`.
+
+## Try a bucket locally with MinIO
+
+The `minio` Compose profile starts an S3-compatible server on loopback (API on 9000, console on 9001) and a one-shot job that creates two buckets, `timeline` and `timeline-videos`. Nothing starts it by default.
+
+```sh
+docker compose --profile minio up -d minio minio-init
+```
+
+Then point the API started by `pnpm dev` at it in `.env` (the credentials are the `MINIO_ROOT_*` defaults; change both for anything but a laptop):
+
+```sh
+TIMELINE_ASSET_STORE=s3
+TIMELINE_S3_ENDPOINT=http://127.0.0.1:9000
+TIMELINE_S3_BUCKET=timeline
+TIMELINE_S3_ACCESS_KEY_ID=timeline
+TIMELINE_S3_SECRET_ACCESS_KEY=timeline-minio
+# Optional: videos in their own bucket; every other TIMELINE_VIDEO_S3_* falls back to TIMELINE_S3_*.
+TIMELINE_VIDEO_STORE=s3
+TIMELINE_VIDEO_S3_BUCKET=timeline-videos
+```
+
+Plain HTTP is accepted only on loopback, so the API container of `compose.app.yaml` cannot use `http://minio:9000`; give a containerized API an HTTPS endpoint. Any mix works: `TIMELINE_VIDEO_STORE=s3` with the default `files` asset store sends only videos to a bucket, and `TIMELINE_VIDEO_STORE=files` keeps videos on disk while images and artifacts use the bucket. A video bucket can also be another provider or region: set its own `TIMELINE_VIDEO_S3_ENDPOINT`, `TIMELINE_VIDEO_S3_REGION` and credentials.
+
+The store holds only new writes. `pnpm assets:offload` moves bytes still in PostgreSQL and videos from the media directory into the configured stores; videos already in another bucket are yours to copy (for example `mc mirror` of the `*.mp4` objects) before you switch. `TEST_S3_ENDPOINT=http://127.0.0.1:9000 TEST_S3_ACCESS_KEY_ID=timeline TEST_S3_SECRET_ACCESS_KEY=timeline-minio pnpm test -- test/s3.spec.ts` checks both buckets. `docker compose --profile minio stop minio` stops it; the `minio` volume keeps the objects.
 
 ## Operate it
 
 `/health/live` checks the process; `/health/ready` checks the database and that every migration is applied. Structured logs record request ID, method, route, status and elapsed time without request bodies or authorization headers. A failing read remains an error in the UI.
 
-Take PostgreSQL backups, encrypt/control their access and test restore into a separate instance. This repository does not claim a verified recovery point or recovery time. Image, artifact and video bytes are not in the database backup: they live in the API's media volume (`/app/.local/media`, the `media` volume in `compose.app.yaml`, or `TIMELINE_MEDIA_DIR`), or in the S3-compatible bucket set by `TIMELINE_ASSET_STORE=s3` ([ADR 0066](adr/0066-asset-store.md), [ADR 0068](adr/0068-videos-in-the-asset-store.md)). Rows written before migration 039 keep their bytes in PostgreSQL until `pnpm assets:offload` moves them; with `TIMELINE_ASSET_STORE=s3` the same command also moves videos already in the media directory. Back up and restore that volume together with the PostgreSQL dump from the same point in time; a row whose file is missing answers `MEDIA_UNAVAILABLE`. Retention of deleted bytes in backups needs its own policy.
+Take PostgreSQL backups, encrypt/control their access and test restore into a separate instance. This repository does not claim a verified recovery point or recovery time. Image, artifact and video bytes are not in the database backup: they live in the API's media volume (`/app/.local/media`, the `media` volume in `compose.app.yaml`, or `TIMELINE_MEDIA_DIR`), or in the S3-compatible bucket set by `TIMELINE_ASSET_STORE=s3` and, for videos, `TIMELINE_VIDEO_STORE` ([ADR 0066](adr/0066-asset-store.md), [ADR 0068](adr/0068-videos-in-the-asset-store.md)). Rows written before migration 039 keep their bytes in PostgreSQL until `pnpm assets:offload` moves them; with `TIMELINE_ASSET_STORE=s3` the same command also moves videos already in the media directory. Back up and restore that volume together with the PostgreSQL dump from the same point in time; a row whose file is missing answers `MEDIA_UNAVAILABLE`. Retention of deleted bytes in backups needs its own policy.
 
 Monitor database growth, image allowance, query latency, error rate, pool pressure and upload memory. A load balancer and several API replicas require aggregate connection planning and shared request limits ([below](#run-more-than-one-api-instance)).
 

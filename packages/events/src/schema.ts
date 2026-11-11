@@ -207,6 +207,12 @@ export const featurePreviewCatalog: readonly FeaturePreview[] = [
     description: 'Up to three stories, pinned by those who manage a space, lead its page.',
     defaultEnabled: false,
   },
+  {
+    key: 'decisions',
+    name: 'Decisions',
+    description: 'Mark a post or reply as a decision; each space lists its decisions under a Decisions tab.',
+    defaultEnabled: false,
+  },
 ]
 export const FeaturePreviewKeyInput = Type.Union(featurePreviewCatalog.map((feature) => Type.Literal(feature.key)))
 export type FeaturePreviewKey = string
@@ -310,6 +316,8 @@ export const SpaceUpdateInput = object({
 export type SpaceUpdate = Static<typeof SpaceUpdateInput>
 export const SpaceArchiveInput = object({ archived: Type.Boolean() })
 export const SpaceFollowInput = object({ followed: Type.Boolean() })
+export const DecisionInput = object({ decided: Type.Boolean() })
+export const DecisionsQuery = object({ cursor: Type.Optional(Type.String({ maxLength: 80 })) })
 export const spaceRoles = ['member', 'manager'] as const
 export type SpaceRole = (typeof spaceRoles)[number]
 export const SpaceMemberInput = object({ role: Type.Union(spaceRoles.map((r) => Type.Literal(r))) })
@@ -733,6 +741,8 @@ export interface TimelineEvent {
   replyCount: number
   answerContextId?: string | null
   ask?: AskState | null
+  /** Marked as a decision (ADR 0075): by whom and when. */
+  decision?: { markedBy: { id: string; name: string }; at: string }
 }
 export interface Feed {
   items: TimelineEvent[]

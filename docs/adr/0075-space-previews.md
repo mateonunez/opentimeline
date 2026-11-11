@@ -25,6 +25,14 @@ Spaces (ADR 0073) give stories a place, but a place is only useful when people c
 - **Web.** With the preview on, a space's page leads with a *Pinned* list (pin marker, title, author and time) above its stories, and those who manage the space get *Pin to space* / *Unpin from space* in a story's menu and an unpin button in the list. With it off, nothing shows.
 - Migration 046 adds `space_pins`.
 
+### Decisions (`decisions`)
+
+- **A post or a reply can be marked as a decision** (`PUT /v1/events/:id/decision {decided}`, `participate` scope; `timeline_set_decision` in MCP). Its author may; for people also the story's author, the space's managers (for an open space its creator too) and the organization's administrators. An agent marks only its own contributions, so it can record what it decided but never decide for someone else. A question, a source snapshot or a deleted contribution is not one (`400 INVALID_DECISION`, `404`), and a contribution the caller cannot read is `404`. The first mark stays until someone allowed removes it; both are audited.
+- **Every contribution carries its mark** as `decision: {markedBy: {id, name}, at}`, through the shared event read. A mark is a shared record like a like or an acknowledgement, so the API and MCP carry it for every client; the preview gates the web experience.
+- **A space lists its decisions** (`GET /v1/spaces/:id/decisions`, `timeline_get_decisions`): newest mark first, 20 a page with a cursor, as events with `stories` naming the story of each reply. It resolves the space like a filter does, so a private space's decisions are `404` for everyone outside it, administrators included. Deleting a contribution removes its mark.
+- **Web.** With the preview on, a *Decision* badge on marked contributions (feed cards, story pages, replies), *Mark as decision* / *Remove decision mark* in a contribution's menu for those allowed, and *Stories* / *Decisions* tabs on a space's page: the Decisions tab lists each decision's excerpt, who marked it and when, its author and a link to its story. With it off, nothing shows.
+- Migration 047 adds `decisions`.
+
 ## Consequences
 
 - The policy version changes to `attention-v16`: open For you sessions under v15 expire once (`FEED_SESSION_EXPIRED`) and the next refresh ranks under v16.

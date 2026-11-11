@@ -122,7 +122,10 @@ export const select = `SELECT e.*, ${identityColumns}, ${askColumn('$2')},
  EXISTS(SELECT 1 FROM signals s WHERE s.organization_id=e.organization_id AND s.event_id=e.id AND s.actor_id=$2 AND s.kind='like') AS liked,
  EXISTS(SELECT 1 FROM signals s WHERE s.organization_id=e.organization_id AND s.event_id=e.id AND s.actor_id=$2 AND s.kind='save') AS saved,
  (SELECT count(*)::int FROM events r WHERE r.organization_id=e.organization_id AND (r.parent_id=e.id OR (e.parent_id IS NULL AND r.conversation_id=e.conversation_id AND r.parent_id IS NOT NULL)) AND r.deleted_at IS NULL) AS reply_count,
- ${spaceColumn}
+ ${spaceColumn},
+ (SELECT jsonb_build_object('markedBy',jsonb_build_object('id',d.marked_by,'name',da.name),
+   'at',to_char(d.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
+  FROM decisions d JOIN actors da ON da.id=d.marked_by WHERE d.organization_id=e.organization_id AND d.event_id=e.id) AS decision
  FROM events e JOIN memberships m ON m.actor_id=e.actor_id AND m.organization_id=e.organization_id AND ${visible('e', '$2')} ${identityJoins}`
 export function event(row: pg.QueryResultRow): TimelineEvent {
   return {
@@ -158,6 +161,7 @@ export function event(row: pg.QueryResultRow): TimelineEvent {
     replyCount: row.reply_count,
     ...(row.answer_context_id ? { answerContextId: row.answer_context_id } : {}),
     ...(row.ask ? { ask: row.ask } : {}),
+    ...(row.decision ? { decision: row.decision } : {}),
   }
 }
 export function contextReceipt(row: pg.QueryResultRow, job: pg.QueryResultRow): AnswerContext {

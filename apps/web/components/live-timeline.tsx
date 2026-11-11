@@ -41,6 +41,7 @@ import { Attribution, ContributorName } from './attribution'
 import { ContributionMenu } from './contribution-menu'
 import { ConversationComposer } from './conversation-composer'
 import { revealReply } from './conversation-replies'
+import { DecisionBadge, DecisionMenuItem, decisionsOn, SpaceDecisions } from './decisions'
 import { EventComposer } from './event-composer'
 import { EventContent } from './event-content'
 import { EventMentions } from './event-mentions'
@@ -181,6 +182,9 @@ export function LiveTimeline({
       .then((r) => setPins(r.items))
       .catch(() => setPins([]))
   }, [showPins, spaceId])
+  // A space's Decisions tab (ADR 0075) replaces its stories while open.
+  const [spaceTab, setSpaceTab] = useState<'stories' | 'decisions'>('stories')
+  const decisionsTab = Boolean(space && !locked && decisionsOn(principal) && spaceTab === 'decisions')
   const pinning = (event: TimelineEvent, pinned: boolean) =>
     action(async () => {
       const r = await clientApi<{ items: TimelineEvent[] }>(
@@ -668,6 +672,14 @@ export function LiveTimeline({
             <a href={routes.search({ relatedTo: event.id })}>
               <Search size={16} aria-hidden="true" /> Related conversations
             </a>
+            <DecisionMenuItem
+              event={event}
+              principal={principal}
+              storyAuthorId={event.parentId ? undefined : event.actor.id}
+              spaceManager={Boolean(space?.manageable)}
+              onChange={update}
+              onError={setError}
+            />
             {showPins &&
               space?.manageable &&
               !event.parentId &&
@@ -714,6 +726,7 @@ export function LiveTimeline({
         {event.ask && <AskStatus ask={event.ask} people={people} principal={principal} />}
 
         {event.kind === 'question' && <span className="question-marker">Question for the team</span>}
+        <DecisionBadge event={event} principal={principal} />
         {event.deleted ? (
           <>
             <p className="deleted-event">This post was deleted. Its conversation remains available.</p>
@@ -876,6 +889,28 @@ export function LiveTimeline({
                         onUnpin={(event) => void pinning(event, false)}
                       />
                     )}
+                    {space && !locked && decisionsOn(principal) && (
+                      <div className="space-tabs">
+                        <fieldset className="page-tabs" aria-label={`${space.name} sections`}>
+                          {(
+                            [
+                              ['stories', 'Stories'],
+                              ['decisions', 'Decisions'],
+                            ] as const
+                          ).map(([id, label]) => (
+                            <button
+                              type="button"
+                              key={id}
+                              aria-pressed={spaceTab === id}
+                              onClick={() => setSpaceTab(id)}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </fieldset>
+                      </div>
+                    )}
+                    {decisionsTab && space && <SpaceDecisions space={space} />}
                     {locked && (
                       <p className="space-locked">
                         Only members read this private space’s stories. Add yourself to read them.
@@ -887,6 +922,7 @@ export function LiveTimeline({
                 )}
                 {['home', 'latest', 'space'].includes(view) &&
                   !searching &&
+                  !decisionsTab &&
                   canWrite &&
                   (!space || readable(space)) && (
                     <EventComposer
@@ -925,7 +961,7 @@ export function LiveTimeline({
                 )}
                 <div
                   className={`live-feed-label${newActivity ? ' has-new-activity' : ''}`}
-                  hidden={Boolean(shown) || locked}
+                  hidden={Boolean(shown) || locked || decisionsTab}
                 >
                   <span>
                     {restoringSearch
@@ -973,7 +1009,7 @@ export function LiveTimeline({
                             ? 'Loading more conversations…'
                             : ''}
                 </p>
-                <div className="feed" aria-busy={restoringSearch || busy} inert={restoringSearch}>
+                <div className="feed" aria-busy={restoringSearch || busy} inert={restoringSearch} hidden={decisionsTab}>
                   {groupedReplies
                     ? groupReplies(feed.items).map((entry) =>
                         entry.kind === 'event' ? (
@@ -999,7 +1035,7 @@ export function LiveTimeline({
                         )
                       : feed.items.map((e) => post(e))}
                 </div>
-                {!feed.items.length && !locked && (
+                {!feed.items.length && !locked && !decisionsTab && (
                   <FeedEmpty
                     shown={shown}
                     profileNoun={profileNoun}
@@ -1017,19 +1053,21 @@ export function LiveTimeline({
                     <p>{feedError}</p>
                   </div>
                 )}
-                <FeedEnd
-                  feed={feed}
-                  sessionExpired={sessionExpired}
-                  refreshing={refreshing}
-                  busy={busy}
-                  refreshFeed={refreshFeed}
-                  feedError={feedError}
-                  restoringSearch={restoringSearch}
-                  loadMore={loadMore}
-                  forYou={forYou}
-                  initialQuery={initialQuery}
-                  link={link}
-                />
+                {!decisionsTab && (
+                  <FeedEnd
+                    feed={feed}
+                    sessionExpired={sessionExpired}
+                    refreshing={refreshing}
+                    busy={busy}
+                    refreshFeed={refreshFeed}
+                    feedError={feedError}
+                    restoringSearch={restoringSearch}
+                    loadMore={loadMore}
+                    forYou={forYou}
+                    initialQuery={initialQuery}
+                    link={link}
+                  />
+                )}
               </div>
               {shown ? (
                 <ProfileRail

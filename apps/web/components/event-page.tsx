@@ -33,6 +33,7 @@ import {
 } from './conversation-controls'
 import { ConversationReplies, revealReply } from './conversation-replies'
 import { ConversationUpdates } from './conversation-updates'
+import { DecisionBadge, DecisionMenuItem } from './decisions'
 import { EventComposer } from './event-composer'
 import { EventContent } from './event-content'
 import { EventContext } from './event-context'
@@ -278,6 +279,13 @@ export function EventPage({
                 canTune={credentialAllows(principal, 'participate')}
               >
                 <ConversationMenuItems controls={conversation} />
+                <DecisionMenuItem
+                  event={currentEvent}
+                  principal={principal}
+                  storyAuthorId={currentEvent.parentId ? undefined : currentEvent.actor.id}
+                  onChange={(next) => setCurrentEvent((e) => ({ ...e, decision: next.decision }))}
+                  onError={setError}
+                />
                 {canCorrect(currentEvent, principal) && (
                   <button type="button" onClick={() => setCorrecting(true)}>
                     <Pencil size={16} aria-hidden="true" /> Publish a correction…
@@ -367,6 +375,7 @@ export function EventPage({
                 </div>
               </div>
               <Attribution event={currentEvent} />
+              <DecisionBadge event={currentEvent} principal={principal} />
             </header>
             {currentEvent.ask && (
               <AskStatus

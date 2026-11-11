@@ -24,9 +24,15 @@ const notFound = () => new TimelineError('SPACE_NOT_FOUND', 'Space not found.', 
  * The live space a slug or id names in this organization, for an actor who may read it. A foreign, unknown, archived or
  * someone else's private space is not found (ADR 0073).
  */
-export async function resolveSpace(db: pg.Pool | pg.PoolClient, organizationId: string, ref: string, actorId: string) {
+export async function resolveSpace(
+  db: pg.Pool | pg.PoolClient,
+  organizationId: string,
+  ref: string,
+  actorId: string,
+  { archived = false } = {},
+) {
   const found = await db.query(
-    `SELECT id,slug,name,visibility FROM spaces s WHERE organization_id=$1 AND archived_at IS NULL AND ${spaceMatch(ref)}
+    `SELECT id,slug,name,visibility FROM spaces s WHERE organization_id=$1 AND ${archived ? '' : 'archived_at IS NULL AND '}${spaceMatch(ref)}
      AND ${readable('$3')}`,
     [organizationId, ref, actorId],
   )

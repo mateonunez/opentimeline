@@ -10,12 +10,12 @@ ADR 0066 and ADR 0068 put every asset's bytes behind one `BlobStore`: the media 
 
 - **A router is one more adapter.** `routedStore({ assets, videos })` implements `BlobStore` by sending each key to the store for its class: a video key (`videoKey`, ending in `.mp4`) to `videos`, every other key to `assets`. Callers still hold one `BlobStore`; the interface, `blobKey` and `videoKey` are unchanged, so no data moves.
 - **Configured per class, opt-in.** `TIMELINE_VIDEO_STORE` unset keeps today's single store, with no router. `files` or `s3` builds a separate video store. `TIMELINE_VIDEO_S3_*` configure its bucket; each one left unset falls back to its `TIMELINE_S3_*` value, so a second bucket at the same provider is one variable and a different provider or region sets its own endpoint, region and credentials.
-- **Offload asks the video store.** `pnpm assets:offload` moves local videos only when the video store is remote, so a `files` video store beside an `s3` asset store never copies a video onto itself and deletes it.
+- **Offload asks each class's store.** `pnpm assets:offload` moves a file from the media directory only when its class's store is remote, so a `files` video store beside an `s3` asset store never copies a video onto itself and deletes it. It now moves image and artifact files too, not only videos: before, switching an existing deployment from `files` to `s3` left every image and artifact written since ADR 0066 unreachable.
 - **A local bucket to try it.** The `minio` Compose profile runs MinIO on loopback with a one-shot job that creates `timeline` and `timeline-videos`; it never starts by default. `test/s3.spec.ts` checks both buckets against a real endpoint when `TEST_S3_ENDPOINT` is set and skips otherwise.
 
 ## Consequences
 
 - Another class (or another provider) is one more route or one more `BlobStore` implementation, not a change to callers.
-- Switching an existing deployment's videos to a new store does not move them: `assets:offload` covers videos in the media directory; videos already in a bucket are copied by the operator before the switch. Until then they answer `MEDIA_UNAVAILABLE`.
+- Switching an existing deployment's videos to a new store does not move them: `assets:offload` covers files in the media directory; videos already in a bucket are copied by the operator before the switch. Until then they answer `MEDIA_UNAVAILABLE`.
 - Backups cover every store in use, from the same point in time as the database dump.
 - MinIO no longer publishes its own container images; the profile pins the community build of the same server, which also carries `mc`.

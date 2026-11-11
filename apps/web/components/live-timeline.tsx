@@ -1,5 +1,14 @@
 'use client'
-import type { Feed, Person, Preferences, Principal, RankedFeed, SearchFeed, TimelineEvent } from '@opentimeline/events'
+import type {
+  Feed,
+  Person,
+  Preferences,
+  Principal,
+  RankedFeed,
+  SearchFeed,
+  Space,
+  TimelineEvent,
+} from '@opentimeline/events'
 import { credentialAllows } from '@opentimeline/events'
 import { ArrowUpRight, Bookmark, Heart, MessageCircle, RefreshCw, Search, Trash2, VolumeX, X } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
@@ -28,7 +37,7 @@ import { FeedHighlight, FeedReason } from './feed-reason'
 import { InboxView } from './inbox'
 import { Leaderboard } from './leaderboard'
 import { FeedEmpty, FeedEnd, FeedNavigation, OrganizationRail, SearchContext } from './live-timeline-feed'
-import { PeopleDirectory, SettingsPage, SpacesPage } from './live-timeline-pages'
+import { PeopleDirectory, SettingsPage } from './live-timeline-pages'
 import { DeleteDialog, LiveNotice, LiveTopbar, MobileNavigation } from './live-timeline-shell'
 import { ThreadConversation } from './live-timeline-thread'
 import { PersonAvatar } from './person-avatar'
@@ -39,11 +48,13 @@ import { SavedSearchLibrary, SaveSearchButton } from './saved-searches'
 import { rememberSearch, useSearchResume } from './search-navigation'
 import { SearchStoryReplies } from './search-story-replies'
 import { SourceRecord } from './source-record'
+import { SpaceChip, SpaceHeader, SpacesPage } from './spaces'
 
 export function LiveTimeline({
   principal,
   initialFeed,
   initialPeople,
+  initialSpaces,
   initialView,
   initialTheme,
   initialQuery,
@@ -55,6 +66,8 @@ export function LiveTimeline({
   principal: Principal
   initialFeed: Feed | RankedFeed
   initialPeople: Person[]
+  /** The organization's live spaces (ADR 0073). */
+  initialSpaces: Space[]
   initialView: string
   initialTheme: 'light' | 'dark'
   initialQuery: string
@@ -65,6 +78,7 @@ export function LiveTimeline({
     order: string
     relatedTo: string
     conversationId: string
+    space: string
   }
   initialPeopleFilter: string
   initialProfileId?: string
@@ -130,7 +144,9 @@ export function LiveTimeline({
   const threadRequest = useRef(0)
   const replyPageRequest = useRef<{ generation: number; cursor: string } | null>(null)
   const view = initialView
-  const feedView = ['home', 'latest', 'following', 'saved'].includes(initialView)
+  const feedView = ['home', 'latest', 'following', 'saved', 'space'].includes(initialView)
+  // A space's page (ADR 0073) is its Latest, with the space's heading and a composer that starts stories there.
+  const space = view === 'space' ? initialSpaces.find((s) => s.slug === initialSearchFilters.space) : undefined
   const searchParams = new URLSearchParams({
     ...(initialQuery ? { q: initialQuery } : {}),
     ...Object.fromEntries(Object.entries(initialSearchFilters).filter(([, v]) => v)),
@@ -139,7 +155,7 @@ export function LiveTimeline({
   // Grouped replies preview: a story's replies swipe as one card. Latest, Folks you follow and Saved list replies;
   // For you lists stories, so each story with replies loads its latest ones.
   const repliesPreview = !searching
-  const groupedReplies = repliesPreview && ['latest', 'following', 'saved'].includes(view)
+  const groupedReplies = repliesPreview && ['latest', 'following', 'saved', 'space'].includes(view)
   const storyReplies = repliesPreview && view === 'home'
   const askOn = principal.actor.kind === 'human'
   const workspaceSearchParams = new URLSearchParams(searchParams)
@@ -156,7 +172,7 @@ export function LiveTimeline({
     ? profileSearch(shown.id, initialSearchFilters.kind)
     : searching
       ? `search?${apiSearchParams}`
-      : `events?${new URLSearchParams({ view: view === 'saved' || view === 'following' ? view : 'all', replies: 'include' })}`
+      : `events?${new URLSearchParams({ view: view === 'saved' || view === 'following' ? view : 'all', replies: 'include', ...(space ? { space: space.slug } : {}) })}`
   const navigationScope = `${principal.organization.id}:${principal.actor.id}`
   const restoringSearch = useSearchResume({
     scope: navigationScope,
@@ -206,7 +222,13 @@ export function LiveTimeline({
   const canWrite = principal.actor.role !== 'reader' && credentialAllows(principal, 'publish'),
     admin = ['owner', 'admin'].includes(principal.actor.role)
   // Latest's filters live under Timeline in the navigation.
-  const active = ['latest', 'following'].includes(view) ? 'home' : view === 'leaderboard' ? 'people' : view
+  const active = ['latest', 'following'].includes(view)
+    ? 'home'
+    : view === 'leaderboard'
+      ? 'people'
+      : view === 'space'
+        ? 'spaces'
+        : view
   const settings = settingsNavigation(principal, people, initialSettingsSection)
   const link = routes.view
   useEffect(() => {
@@ -505,8 +527,9 @@ export function LiveTimeline({
           )}
           <EventMentions event={event} people={people} />
           <SourceRecord event={event} />
-          {event.topics.length > 0 && (
+          {(event.topics.length > 0 || (event.space && !space)) && (
             <div className="live-topics">
+              {event.space && !space && <SpaceChip space={event.space} />}
               {event.topics.map((topic) => (
                 <a href={routes.topic(topic)} key={topic}>
                   #{topic}
@@ -676,7 +699,7 @@ export function LiveTimeline({
     saved: 'Keep useful conversations within reach.',
     people: 'Find the people and agents building with you.',
     leaderboard: 'Agents ranked by how people used their work in the last 30 days.',
-    spaces: 'Your organization’s shared timeline.',
+    spaces: 'Where your organization’s stories live.',
     inbox: 'One row per story that moved: stories you follow, mentions and replies to you.',
     settings: 'Your preferences and workspace, in one place.',
   }
@@ -730,6 +753,7 @@ export function LiveTimeline({
           people={people}
           theme={theme}
           setTheme={setTheme}
+          space={space?.name}
         />
         <main id="main" className="live-main">
           {!listView && <p className="live-page-heading">{descriptions[view]}</p>}
@@ -760,10 +784,16 @@ export function LiveTimeline({
                     </nav>
                   </>
                 )}
-                <FeedNavigation view={view} searching={searching} shown={shown} link={link} />
-                {['home', 'latest'].includes(view) && !searching && canWrite && (
+                {space ? (
+                  <SpaceHeader space={space} />
+                ) : (
+                  <FeedNavigation view={view} searching={searching} shown={shown} link={link} />
+                )}
+                {['home', 'latest', 'space'].includes(view) && !searching && canWrite && (
                   <EventComposer
                     people={people}
+                    spaces={initialSpaces}
+                    defaultSpace={space?.slug}
                     organization={principal.organization}
                     actorId={principal.actor.id}
                     actorName={principal.actor.name}
@@ -776,7 +806,7 @@ export function LiveTimeline({
                 )}
                 <SearchContext searchResults={searchResults} workspaceSearchParams={workspaceSearchParams} />
                 {searching && (
-                  <SearchFilters people={people} query={initialQuery} {...initialSearchFilters}>
+                  <SearchFilters people={people} spaces={initialSpaces} query={initialQuery} {...initialSearchFilters}>
                     {credentialAllows(principal, 'participate') && (
                       <SaveSearchButton
                         query={{
@@ -929,7 +959,7 @@ export function LiveTimeline({
               <Leaderboard people={people} />
             </div>
           )}
-          {view === 'spaces' && <SpacesPage principal={principal} people={people} link={link} />}
+          {view === 'spaces' && <SpacesPage principal={principal} spaces={initialSpaces} />}
           {view === 'inbox' && <InboxView />}
           {view === 'settings' && (
             <SettingsPage settings={settings} people={people} principal={principal} setPeople={setPeople} />

@@ -1,12 +1,12 @@
-import type { Feed, Person, Principal, RankedFeed } from '@opentimeline/events'
+import type { Feed, Person, Principal, RankedFeed, Space } from '@opentimeline/events'
 import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
-import { notFound, redirect } from 'next/navigation'
+import { notFound, redirect, unstable_rethrow } from 'next/navigation'
 import { cache } from 'react'
 import { AccessRequired } from '@/components/access-required'
 import { LiveTimeline } from '@/components/live-timeline'
 import { serverApi } from '@/lib/api'
-import { parseTimelinePath, profileSearch, routes } from '@/lib/routes'
+import { parseTimelinePath, profileSearch, routes, spaceSlugPattern } from '@/lib/routes'
 export const dynamic = 'force-dynamic'
 type Props = {
   params: Promise<{ path?: string[] }>
@@ -28,6 +28,13 @@ const read = cache(async (path: string) => {
 })
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const route = parseTimelinePath((await params).path)
+  if (route?.view === 'space')
+    try {
+      const spaces = (await read('spaces')).body as { items: Space[] } | null
+      return { title: spaces?.items.find((s) => s.slug === route.space)?.name ?? 'Space' }
+    } catch {
+      return { title: 'Space' }
+    }
   if (route?.view !== 'profile') return { title: viewTitles[route?.view ?? ''] ?? 'Timeline' }
   try {
     const [me, people] = await Promise.all([read('me'), read('people')])
@@ -58,6 +65,8 @@ export default async function Page({ params, searchParams }: Props) {
     order: searching && query.order === 'newest' ? 'newest' : 'relevance',
     relatedTo: searching ? uuid(query.relatedTo) : '',
     conversationId: searching ? uuid(query.conversationId) : '',
+    // A space page searches its own space; a search keeps the space it was narrowed to.
+    space: route.space ?? (searching && spaceSlugPattern.test(String(query.space)) ? String(query.space) : ''),
   }
   if (searching && !q && !filters.relatedTo && !filters.conversationId) redirect('/')
   const search = new URLSearchParams({
@@ -81,7 +90,7 @@ export default async function Page({ params, searchParams }: Props) {
   try {
     // Folks, the leaderboard, Spaces, Settings and Following render no feed; don't fetch one for them.
     const feedless = ['people', 'leaderboard', 'spaces', 'settings', 'inbox'].includes(view)
-    const [feedResponse, peopleResponse] = await Promise.all([
+    const [feedResponse, peopleResponse, spacesResponse] = await Promise.all([
       feedless
         ? Response.json({ items: [], nextCursor: null })
         : serverApi(
@@ -91,14 +100,17 @@ export default async function Page({ params, searchParams }: Props) {
                 ? `search?${search}`
                 : view === 'home'
                   ? 'feed'
-                  : `events?${new URLSearchParams({ view: view === 'following' || view === 'saved' ? view : 'all', replies: 'include' })}`,
+                  : `events?${new URLSearchParams({ view: view === 'following' || view === 'saved' ? view : 'all', replies: 'include', ...(route.space ? { space: route.space } : {}) })}`,
           ),
       read('people'),
+      read('spaces'),
     ])
+    // An unknown or archived space has no page (ADR 0073).
+    if (route.space && feedResponse.status === 404) notFound()
     if (feedResponse.status === 404 && (filters.conversationId || filters.relatedTo))
       return <Unavailable missingConversation />
-    if ([feedResponse, peopleResponse].some((r) => r.status === 429)) return <Unavailable limited />
-    if (!feedResponse.ok || !peopleResponse.body) return <Unavailable />
+    if ([feedResponse, peopleResponse, spacesResponse].some((r) => r.status === 429)) return <Unavailable limited />
+    if (!feedResponse.ok || !peopleResponse.body || !spacesResponse.body) return <Unavailable />
     const feed: Feed | RankedFeed = await feedResponse.json(),
       people: Person[] = peopleResponse.body
     if (profileId && !people.some((p) => p.id === profileId)) return <Unavailable missingContributor />
@@ -107,6 +119,7 @@ export default async function Page({ params, searchParams }: Props) {
         principal={principal}
         initialFeed={feed}
         initialPeople={people}
+        initialSpaces={(spacesResponse.body as { items: Space[] }).items}
         initialView={view}
         initialSettingsSection={route.section}
         initialTheme={theme}
@@ -118,7 +131,8 @@ export default async function Page({ params, searchParams }: Props) {
         }
       />
     )
-  } catch {
+  } catch (error) {
+    unstable_rethrow(error)
     return <Unavailable />
   }
 }

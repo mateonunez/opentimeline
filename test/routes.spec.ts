@@ -35,7 +35,11 @@ test('every page is a path and the parser reads back what the builders write', (
   assert.equal(routes.leaderboard(), '/folks/leaderboard')
   assert.deepEqual(parseTimelinePath(['folks', 'leaderboard']), { view: 'leaderboard' })
   assert.deepEqual(parseTimelinePath(['folks']), { view: 'people' })
+  assert.equal(routes.space('checkout'), '/spaces/checkout')
+  assert.deepEqual(parseTimelinePath(['spaces', 'Checkout']), { view: 'space', space: 'checkout' })
   for (const path of [
+    ['spaces', '-checkout'],
+    ['spaces', 'checkout', 'x'],
     ['profile'],
     ['folks', 'someone'],
     ['folks', id, 'likes'],

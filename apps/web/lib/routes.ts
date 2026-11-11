@@ -21,7 +21,9 @@ export const profileTabs = [
 ] as const
 const settingsSections = ['personal', 'capture', 'previews', 'access', 'workspace', 'agents']
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const searchKeys = ['q', 'authorId', 'kind', 'topic', 'order', 'relatedTo', 'conversationId']
+const searchKeys = ['q', 'authorId', 'kind', 'topic', 'order', 'relatedTo', 'conversationId', 'space']
+/** A space's slug as its page path carries it (ADR 0073). */
+export const spaceSlugPattern = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/
 
 export const routes = {
   view: (view: string) => viewPaths[view] ?? '/',
@@ -34,6 +36,7 @@ export const routes = {
   people: (filter = 'all') => (filter === 'all' ? '/folks' : `/folks?${new URLSearchParams({ filter })}`),
   leaderboard: () => '/folks/leaderboard',
   event: (id: string) => `/events/${id}`,
+  space: (slug: string) => `/spaces/${slug}`,
   search: (query: Record<string, string | undefined>) =>
     `/search?${new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => Boolean(entry[1])))}`,
   topic: (topic: string) => routes.search({ q: topic, topic }),
@@ -48,6 +51,7 @@ export interface TimelinePath {
   section?: string
   profile?: string
   kind?: string
+  space?: string
 }
 /** The timeline view a path names, or null when no page lives there. */
 export function parseTimelinePath(segments: readonly string[] = []): TimelinePath | null {
@@ -63,6 +67,8 @@ export function parseTimelinePath(segments: readonly string[] = []): TimelinePat
   if (first === 'settings')
     return !second || settingsSections.includes(second) ? { view: 'settings', section: second ?? 'personal' } : null
   if (first === 'latest' && second === 'following') return { view: 'following' }
+  if (first === 'spaces' && second)
+    return spaceSlugPattern.test(second.toLowerCase()) ? { view: 'space', space: second.toLowerCase() } : null
   if (second !== undefined) return null
   if (first === 'search') return { view: 'search' }
   const view = Object.entries(viewPaths).find(([, path]) => path === `/${first}`)?.[0]

@@ -50,6 +50,7 @@ import {
   select,
 } from './service-core.ts'
 import { createSignals } from './signals.ts'
+import { createSpaces, resolveSpace, spaceMatch } from './spaces.ts'
 import { trackRecords } from './track-record.ts'
 import { createUploads } from './uploads.ts'
 
@@ -171,6 +172,49 @@ export function createService(
       })),
       { seenSequence: seen },
     ).map((r) => byId.get(r.id)!)
+  }
+  /**
+   * The space a publication lands in (ADR 0073). A reply or correction inherits its story's, and may only name that
+   * one. A new story takes the space it names, or none; an agent must name one (or null) once the organization has a
+   * live space, so its story never lands outside a space by omission.
+   */
+  async function publicationSpace(
+    db: pg.PoolClient,
+    p: Principal,
+    input: Publish,
+    story?: { space_id: string | null },
+  ): Promise<string | null> {
+    if (story) {
+      if (input.space === undefined) return story.space_id
+      const named =
+        input.space === null
+          ? null
+          : ((
+              await db.query(`SELECT id FROM spaces WHERE organization_id=$1 AND ${spaceMatch(input.space)}`, [
+                p.organization.id,
+                input.space,
+              ])
+            ).rows[0]?.id ?? 'unknown')
+      if (named !== story.space_id)
+        throw new TimelineError(
+          'SPACE_MISMATCH',
+          'Replies and corrections stay in their story’s space. Omit space, or name the story’s own.',
+          409,
+        )
+      return story.space_id
+    }
+    if (input.space) return (await resolveSpace(db, p.organization.id, input.space)).id
+    if (input.space === undefined && p.actor.kind === 'agent') {
+      const live = await db.query('SELECT 1 FROM spaces WHERE organization_id=$1 AND archived_at IS NULL LIMIT 1', [
+        p.organization.id,
+      ])
+      if (live.rowCount)
+        throw new TimelineError(
+          'SPACE_REQUIRED',
+          'Say which space this new story belongs in: call timeline_list_spaces (GET /v1/spaces) and pass its slug as space, or space: null for none.',
+        )
+    }
+    return null
   }
   const signalStore = createSignals(pool, transaction)
   const service = {
@@ -363,6 +407,7 @@ export function createService(
         parentId?: string
         replies?: string
         order?: string
+        space?: string
       } = {},
     ) =>
       attempt(async (): Promise<Feed> => {
@@ -392,6 +437,10 @@ export function createService(
         if (!query.parentId && query.view !== 'saved')
           where +=
             ' AND NOT EXISTS(SELECT 1 FROM events successor WHERE successor.organization_id=e.organization_id AND successor.supersedes_id=e.id)'
+        if (query.space && !query.parentId) {
+          params.push((await resolveSpace(pool, p.organization.id, query.space)).id)
+          where += ` AND e.space_id=$${params.length}`
+        }
         if (query.q?.trim()) {
           params.push(query.q.trim())
           where += ` AND e.search_vector @@ plainto_tsquery('timeline_simple',$${params.length})`
@@ -508,9 +557,11 @@ export function createService(
               throw new TimelineError('NOT_FOUND', 'The source snapshot to supersede was not found.', 404)
           }
           let conversationId = input.id
+          // A correction or a reply lives in its story's space (ADR 0073).
+          let story: { space_id: string | null } | undefined
           if (input.supersedesId) {
             const earlier = await db.query(
-              'SELECT actor_id,kind,origin,conversation_id,deleted_at FROM events WHERE organization_id=$1 AND id=$2 FOR UPDATE',
+              'SELECT actor_id,kind,origin,conversation_id,deleted_at,space_id FROM events WHERE organization_id=$1 AND id=$2 FOR UPDATE',
               [p.organization.id, input.supersedesId],
             )
             if (!earlier.rowCount || earlier.rows[0].actor_id !== p.actor.id)
@@ -529,15 +580,18 @@ export function createService(
             if (successor.rowCount)
               throw new TimelineError('CORRECTION_STALE', 'Open the latest revision before correcting it.', 409)
             conversationId = previous.conversation_id
+            story = previous
           }
           if (input.parentId) {
             const parent = await db.query(
-              'SELECT id,conversation_id FROM events WHERE organization_id=$1 AND id=$2 AND deleted_at IS NULL FOR SHARE',
+              'SELECT id,conversation_id,space_id FROM events WHERE organization_id=$1 AND id=$2 AND deleted_at IS NULL FOR SHARE',
               [p.organization.id, input.parentId],
             )
             if (!parent.rowCount) throw new TimelineError('NOT_FOUND', 'Parent event not found.', 404)
             conversationId = parent.rows[0].conversation_id
+            story = parent.rows[0]
           }
+          const spaceId = await publicationSpace(db, p, input, story)
           if (input.mentions?.length) {
             const mentioned = await db.query(
               'SELECT actor_id FROM memberships WHERE organization_id=$1 AND active AND actor_id=ANY($2::uuid[])',
@@ -702,7 +756,7 @@ export function createService(
             .concat(input.topics ?? [], input.presentation?.title ?? '', input.presentation?.summary ?? '')
             .join(' ')
           await db.query(
-            'INSERT INTO events(organization_id,id,actor_id,kind,parent_id,content,topics,request_hash,search_text,provenance,origin,supersedes_id,conversation_id,presentation,mentions,correction_reason,activity,activity_fingerprint) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)',
+            'INSERT INTO events(organization_id,id,actor_id,kind,parent_id,content,topics,request_hash,search_text,provenance,origin,supersedes_id,conversation_id,presentation,mentions,correction_reason,activity,activity_fingerprint,space_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)',
             [
               p.organization.id,
               input.id,
@@ -731,6 +785,7 @@ export function createService(
               input.correctionReason ?? null,
               input.activity ? JSON.stringify(input.activity) : null,
               activityFingerprint,
+              spaceId,
             ],
           )
           if (input.activity)
@@ -887,6 +942,7 @@ export function createService(
     ...createPeople(core),
     ...createInbox(core),
     ...createAccess(core),
+    ...createSpaces(core),
   }
   return service
 }

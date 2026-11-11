@@ -45,6 +45,7 @@ test('agent-readable Markdown preserves data, provenance and exact fenced source
     mentions: [],
     correctionReason: null,
     conversationId: id,
+    space: null,
     acknowledged: true,
     kind: 'post',
     parentId: null,

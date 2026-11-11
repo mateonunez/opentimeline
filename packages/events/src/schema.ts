@@ -290,6 +290,56 @@ export interface AskJob {
   enabled: boolean
   timeoutSeconds?: number
 }
+/** A space's slug (ADR 0073): lowercase letters, digits and inner hyphens, as its page path shows it. */
+export const SpaceSlug = Type.String({ pattern: '^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$' })
+/** A slug from a name: lowercase ASCII words joined by hyphens, at most 48 characters. */
+export function spaceSlug(name: string) {
+  return name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 48)
+    .replace(/^-+|-+$/g, '')
+}
+/** Names a space by its slug, in any case, or its id. */
+export const SpaceRef = Type.Union([Id, Type.String({ pattern: '^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,46}[a-zA-Z0-9])?$' })])
+export const spaceVisibilities = ['open', 'private'] as const
+const SpaceVisibility = Type.Union(spaceVisibilities.map((v) => Type.Literal(v)))
+export const SpaceInput = object({
+  name: text(60),
+  /** Derived from the name when omitted; it never changes afterwards. */
+  slug: Type.Optional(SpaceSlug),
+  description: Type.Optional(Type.String({ maxLength: 280 })),
+  /** Phase 1 accepts `open` only; `private` returns SPACE_PRIVATE_UNAVAILABLE. */
+  visibility: Type.Optional(SpaceVisibility),
+})
+export type SpaceWrite = Static<typeof SpaceInput>
+export const SpaceUpdateInput = object({
+  name: Type.Optional(text(60)),
+  description: Type.Optional(Type.String({ maxLength: 280 })),
+  visibility: Type.Optional(SpaceVisibility),
+})
+export type SpaceUpdate = Static<typeof SpaceUpdateInput>
+export const SpaceArchiveInput = object({ archived: Type.Boolean() })
+export const SpacesQuery = object({ archived: Type.Optional(Type.Literal('include')) })
+export interface Space {
+  id: string
+  slug: string
+  name: string
+  description: string
+  visibility: (typeof spaceVisibilities)[number]
+  createdBy: string | null
+  createdAt: string
+  updatedAt: string
+  archivedAt: string | null
+  /** Live stories (roots) in the space. */
+  stories: number
+  /** When the newest contribution in the space was published; null when it has none. */
+  lastActivityAt: string | null
+}
+/** The space an event belongs to, on every event; null is the organization-wide timeline. */
+export type EventSpace = Pick<Space, 'id' | 'slug' | 'name'>
 export const PublishInput = object({
   id: Id,
   kind: Type.Union([Type.Literal('post'), Type.Literal('question'), Type.Literal('reply')]),
@@ -310,6 +360,8 @@ export const PublishInput = object({
     }),
   ),
   activity: Type.Optional(SessionActivityInput),
+  /** The space a new story starts in (slug or id), or null for none. Replies and corrections inherit their story's. */
+  space: Type.Optional(Type.Union([SpaceRef, Type.Null()])),
   content: Type.Array(Block, { minItems: 1, maxItems: 12 }),
   topics: Type.Optional(Type.Array(text(48), { maxItems: 5, uniqueItems: true })),
 })
@@ -402,6 +454,8 @@ export const FeedQuery = object({
   replies: Type.Optional(Type.Literal('include')),
   /** On a story's replies only: the newest 50, best first for this reader (replies-v1), as one page. */
   order: Type.Optional(Type.Literal('relevant')),
+  /** Only stories in this space (slug or id); ignored on a story's replies. */
+  space: Type.Optional(SpaceRef),
 })
 const Sequence = Type.String({ pattern: '^[0-9]{1,19}$' })
 export const SearchQuery = object({
@@ -418,6 +472,8 @@ export const SearchQuery = object({
   link: Type.Optional(Type.String({ minLength: 1, maxLength: 2048 })),
   /** `story` returns one result per story, its best match, with the story's match count in `search.storyMatches`. */
   collapse: Type.Optional(Type.Literal('story')),
+  /** Only contributions in this space (slug or id). */
+  space: Type.Optional(SpaceRef),
 })
 export type SearchInput = Static<typeof SearchQuery>
 export const SavedSearchQuery = Type.Omit(SearchQuery, ['cursor', 'limit', 'link'])
@@ -446,6 +502,7 @@ export function normalizeSearchCriteria(input: SavedSearchCriteria): SavedSearch
     if (input[key]) query[key] = input[key].toLowerCase()
   if (input.topic?.trim()) query.topic = input.topic.trim()
   if (input.kind) query.kind = input.kind
+  if (input.space) query.space = input.space.toLowerCase()
   return (!query.q && !query.conversationId && !query.relatedTo) || (query.conversationId && query.relatedTo)
     ? null
     : query
@@ -519,6 +576,8 @@ export const RankedFeedQuery = object({
   session: Type.Optional(Id),
   after: Type.Optional(Type.Integer({ minimum: 0, maximum: 499 })),
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })),
+  /** Selects only stories in this space (slug or id) when a session starts; its pages keep that selection. */
+  space: Type.Optional(SpaceRef),
 })
 export interface RankedFeed extends Feed {
   ranking: {
@@ -643,6 +702,8 @@ export interface TimelineEvent {
   activity?: Publish['activity'] | null
   correctionReason: string | null
   conversationId: string
+  /** The story's space (ADR 0073), shared by every contribution in it; null is the organization-wide timeline. */
+  space: EventSpace | null
   acknowledged: boolean
   kind: Publish['kind']
   parentId: string | null

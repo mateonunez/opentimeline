@@ -14,6 +14,7 @@ import type {
   TimelineEvent,
 } from './schema.ts'
 import { textTitle, validSequence } from './schema.ts'
+import { resolveSpace } from './spaces.ts'
 import { trackRecords } from './track-record.ts'
 
 /** Relevance ranks are integers below this: text score ≤ 1 × recency ≤ 1 × record weight ≤ 1.4, times a million. */
@@ -198,6 +199,7 @@ export function createReading(
           if (!found.rowCount) throw new TimelineError('EVENT_NOT_FOUND', 'This contribution is unavailable.', 404)
           source = found.rows[0]
         }
+        const space = query.space ? await resolveSpace(pool, p.organization.id, query.space) : null
         const words = q ? searchWords(q) : null
         // One result per story, with how many of its contributions matched; not inside a single story.
         const collapse = query.collapse === 'story' && !conversation
@@ -216,6 +218,7 @@ export function createReading(
               query.kind ?? '',
               query.topic?.toLowerCase() ?? '',
               query.link ?? '',
+              space?.id ?? '',
               source ?? null,
               ...(conversation ? [conversation.id] : []),
             ]),
@@ -310,6 +313,10 @@ export function createReading(
         if (query.topic) {
           values.push(query.topic)
           where += ` AND lower($${values.length})=ANY(SELECT lower(t) FROM unnest(e.topics) t)`
+        }
+        if (space) {
+          values.push(space.id)
+          where += ` AND e.space_id=$${values.length}`
         }
         // Every word, then any word, then close spellings: the first mode that finds something answers.
         const tsquery = (any: boolean) =>

@@ -1,5 +1,7 @@
 -- Decisions (ADR 0075, the `decisions` preview): a contribution marked as a decision, by whom and when. Additive: older
 -- APIs ignore the table. Deleting the contribution removes its mark.
+-- Wait at most 5 seconds for a lock. The new table is empty, so its foreign keys and index check no rows.
+SET LOCAL lock_timeout = '5s';
 CREATE TABLE decisions (
  organization_id uuid NOT NULL,
  event_id uuid NOT NULL,

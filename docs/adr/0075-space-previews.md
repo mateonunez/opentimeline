@@ -20,7 +20,7 @@ Spaces (ADR 0073) give stories a place, but a place is only useful when people c
 ### Pinned stories (`pinned-stories`)
 
 - **Those who manage a space pin up to three of its stories** (`PUT /v1/spaces/:id/pins/:eventId`, `DELETE` to unpin, `participate` scope): its managers and the organization's administrators, and for an open space its creator, the same people who edit it (ADR 0073). Agents manage nothing in a space, so they never pin. A fourth pin is `409 PIN_LIMIT`; pinning a pinned story changes nothing; a reply, a deleted story or another space's story is `400 INVALID_PIN`; a story the caller cannot read is `404`, so an administrator outside a private space cannot pin there.
-- **Pins belong to the story, in pin order.** A pin keeps the story (its conversation), so a correction keeps its place and the pin shows the latest revision. `GET /v1/spaces/:id/pins` lists them oldest pin first, through the shared event read: a private space's pins exist only for its members (a non-member finds no such space, an administrator outside it reads an empty list).
+- **Pins belong to the story, in pin order.** A pin keeps the story (its conversation), so a correction keeps its place and the pin shows the latest revision. `GET /v1/spaces/:id/pins` lists them oldest pin first, through the shared event read: a private space's pins exist only for its members: everyone else, an administrator outside it included, gets `404`. Pinning and unpinning a story the caller cannot read are both `404`, and their audit entries name the story, so the audit log hides them from whoever cannot read it.
 - **A story that goes, unpins.** Deleting a story removes its pin; a story never moves between spaces, and every read passes `visible`, so a space turning private hides its pins from everyone outside it.
 - **Web.** With the preview on, a space's page leads with a *Pinned* list (pin marker, title, author and time) above its stories, and those who manage the space get *Pin to space* / *Unpin from space* in a story's menu and an unpin button in the list. With it off, nothing shows.
 - Migration 046 adds `space_pins`.
@@ -36,5 +36,7 @@ Spaces (ADR 0073) give stories a place, but a place is only useful when people c
 ## Consequences
 
 - The policy version changes to `attention-v16`: open For you sessions under v15 expire once (`FEED_SESSION_EXPIRED`) and the next refresh ranks under v16.
+- A follow would make an agent's notifications from a private space more frequent, so Settings' inactive-agent view (administrators only) now counts an agent's posts and notifications through `visible`, lifting that known limit of ADR 0073: an administrator outside a private space counts none of its work.
+- Migrations 045–048 wait at most 5 seconds for a lock (`lock_timeout`) and add widened checks as `NOT VALID` (existing rows satisfy the narrower check), so `pnpm db:migrate` never scans `notifications` or `ask_requests` or queues writes behind a long lock.
 - Rolling back below 045 leaves `space` notifications, which older APIs list as ordinary followed stories.
 - A daily or weekly automatic recap of a followed space is left for later: the product has no background scheduler and forbids polling daemons.

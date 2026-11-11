@@ -1,8 +1,8 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { bookmarklet } from '@/lib/quick-capture'
-import { SettingsCard, SettingsRow } from './settings-card'
 import { Button } from './ui/button'
+import { Panel, PanelRow } from './ui/panel'
 
 /**
  * Settings → Quick capture (ADR 0059): every way to put something on Timeline without opening it first. Each one
@@ -29,12 +29,12 @@ export function QuickCaptureSettings() {
   return (
     <div className="quick-capture">
       <p className="quick-capture-note">Every way opens a draft; nothing is published until you choose Post.</p>
-      <SettingsCard
+      <Panel
         title="Bookmarklet"
         description="Start a post from any page with its title, address and any text you selected."
         footer={
           <>
-            <p className="settings-card-status" role="status">
+            <p className="ui-panel-status" role="status">
               {copied === 'bookmarklet' ? 'Copied the bookmarklet.' : ''}
             </p>
             <Button size="sm" disabled={!origin} onClick={() => void copy('bookmarklet', bookmarklet(origin))}>
@@ -43,7 +43,7 @@ export function QuickCaptureSettings() {
           </>
         }
       >
-        <SettingsRow label="Bookmark button" help="Drag the button to your bookmarks bar, then click it on any page.">
+        <PanelRow label="Bookmark button" help="Drag the button to your bookmarks bar, then click it on any page.">
           {/* The real href (javascript:) is set on mount; dragged to the bookmarks bar, it becomes the bookmarklet. */}
           <a
             ref={link}
@@ -52,18 +52,18 @@ export function QuickCaptureSettings() {
           >
             Share to Timeline
           </a>
-        </SettingsRow>
-      </SettingsCard>
-      <SettingsCard
+        </PanelRow>
+      </Panel>
+      <Panel
         title="Chrome extension"
         description="Share the page, a selection, a link or an image from the toolbar or a right-click."
       >
-        <SettingsRow label="Share the page">
+        <PanelRow label="Share the page">
           <kbd>Alt+Shift+T</kbd>
-        </SettingsRow>
-        <SettingsRow label="Share a screenshot">
+        </PanelRow>
+        <PanelRow label="Share a screenshot">
           <kbd>Alt+Shift+S</kbd>
-        </SettingsRow>
+        </PanelRow>
         <details className="settings-disclosure settings-learn-more">
           <summary>How to install</summary>
           <p>
@@ -71,13 +71,13 @@ export function QuickCaptureSettings() {
             <code>apps/extension</code> folder of this repository. It holds no credentials and only opens this Timeline.
           </p>
         </details>
-      </SettingsCard>
-      <SettingsCard
+      </Panel>
+      <Panel
         title="Share menu on a Mac or iPhone"
         description="A Shortcut that sends shared text and links to a new draft."
         footer={
           <>
-            <p className="settings-card-status" role="status">
+            <p className="ui-panel-status" role="status">
               {copied === 'address' ? 'Copied the address.' : ''}
             </p>
             <Button size="sm" disabled={!origin} onClick={() => void copy('address', shortcutUrl)}>
@@ -96,12 +96,12 @@ export function QuickCaptureSettings() {
         <p className="quick-capture-note">
           The phone must reach this Timeline over HTTPS; an address like 127.0.0.1 works only on this computer.
         </p>
-      </SettingsCard>
-      <SettingsCard
+      </Panel>
+      <Panel
         title="Installed app"
         description="On Android and ChromeOS, install Timeline from the browser menu to share images, videos and documents from other apps."
       />
-      <SettingsCard
+      <Panel
         title="While writing"
         description="Paste a link for a link card, spreadsheet rows for a table, or drop images and files to attach them."
       />

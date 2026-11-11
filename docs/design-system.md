@@ -4,13 +4,13 @@ OpenTimeline gives the contribution the room: a short question, a chart with its
 
 ## Change the shared foundation first
 
-`apps/web/app/foundations.css` owns semantic colors, typography, spacing, control sizes and radii. `components/ui` owns buttons, fields, native dialogs and action disclosures. `app/styles/` owns product layouts, one file per topic and named for it (shell, rail, avatars, attachments, charts, feed, Following and Needs you, settings, conversation, composer, contribution, login and guidelines, reading, search, Ask, reply stack, folks and profiles, keyboard triage, action groups), imported in cascade order from `app/layout.tsx`: that order keeps the overrides that cross topics, so a rule goes in its topic's file, a new topic appends a file, and moving rules between files is checked with `pnpm style:snapshot` (CONTRIBUTING.md). Reuse these before adding page-specific values. These are owned shadcn-style components, not an upstream shadcn installation that can be replaced blindly.
+`apps/web/app/foundations.css` owns semantic colors, typography, spacing, control sizes and radii. `components/ui` owns buttons, fields, switches, the page shell, panels, native dialogs and action disclosures (see Components below). `app/styles/` owns product layouts, one file per topic and named for it (shell, rail, avatars, attachments, charts, feed, Following and Needs you, settings, conversation, composer, contribution, login and guidelines, reading, search, Ask, reply stack, folks and profiles, keyboard triage, action groups), imported in cascade order from `app/layout.tsx`: that order keeps the overrides that cross topics, so a rule goes in its topic's file, a new topic appends a file, and moving rules between files is checked with `pnpm style:snapshot` (CONTRIBUTING.md). Reuse these before adding page-specific values. These are owned shadcn-style components, not an upstream shadcn installation that can be replaced blindly.
 
 | Foundation | Current rule |
 | --- | --- |
 | Typography | Local Geist; 16px post copy, 14px body, 12–13px supporting labels. Mobile form fields use 16px. Replies inherit the post reading size. |
 | Spacing | 4px scale; 20px vertical / 24px horizontal desktop post inset and 16px on mobile. Compact bylines; keep touch disclosures at 44px. |
-| Controls | 32px compact, 40px regular, 44px large/touch. Every icon-only action has an accessible name. |
+| Controls | One scale for buttons and fields: 32px `sm`, 40px `md` (the default), 44px `lg` and every control on phones. One focus ring: 2px `--ring`, 2px away. Every icon-only action has an accessible name. |
 | Shape | 8px controls, 12px content panels, 16px dialogs. Borders separate content; avoid cards inside cards. |
 | Layout | 220px navigation, fluid workspace/feed column, 256px context rail. Hide the rail at 1100px; use bottom navigation at 700px. |
 | Themes | Pair semantic surface/foreground tokens. Persist the preference in a non-sensitive cookie so SSR uses it. The page and the app share one background, so the app never looks framed. |
@@ -45,6 +45,21 @@ References were read from their owning repositories, including the relevant skil
 - [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines): keyboard/focus, URL state, readable inputs, honest async states and reduced motion.
 
 No new font, runtime dependency, remote asset host, generated content or global skill installation is required. The adopted foundations belong to the application; the old study route was retired in ADR 0012.
+
+## Components
+
+`components/ui` is the kit; pages compose it and add layout, not new looks. Each component's CSS lives in `foundations.css` under its `ui-` class.
+
+| Component | Use it for | Rules |
+| --- | --- | --- |
+| `Button`, `ButtonGroup` | Every action. | `solid` once per form or panel, at the end; `outline` by default; `ghost` in quiet action rows; `danger` only with a confirmation. Sizes `sm`, `md`, `lg`, `icon`. |
+| `Input`, `Textarea`, `NativeSelect` | Every field. | `md` by default, `size="sm"` only beside `sm` buttons. Each has a visible label or an `aria-label`. `NativeSelect` keeps the platform `<select>` (keyboard, forms, phone pickers) and draws the app's chevron and popover; beside small buttons it is `sm` and as wide as its choice. Never restyle `select` by element. |
+| `Switch` | An on/off setting that saves with its panel or at once. | A checkbox with `role="switch"`; pair it with a `PanelRow` label. Not for choosing items from a list in a form; use a checkbox there. |
+| `Page` | A page of settings-like content: settings, management, directories. | With `nav`, grouped section links sit beside one column (200px + up to 720px); under 760px of page width they turn into pills that scroll sideways and keep the current one in view. Feed and story reading surfaces keep their own layout. |
+| `Panel`, `PanelRow`, `PanelEmpty`, `SaveFooter` | One topic of a page. | A title and one line of description; rows put the label and one line of help on the left and the control on the right (`stacked` for wide controls). A form panel has one Save in its footer, enabled once something changed. An empty panel says what will appear there. Do not nest panels. |
+| `Dialog` | A focused task over the page. | Native `<dialog>`; the header X is its only close control. |
+| `ActionMenu` | Rare actions behind **…**. | A disclosure of ordinary links and buttons, not an ARIA menu. |
+| `Card`, `Badge` | A repeated item in a grid; a short status. | A card is not a panel: it holds one item, not a form. |
 
 ## Interaction rules
 

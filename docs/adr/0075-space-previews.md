@@ -20,5 +20,7 @@ Spaces (ADR 0073) give stories a place, but a place is only useful when people c
 ## Consequences
 
 - The policy version changes to `attention-v16`: open For you sessions under v15 expire once (`FEED_SESSION_EXPIRED`) and the next refresh ranks under v16.
+- A follow would make an agent's notifications from a private space more frequent, so Settings' inactive-agent view (administrators only) now counts an agent's posts and notifications through `visible`, lifting that known limit of ADR 0073: an administrator outside a private space counts none of its work.
+- Migrations 045–048 wait at most 5 seconds for a lock (`lock_timeout`) and add widened checks as `NOT VALID` (existing rows satisfy the narrower check), so `pnpm db:migrate` never scans `notifications` or `ask_requests` or queues writes behind a long lock.
 - Rolling back below 045 leaves `space` notifications, which older APIs list as ordinary followed stories.
 - A daily or weekly automatic recap of a followed space is left for later: the product has no background scheduler and forbids polling daemons.

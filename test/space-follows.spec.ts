@@ -25,13 +25,26 @@ after(async () => {
   await admin.end()
 })
 type Identity = { org: string; id: string; headers: { authorization: string } }
-async function identity(role = 'owner', organizationId?: string): Promise<Identity> {
+async function identity(role = 'owner', organizationId?: string, agentOf?: string): Promise<Identity> {
   const org = organizationId ?? randomUUID(),
     id = randomUUID(),
     token = `tln_${randomBytes(32).toString('base64url')}`
   if (!organizationId) await pool.query('INSERT INTO organizations(id,slug,name) VALUES($1,$2,$3)', [org, org, 'Acme'])
-  await pool.query('INSERT INTO actors VALUES($1,$2,$3)', [id, 'Person', 'human'])
-  await pool.query('INSERT INTO memberships(organization_id,actor_id,role) VALUES($1,$2,$3)', [org, id, role])
+  await pool.query('INSERT INTO actors VALUES($1,$2,$3)', [
+    id,
+    agentOf ? 'Agent' : 'Person',
+    agentOf ? 'agent' : 'human',
+  ])
+  await pool.query(
+    'INSERT INTO memberships(organization_id,actor_id,role,responsible_actor_id,agent_profile) VALUES($1,$2,$3,$4,$5)',
+    [
+      org,
+      id,
+      role,
+      agentOf ?? null,
+      agentOf ? JSON.stringify({ client: 'builder', instance: id, environment: 'local' }) : null,
+    ],
+  )
   await pool.query('INSERT INTO tokens(id,organization_id,actor_id,digest) VALUES($1,$2,$3,$4)', [
     randomUUID(),
     org,
@@ -174,4 +187,44 @@ test('a private space is followed only by its members, and leaving it drops the 
   assert.equal(await follows(outsider), 1)
   assert.equal((await call(manager, 'PATCH', `/v1/spaces/${open2.id}`, { visibility: 'private' })).statusCode, 200)
   assert.equal(await follows(outsider), 0)
+})
+
+test('inactive agents count no private work for an administrator outside the space', async () => {
+  const owner = await identity(),
+    manager = await identity('member', owner.org),
+    agent = await identity('member', owner.org, manager.id)
+  await preview(agent, true)
+  const vault = (await call(manager, 'POST', '/v1/spaces', { name: 'Vault', visibility: 'private' })).json()
+  assert.equal(
+    (await call(manager, 'PUT', `/v1/spaces/${vault.id}/members/${agent.id}`, { role: 'member' })).statusCode,
+    200,
+  )
+  assert.equal((await call(agent, 'PUT', `/v1/spaces/${vault.id}/follow`, { followed: true })).statusCode, 200)
+  assert.equal(
+    (
+      await call(agent, 'POST', '/v1/events', {
+        id: randomUUID(),
+        kind: 'post',
+        space: 'vault',
+        content: [{ type: 'text', text: 'Zanzibarquux notes from the agent, private.' }],
+      })
+    ).statusCode,
+    201,
+  )
+  // Its credential lapses, so administrators find it under inactive agents.
+  await pool.query('UPDATE tokens SET revoked_at=now() WHERE actor_id=$1', [agent.id])
+  const counts = async () => {
+    const item = (await call(owner, 'GET', '/v1/people/inactive'))
+      .json()
+      .items.find((i: { person: { id: string } }) => i.person.id === agent.id)
+    return { posts: item.posts, notifications: item.notifications }
+  }
+  const before = await counts()
+  assert.deepEqual(before, { posts: 0, notifications: 0 })
+  await story(manager, 'vault', 'Zanzibarquux pricing')
+  assert.deepEqual(await counts(), before, 'a new private story adds nothing an administrator outside can count')
+  assert.equal(
+    (await pool.query("SELECT 1 FROM notifications WHERE actor_id=$1 AND reason='space'", [agent.id])).rowCount,
+    1,
+  )
 })

@@ -6,7 +6,8 @@
 // It drives the installed Google Chrome headless over the DevTools protocol, signs in with the owner token file (never
 // printed) like ui-check, and reads like the owner: point it at a copy of the database (CONTRIBUTING.md). Animations
 // are cancelled and transition/animation properties skipped; hover and focus states are not captured. Pass the same
-// --clock to both snapshots so relative times ("5 min ago") render the same text in the browser.
+// --clock to both snapshots so relative times ("5 min ago") render the same text in the browser. The home states use the
+// chronological Latest feed: For you ranks per session and every load is a new session, so two runs never match.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -179,7 +180,7 @@ async function snapshot() {
     (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result?.result?.value
   const cookie = (name: string, value: string) =>
     send('Network.setCookie', { name, value, domain: web.hostname, path: '/', httpOnly: name === 'timeline_access' })
-  async function open(path: string, width: number) {
+  async function open(path: string, width: number, retries = 3): Promise<void> {
     // A blank page first: switching to a phone viewport while the previous page is still live can capture its layout.
     await send('Page.navigate', { url: 'about:blank' })
     await send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: width < 600 })
@@ -189,7 +190,19 @@ async function snapshot() {
       if ((await evaluate('document.readyState')) === 'complete') break
     }
     await evaluate('Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]).then(() => true)')
+    // Video metadata and images resize their boxes when they arrive; capture only after they settle.
+    await evaluate(`Promise.race([Promise.all([...document.querySelectorAll('video'), ...document.images]
+      .filter((m) => (m.tagName === 'VIDEO' ? m.preload !== 'none' && m.readyState < 1 : !m.complete))
+      .map((m) => new Promise((r) => ['loadedmetadata', 'load', 'error'].forEach((e) => m.addEventListener(e, r, { once: true }))))),
+      new Promise((r) => setTimeout(r, 10000))]).then(() => true)`)
     await wait(1500)
+    // A burst of page loads can meet the per-account request limit; wait it out instead of capturing the notice.
+    const notice = await evaluate('document.querySelector(".login-panel h1")?.textContent')
+    if (notice === 'Too many requests in a minute.') {
+      assert.ok(retries > 0, `${path}: still rate limited`)
+      await wait(30000)
+      return open(path, width, retries - 1)
+    }
   }
 
   const out: Snapshot & { meta: object } = {
@@ -220,7 +233,7 @@ async function snapshot() {
       })
     }
     // Discover a story and a profile so the defaults work on any database; --page adds specific ones.
-    await open('/', 1440)
+    await open('/latest', 1440)
     const story = await evaluate(
       '(document.querySelector(".live-app article.live-post a[href^=\\"/events/\\"]")||{}).getAttribute?.("href")',
     )
@@ -231,11 +244,10 @@ async function snapshot() {
     const pages = values.only
       ? values.page
       : [
-          '/',
-          '/|compose',
-          '/|ask',
-          '/|shortcuts',
           '/latest',
+          '/latest|compose',
+          '/latest|ask',
+          '/latest|shortcuts',
           '/latest/following',
           '/following',
           '/saved',

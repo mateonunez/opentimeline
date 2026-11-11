@@ -72,15 +72,17 @@ export function createPeople({ pool, transaction, audit, getPerson, updateIdenti
         requireAdmin(p)
         const r = await pool.query(
           `SELECT ${identityColumns},
-             (SELECT count(*)::int FROM events e WHERE e.organization_id=m.organization_id AND e.actor_id=a.id AND e.deleted_at IS NULL) AS posts,
+             (SELECT count(*)::int FROM events e WHERE e.organization_id=m.organization_id AND e.actor_id=a.id AND e.deleted_at IS NULL AND ${visible('e', '$2')}) AS posts,
              (SELECT count(*)::int FROM ask_requests q WHERE q.organization_id=m.organization_id AND q.target_actor_id=a.id AND q.state IN ('queued','claimed')) AS open_asks,
-             (SELECT count(*)::int FROM notifications n WHERE n.organization_id=m.organization_id AND n.actor_id=a.id) AS notifications,
+             (SELECT count(*)::int FROM notifications n JOIN events ne ON ne.organization_id=n.organization_id AND ne.id=n.event_id
+               WHERE n.organization_id=m.organization_id AND n.actor_id=a.id AND ${visible('ne', '$2')}) AS notifications,
              (SELECT count(*)::int FROM conversation_states c WHERE c.organization_id=m.organization_id AND c.actor_id=a.id AND c.subscribed) AS follows
            FROM memberships m ${identityJoins}
            WHERE m.organization_id=$1 AND a.kind='agent' AND (m.retired_at IS NOT NULL OR NOT EXISTS(
              SELECT 1 FROM tokens t WHERE t.organization_id=m.organization_id AND t.actor_id=a.id AND t.revoked_at IS NULL AND t.expires_at>now()))
            ORDER BY m.last_seen_at NULLS FIRST, a.name`,
-          [p.organization.id],
+          // Counts pass the viewer's visibility (ADR 0073): an administrator outside a private space counts none of it.
+          [p.organization.id, p.actor.id],
         )
         return {
           items: r.rows.map((row) => ({

@@ -194,7 +194,14 @@ export interface FeaturePreview {
   defaultEnabled: boolean
 }
 /** Personal previews on trial (ADR 0021). Empty between trials: an empty union validates no key, so a PUT is a 400. */
-export const featurePreviewCatalog: readonly FeaturePreview[] = []
+export const featurePreviewCatalog: readonly FeaturePreview[] = [
+  {
+    key: 'follow-space',
+    name: 'Follow a space',
+    description: 'New stories in the spaces you follow show in Following and rise a little in For you.',
+    defaultEnabled: false,
+  },
+]
 export const FeaturePreviewKeyInput = Type.Union(featurePreviewCatalog.map((feature) => Type.Literal(feature.key)))
 export type FeaturePreviewKey = string
 export type FeaturePreviews = Record<FeaturePreviewKey, boolean>
@@ -296,6 +303,7 @@ export const SpaceUpdateInput = object({
 })
 export type SpaceUpdate = Static<typeof SpaceUpdateInput>
 export const SpaceArchiveInput = object({ archived: Type.Boolean() })
+export const SpaceFollowInput = object({ followed: Type.Boolean() })
 export const spaceRoles = ['member', 'manager'] as const
 export type SpaceRole = (typeof spaceRoles)[number]
 export const SpaceMemberInput = object({ role: Type.Union(spaceRoles.map((r) => Type.Literal(r))) })
@@ -326,6 +334,8 @@ export interface Space {
   role: SpaceRole | null
   /** Whether the caller may rename it, change its visibility and manage its members. */
   manageable: boolean
+  /** Whether the caller follows it (the `follow-space` preview, ADR 0075). */
+  followed: boolean
 }
 /** The space an event belongs to, on every event; null is the organization-wide timeline. */
 export type EventSpace = Pick<Space, 'id' | 'slug' | 'name' | 'visibility'>
@@ -979,7 +989,10 @@ export function renewalOpens(createdAt: Date, expiresAt: Date): Date {
 export interface FollowingItem {
   conversationId: string
   title: string
-  why: 'mention' | 'reply' | 'following'
+  /** `space`: a new story in a space the reader follows (the `follow-space` preview, ADR 0075). */
+  why: 'mention' | 'reply' | 'following' | 'space'
+  /** The story's space, with `why: 'space'`. */
+  space?: { slug: string; name: string }
   unread: number
   /** The story's newest notification sequence: `through` for `PUT /v1/inbox/read` with this conversationId. */
   position: string

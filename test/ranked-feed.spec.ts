@@ -313,7 +313,7 @@ test('shared feed prioritizes exact questions/Ask answers, groups revisions, ign
   })
   await call(reader, `events/${revision.id}/like`, 'PUT', { active: true })
   const result = await feed(reader)
-  assert.equal(result.ranking.policy, 'attention-v15')
+  assert.equal(result.ranking.policy, 'attention-v16')
   // The personal lane is newest first: the followed author's fresh revision, the answer, the question, the update.
   assert.deepEqual(
     result.items.slice(0, 4).map((e) => e.id),

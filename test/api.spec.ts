@@ -617,7 +617,7 @@ test('agent identity is administrator-managed, tenant-scoped and captured immuta
   await pool.query('UPDATE events SET provenance=NULL WHERE organization_id=$1 AND id=$2', [owner.org, payload.id])
   assert.equal((await app.inject({ url: `/v1/events/${payload.id}`, headers })).json().provenance, null)
   await migrate(pool)
-  assert.equal((await pool.query('SELECT version FROM schema_migrations ORDER BY version')).rows.length, 44)
+  assert.equal((await pool.query('SELECT version FROM schema_migrations ORDER BY version')).rows.length, 45)
 })
 
 test('verified external sign-ins bind only invited human accounts and keep membership roles authoritative', async () => {
@@ -1207,10 +1207,11 @@ test('explicit mentions, read positions and acknowledgements retain separate sem
     400,
   )
 })
-test('between trials the preview catalog is empty and every key is unknown', async () => {
+test('the preview catalog holds only the previews on trial, off by default, and every other key is unknown', async () => {
   const owner = await identity()
-  assert.deepEqual((await app.inject({ url: '/v1/feature-previews', headers: owner.headers })).json(), {})
-  assert.deepEqual((await app.inject({ url: '/v1/me', headers: owner.headers })).json().featurePreviews, {})
+  const off = { 'follow-space': false }
+  assert.deepEqual((await app.inject({ url: '/v1/feature-previews', headers: owner.headers })).json(), off)
+  assert.deepEqual((await app.inject({ url: '/v1/me', headers: owner.headers })).json().featurePreviews, off)
   // Graduated and removed previews (ADR 0045, ADR 0058, ADR 0074) are unknown keys now, like any other.
   for (const key of [
     'unknown',

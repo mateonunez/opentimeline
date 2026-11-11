@@ -15,6 +15,8 @@ import { type Core, event, followingWindow, select, visible } from './service-co
 
 /** SQL over a notification `n` for reader `$2`: its event is one they can read (ADR 0073), so counts match the lists. */
 const readable = `EXISTS(SELECT 1 FROM events ve WHERE ve.organization_id=n.organization_id AND ve.id=n.event_id AND ${visible('ve', '$2')})`
+/** A new story in a followed space (ADR 0075) is a row only while the reader has the `follow-space` preview on. */
+const spaceRows = (p: Principal) => (p.featurePreviews?.['follow-space'] ? '' : " AND n.reason<>'space'")
 
 export function createInbox({ pool, getRaw }: Core) {
   return {
@@ -100,7 +102,7 @@ export function createInbox({ pool, getRaw }: Core) {
     inboxStatus: (p: Principal) =>
       attempt(async (): Promise<InboxStatus> => {
         const r = await pool.query(
-          `SELECT count(*)::int AS unread FROM (SELECT 1 FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable} LIMIT 100) r`,
+          `SELECT count(*)::int AS unread FROM (SELECT 1 FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable}${spaceRows(p)} LIMIT 100) r`,
           [p.organization.id, p.actor.id],
         )
         return { unread: r.rows[0].unread as number, capped: r.rows[0].unread === 100 }
@@ -112,11 +114,11 @@ export function createInbox({ pool, getRaw }: Core) {
           `SELECT n.*,a.name,a.kind AS author_kind,e.actor_id AS author_id,e.presentation,e.content,e.activity,e.deleted_at,e.kind,
           (SELECT story.presentation->>'title' FROM events story WHERE story.organization_id=e.organization_id AND story.conversation_id=e.conversation_id AND story.parent_id IS NULL AND story.deleted_at IS NULL ORDER BY story.sequence DESC LIMIT 1) AS story_title FROM notifications n
         JOIN events e ON e.organization_id=n.organization_id AND e.id=n.event_id AND ${visible('e', '$2')} JOIN actors a ON a.id=e.actor_id
-        WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.sequence<$3 ORDER BY n.sequence DESC LIMIT 26`,
+        WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.sequence<$3${spaceRows(p)} ORDER BY n.sequence DESC LIMIT 26`,
           [p.organization.id, p.actor.id, cursor ?? '9223372036854775807'],
         )
         const count = await pool.query(
-          `SELECT count(*)::int AS n FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable}`,
+          `SELECT count(*)::int AS n FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable}${spaceRows(p)}`,
           [p.organization.id, p.actor.id],
         )
         const items = r.rows.slice(0, 25).map((row) => ({
@@ -150,7 +152,7 @@ export function createInbox({ pool, getRaw }: Core) {
           pool.query(
             // The newest 5,000 records bound the grouping, however long a reader's history grows.
             `WITH recent AS (
-            SELECT n.* FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 ORDER BY n.sequence DESC LIMIT ${followingWindow}
+            SELECT n.* FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2${spaceRows(p)} ORDER BY n.sequence DESC LIMIT ${followingWindow}
           ), g AS (
             SELECT n.conversation_id,max(n.sequence) AS position,
               count(*) FILTER (WHERE n.read_at IS NULL)::int AS unread,
@@ -166,12 +168,13 @@ export function createInbox({ pool, getRaw }: Core) {
           SELECT g.*,g.position::text AS cursor,latest.reason,e.id AS event_id,e.sequence::text AS event_sequence,e.created_at,
             e.actor_id AS author_id,a.name AS author,a.kind AS author_kind,COALESCE(latest_parent.actor_id=$2,false) AS to_you,
             root.presentation->>'title' AS root_title,root.activity->>'summary' AS root_summary,root.content AS root_content,root.deleted_at AS root_deleted,
-            COALESCE(cs.subscribed,false) AS subscribed
+            COALESCE(cs.subscribed,false) AS subscribed,sp.slug AS space_slug,sp.name AS space_name
           FROM g
           JOIN notifications latest ON latest.organization_id=$1 AND latest.actor_id=$2 AND latest.sequence=g.position
           JOIN events e ON e.organization_id=latest.organization_id AND e.id=latest.event_id AND ${visible('e', '$2')}
           JOIN actors a ON a.id=e.actor_id
           LEFT JOIN events latest_parent ON latest_parent.organization_id=e.organization_id AND latest_parent.id=e.parent_id
+          LEFT JOIN spaces sp ON sp.organization_id=e.organization_id AND sp.id=e.space_id
           LEFT JOIN LATERAL (SELECT r.presentation,r.activity,r.content,r.deleted_at FROM events r WHERE r.organization_id=$1 AND r.conversation_id=g.conversation_id AND r.parent_id IS NULL ORDER BY r.sequence DESC LIMIT 1) root ON true
           LEFT JOIN conversation_states cs ON cs.organization_id=$1 AND cs.actor_id=$2 AND cs.conversation_id=g.conversation_id
           ORDER BY g.position DESC`,
@@ -191,7 +194,12 @@ export function createInbox({ pool, getRaw }: Core) {
               ? 'mention'
               : (unread ? row.replied : row.to_you)
                 ? 'reply'
-                : 'following',
+                : row.reason === 'space'
+                  ? 'space'
+                  : 'following',
+            ...(row.reason === 'space' && row.space_slug
+              ? { space: { slug: row.space_slug, name: row.space_name } }
+              : {}),
             unread: row.unread,
             position: row.cursor,
             latest: {
@@ -209,7 +217,7 @@ export function createInbox({ pool, getRaw }: Core) {
         const [r, count] = await Promise.all([
           stories(),
           pool.query(
-            `SELECT count(*)::int AS unread FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable}`,
+            `SELECT count(*)::int AS unread FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable}${spaceRows(p)}`,
             [p.organization.id, p.actor.id],
           ),
         ])

@@ -857,6 +857,29 @@ export function createService(
               input.parentId ?? null,
             ],
           )
+          // A new story in a space notifies who follows the space and has the `follow-space` preview on (ADR 0075), with
+          // the same mutes and visibility; a mention of the same reader already holds their row.
+          if (spaceId && !input.parentId && !input.supersedesId)
+            await db.query(
+              `INSERT INTO notifications(organization_id,actor_id,event_id,conversation_id,reason)
+              SELECT m.organization_id,m.actor_id,$3,$4,'space' FROM space_follows f
+              JOIN memberships m ON m.organization_id=f.organization_id AND m.actor_id=f.actor_id
+              WHERE f.organization_id=$1 AND f.space_id=$5 AND m.active AND m.retired_at IS NULL AND m.actor_id<>$2
+                AND COALESCE((m.feature_previews->>'follow-space')::boolean,false)
+                AND m.preferences->>'notifications'='participating'
+                AND NOT (m.preferences->'mutedActors' @> to_jsonb($2::text))
+                AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(m.preferences->'mutedTopics') topic WHERE lower(topic)=ANY($6::text[]))
+                AND EXISTS(SELECT 1 FROM events e WHERE e.organization_id=$1 AND e.id=$3 AND ${visible('e', 'm.actor_id')})
+              ON CONFLICT DO NOTHING`,
+              [
+                p.organization.id,
+                p.actor.id,
+                input.id,
+                conversationId,
+                spaceId,
+                (input.topics ?? []).map((t) => t.toLowerCase()),
+              ],
+            )
           if (!input.parentId)
             await db.query(
               `INSERT INTO feed_author_activity(organization_id,actor_id,latest_sequence)

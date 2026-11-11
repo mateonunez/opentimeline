@@ -448,3 +448,37 @@
 .live-app .spaces-archived .directory-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
 }
+/* Follow a space (ADR 0075): beside a space's heading, and on its card above the card-wide link. */
+.space-header > .space-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.space-follow {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.space-stats:has(.space-follow) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+/* On a phone the heading keeps its width; the space's actions move under its text. */
+@media (max-width: 700px) {
+  .space-header {
+    flex-wrap: wrap;
+  }
+  .space-header > .space-header-actions {
+    flex-basis: 100%;
+    justify-content: flex-start;
+    margin-left: calc(48px + var(--space-4));
+  }
+}

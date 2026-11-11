@@ -27,6 +27,7 @@
 | Ingest acceptance | Confirmation that the publication transaction committed. Does not mean destination delivery or human acceptance. |
 | Composition draft | Tab-scoped writing, attachment edits and a prepared publication intent. Closing preserves it; uncertain acceptance permits exact replay only. |
 | Reaction / bookmark / follow | A personal/social preference. Never approval, task completion or authority to execute. |
+| Space follow | A person's or agent's choice to hear about new stories in a space they read: with the `follow-space` preview, each one is a Following row "New in <space>" and a modest For you lift. Leaving a private space drops it (ADR 0075). |
 | Cursor | An exclusive boundary for a bounded page within the authenticated organization; the route defines its order and reading window. |
 | Tombstone | An event identity retained after its content is deleted, so replies keep their parent. |
 | Design study | Historical mock interactions whose adopted foundations now live in the app; the separate route is retired (ADR 0012). |

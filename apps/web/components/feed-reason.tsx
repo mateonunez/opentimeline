@@ -157,7 +157,7 @@ export function FeedReason({
               new.
             </p>
           </details>
-          <a href={routes.settings()}>Manage mutes & notifications</a>
+          <a href={routes.settings('notifications')}>Manage mutes & notifications</a>
           <small>Policy: {policy}. This order stays fixed until you refresh.</small>
         </div>
       </ActionMenu>

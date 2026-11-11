@@ -50,6 +50,7 @@ import {
   RankedFeedQuery,
   type Reading,
   ReadingInput,
+  RecapSourcesQuery,
   RefQuery,
   RelevanceInput,
   type RelevanceValue,
@@ -889,6 +890,17 @@ export async function buildApp(
           },
         },
         async (r, s) => send(r, s, await api.timeline.spaceDecisions(r.principal, r.params.id, r.query.cursor)),
+      )
+      // Recap a space (the `space-recap` preview, ADR 0075): the stories a recap Ask selects for a period.
+      api.get<{ Params: { id: string }; Querystring: { since: string } }>(
+        '/spaces/:id/recap-sources',
+        {
+          schema: {
+            params: { type: 'object', required: ['id'], properties: { id: SpaceRef }, additionalProperties: false },
+            querystring: RecapSourcesQuery,
+          },
+        },
+        async (r, s) => send(r, s, await api.timeline.recapSources(r.principal, r.params.id, r.query.since)),
       )
       // Pinned stories (the `pinned-stories` preview, ADR 0075): those who manage a space pin up to three stories.
       const pinParams = {

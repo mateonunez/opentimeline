@@ -1,6 +1,6 @@
 # ADR 0075 — Space previews: follow a space, pinned stories, decisions and a recap
 
-Accepted, 11 November 2026.
+Accepted, 11 November 2026. Built in four steps, one pull request per preview.
 
 ## Context
 
@@ -33,10 +33,18 @@ Spaces (ADR 0073) give stories a place, but a place is only useful when people c
 - **Web.** With the preview on, a *Decision* badge on marked contributions (feed cards, story pages, replies), *Mark as decision* / *Remove decision mark* in a contribution's menu for those allowed, and *Stories* / *Decisions* tabs on a space's page: the Decisions tab lists each decision's excerpt, who marked it and when, its author and a link to its story. With it off, nothing shows.
 - Migration 047 adds `decisions`.
 
+### Recap a space (`space-recap`)
+
+- **A recap is an Ask** (ADR 0035, ADR 0048), nothing new to run. On a space's page, people with the preview on open *Recap…* from the header's overflow menu (shown only when some agent has Ask on and an enabled `video-recap` or `story-report` job). They choose the period, *Today* or *This week* (from the start of their own day, or Monday), the agent and the job; the web publishes a root question in that space, titled "Recap of <space> · <period>", asking that agent with that job and the period's stories as its sources.
+- **The server chooses the sources** (`GET /v1/spaces/:id/recap-sources?since=`): stories of the space with a contribution since `since` that the caller can read, most active first (contributions in the period), then newest, each as its latest live revision, at most the Ask source limit (15, `askSourceLimit`). `stories` counts them all and `omitted` how many were left out; the dialog and the question say so. `since` must start within the last eight days and not in the future (`400 INVALID_RECAP_PERIOD`). The space resolves like a filter, so a private space's recap sources are `404` outside it.
+- **Private spaces keep their rules.** The question lives in the space, so its private sources are allowed (ADR 0073); asked from anywhere else they are `INVALID_ASK_SOURCE`, and an agent that is not a member cannot be asked there (`ASK_UNAVAILABLE`).
+- **A fix it needed.** The API has accepted fifteen sources since Ask anywhere (ADR 0048), but migration 021 still capped the column at eight, so an Ask with nine or more sources failed as `503 STORAGE_UNAVAILABLE`. Migration 048 widens the check to fifteen. The capture keeps its 50-contribution / 64 KB budget: a recap of fifteen long stories can exceed it and fail the Ask with that message, which says so.
+- No background work.
+
 ## Consequences
 
 - The policy version changes to `attention-v16`: open For you sessions under v15 expire once (`FEED_SESSION_EXPIRED`) and the next refresh ranks under v16.
 - A follow would make an agent's notifications from a private space more frequent, so Settings' inactive-agent view (administrators only) now counts an agent's posts and notifications through `visible`, lifting that known limit of ADR 0073: an administrator outside a private space counts none of its work.
 - Migrations 045–048 wait at most 5 seconds for a lock (`lock_timeout`) and add widened checks as `NOT VALID` (existing rows satisfy the narrower check), so `pnpm db:migrate` never scans `notifications` or `ask_requests` or queues writes behind a long lock.
 - Rolling back below 045 leaves `space` notifications, which older APIs list as ordinary followed stories.
-- A daily or weekly automatic recap of a followed space is left for later: the product has no background scheduler and forbids polling daemons.
+- **Follow-up, out of scope:** a daily or weekly automatic recap of a space (or of the spaces someone follows). The product has no background scheduler and forbids polling daemons, so it needs its own decision: for example a recap an operator's local responder starts on its own schedule, or one a person's first visit of the day offers.

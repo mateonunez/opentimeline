@@ -35,3 +35,4 @@ Migrations not listed are additive: older APIs ignore them and nothing is needed
 | 045 | Follow a space: `space_follows`, and `space` as a notification reason ([ADR 0075](adr/0075-space-previews.md)). | Rolling back below 045 leaves `space` notifications that older APIs list as followed stories; dropping the constraint back would fail while such rows exist. |
 | 046 | Pinned stories: `space_pins` ([ADR 0075](adr/0075-space-previews.md)). | Additive; older APIs ignore the table and show no pins. |
 | 047 | Decisions: `decisions` and an index by newest mark ([ADR 0075](adr/0075-space-previews.md)). | Additive; older APIs ignore the table, and events carry no `decision`. |
+| 048 | Widens `ask_requests.source_event_ids` from eight to fifteen, the limit the API validates ([ADR 0075](adr/0075-space-previews.md)). | Additive; older APIs already validate fifteen. |

@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import { attempt, TimelineError } from './result.ts'
 import {
+  askSourceLimit,
   type EventSpace,
   type Principal,
+  type RecapSources,
   type Space,
   type SpaceMember,
   type SpaceRole,
@@ -338,6 +340,36 @@ export function createSpaces({ pool, transaction, audit, getRaw, getManyRaw }: C
             p.actor.id,
           ])
         return load(pool, p, current.id)
+      }),
+    /**
+     * The stories a recap of a space reads (the `space-recap` preview, ADR 0075): those with a contribution since
+     * `since` (at most eight days back) that the caller can read, most active first, then newest, up to an Ask's source
+     * limit, each as its latest revision. `omitted` says how many more there were.
+     */
+    recapSources: (p: Principal, id: string, since: string) =>
+      attempt(async (): Promise<RecapSources> => {
+        const from = new Date(since)
+        if (Number.isNaN(from.getTime()) || from.getTime() > Date.now() || Date.now() - from.getTime() > 8 * 86_400_000)
+          throw new TimelineError('INVALID_RECAP_PERIOD', 'Recap a period that starts within the last eight days.')
+        const space = await resolveSpace(pool, p.organization.id, id, p.actor.id)
+        const rows = await pool.query(
+          `WITH active AS (
+             SELECT e.conversation_id,count(*)::int AS contributions,max(e.sequence) AS latest FROM events e
+             WHERE e.organization_id=$1 AND e.space_id=$3 AND e.created_at>=$4 AND e.deleted_at IS NULL AND ${visible('e', '$2')}
+             GROUP BY e.conversation_id)
+           SELECT r.id,count(*) OVER()::int AS total FROM active a
+           JOIN LATERAL (SELECT x.id,x.deleted_at FROM events x WHERE x.organization_id=$1 AND x.conversation_id=a.conversation_id
+             AND x.parent_id IS NULL ORDER BY x.sequence DESC LIMIT 1) r ON r.deleted_at IS NULL
+           ORDER BY a.contributions DESC,a.latest DESC LIMIT ${askSourceLimit}`,
+          [p.organization.id, p.actor.id, space.id, from],
+        )
+        const stories = rows.rows[0]?.total ?? 0
+        return {
+          since: from.toISOString(),
+          sourceEventIds: rows.rows.map((r) => r.id),
+          stories,
+          omitted: stories - rows.rowCount!,
+        }
       }),
     /** A space's pinned stories in pin order (the `pinned-stories` preview, ADR 0075); a non-member reads none. */
     spacePins: (p: Principal, id: string) =>

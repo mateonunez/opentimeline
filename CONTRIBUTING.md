@@ -20,7 +20,7 @@ Use `feat/<topic>`, `fix/<topic>` or `docs/<topic>` from current main. Keep unre
 
 Use Conventional Commits: `feat: publish image attachments`, `fix: preserve the publication id on retry`, `docs: explain MCP credentials`. Use `!` and a `BREAKING CHANGE:` footer when the public contract is incompatible. Preserve configured commit signing; do not disable it to get a commit through. No generated changelog edits or changeset file is needed for ordinary changes.
 
-For a PR, describe the concrete trigger and resulting behavior, meaningful checks, and any migration/access effect. The squash title must be a Conventional Commit. CI and release-please consume that history. Below 1.0.0, both `fix:` and `feat:` make a patch release. A minor release needs the maintainer's explicit decision: do not mark a commit as breaking (`!` or `BREAKING CHANGE:`) without it. Code checks, remote CI, image publication, rollout and runtime acceptance are separate evidence.
+For a PR, describe the concrete trigger and resulting behavior, meaningful checks, and any migration/access effect. The squash title must be a Conventional Commit. CI and release-please consume that history. A pull request that changes only the files a release PR touches (changelog, release manifest, `package.json` files) gets no pull-request run; Main checks it after merge, before any release. Below 1.0.0, both `fix:` and `feat:` make a patch release. A minor release needs the maintainer's explicit decision: do not mark a commit as breaking (`!` or `BREAKING CHANGE:`) without it. Code checks, remote CI, image publication, rollout and runtime acceptance are separate evidence.
 
 ## Release-touching changes
 

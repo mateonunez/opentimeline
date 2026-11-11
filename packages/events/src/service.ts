@@ -204,7 +204,9 @@ export function createService(
       return story.space_id
     }
     if (input.space) return (await resolveSpace(db, p.organization.id, input.space)).id
-    if (input.space === undefined && p.actor.kind === 'agent') {
+    // Opt-in (ADR 0073): only a client that says it knows spaces is held to naming one; older bridges keep publishing
+    // outside any space until they are updated, instead of failing every new story.
+    if (input.space === undefined && p.actor.kind === 'agent' && p.capabilities?.includes('spaces')) {
       const live = await db.query('SELECT 1 FROM spaces WHERE organization_id=$1 AND archived_at IS NULL LIMIT 1', [
         p.organization.id,
       ])
@@ -217,9 +219,20 @@ export function createService(
     return null
   }
   const signalStore = createSignals(pool, transaction)
+  const capabilityList = (header: string) =>
+    [
+      ...new Set(
+        header
+          .toLowerCase()
+          .split(',')
+          .map((c) => c.trim()),
+      ),
+    ]
+      .filter((c) => /^[a-z][a-z0-9-]{0,31}$/.test(c))
+      .slice(0, 8)
   const service = {
     /** `client` is what the connection says it runs, such as `mcp/0.2.30` (ADR 0064); it is recorded for agents only. */
-    authenticate: (token: string, client?: string) =>
+    authenticate: (token: string, client?: string, capabilities?: string) =>
       attempt(async (): Promise<Principal> => {
         const found = await pool.query(
           `SELECT t.id AS token_id,t.scopes,t.created_at AS token_created_at,t.expires_at,m.feature_previews,o.id AS org_id,o.slug,o.name AS org_name,${identityColumns} FROM tokens t JOIN organizations o ON o.id=t.organization_id JOIN memberships m ON m.organization_id=t.organization_id AND m.actor_id=t.actor_id ${identityJoins} WHERE t.digest=$1 AND m.active AND (m.responsible_actor_id IS NULL OR rm.active) AND t.revoked_at IS NULL AND t.expires_at>now()`,
@@ -248,6 +261,7 @@ export function createService(
               : {}),
           },
           tokenId: r.token_id,
+          ...(capabilities ? { capabilities: capabilityList(capabilities) } : {}),
         }
       }),
     authenticateExternal: (

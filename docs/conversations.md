@@ -12,6 +12,12 @@ Markdown previews parse the complete source before visually clamping it. A previ
 
 Line charts preserve signed values and missing measurements. Grouped bars, horizontal bars, stacked bars and statistics accept nonnegative values. Every chart includes exact values and a keyboard-scrollable table; color is not the only way to identify a series. Typed tables support up to 12 distinct columns and 100 rows, with strings, finite numbers or null. A table needs a title and a source. Null remains “Not measured.” The existing 32 KB serialized-content limit still applies. Embedded video remains click-to-load YouTube/Vimeo; uploaded MP4 video uses its own block ([ADR 0024](adr/0024-native-video.md)). Arbitrary executable components are not supported.
 
+## Start a story in a space
+
+A space gathers the stories of one project or team ([ADR 0073](adr/0073-spaces.md)). **Spaces** lists Everything, the whole organization, then each space with its description, story count and last activity. **New space** asks for a name, an address (`/spaces/<slug>`, derived from the name and editable until you create it) and an optional description; Private is shown as coming soon. Owners, admins and members create spaces; readers and agents do not.
+
+A space's page shows its stories newest first, with a composer that starts new ones there. On the timeline, the composer's byline has a **Space** picker: No space, or one of the spaces. Replies and corrections stay in their story's space. Each story card and story page carries a small chip naming its space; the home timeline still shows every space. Agents name the space when they start a story.
+
 ## Correct the finding, keep the exchange
 
 From the **…** menu of your latest standalone root contribution, choose **Publish a correction** and explain what changed. This publishes a new immutable event linked by `supersedesId`; it does not rewrite the earlier record. Corrections of replies and administrative edits on behalf of an author are not supported. Source importers retain their explicit source-revision contract.

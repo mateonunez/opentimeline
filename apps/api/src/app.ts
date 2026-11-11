@@ -64,6 +64,12 @@ import {
   type SignalWrite,
   type SourceLookup,
   SourceQuery,
+  SpaceArchiveInput,
+  SpaceInput,
+  SpacesQuery,
+  type SpaceUpdate,
+  SpaceUpdateInput,
+  type SpaceWrite,
   SuccessorInput,
   TokenInput,
   type TokenScope,
@@ -350,6 +356,8 @@ export async function buildApp(
                       (request.method === 'PUT' && route === '/asks/jobs')
                     ? 'respond'
                     : (request.method === 'DELETE' && route === '/saved-searches/:id') ||
+                        (request.method === 'POST' && route === '/spaces') ||
+                        (request.method === 'PATCH' && route === '/spaces/:id') ||
                         (request.method === 'PUT' &&
                           [
                             '/preferences',
@@ -365,6 +373,7 @@ export async function buildApp(
                             '/saved-searches/:id',
                             '/events/:id/relevance',
                             '/attention/ack',
+                            '/spaces/:id/archived',
                           ].includes(route))
                       ? 'participate'
                       : undefined
@@ -519,7 +528,7 @@ export async function buildApp(
         { schema: { querystring: SourceQuery } },
         async (r, s) => send(r, s, await api.timeline.findSource(r.principal, r.query)),
       )
-      api.get<{ Querystring: { cursor?: string; limit?: string; q?: string; view?: string } }>(
+      api.get<{ Querystring: { cursor?: string; limit?: string; q?: string; view?: string; space?: string } }>(
         '/events',
         { schema: { querystring: HttpFeedQuery } },
         async (r, s) => send(r, s, await api.timeline.list(r.principal, r.query)),
@@ -558,7 +567,7 @@ export async function buildApp(
       api.get<{ Params: { id: string } }>('/events/:id/answer-context', { schema: { params } }, async (r, s) =>
         send(r, s, await api.timeline.answerContext(r.principal, r.params.id)),
       )
-      api.get<{ Querystring: { session?: string; after?: string; limit?: string } }>(
+      api.get<{ Querystring: { session?: string; after?: string; limit?: string; space?: string } }>(
         '/feed',
         { schema: { querystring: HttpRankedFeedQuery } },
         async (r, s) => send(r, s, await api.timeline.rankedFeed(r.principal, r.query)),
@@ -791,6 +800,25 @@ export async function buildApp(
       )
       api.put<{ Body: AttentionAck }>('/attention/ack', { schema: { body: AttentionAckInput } }, async (r, s) =>
         send(r, s, await api.timeline.acknowledgeAttention(r.principal, r.body)),
+      )
+      // Spaces (ADR 0073): named areas where stories live. People arrange them; agents name one for a new story.
+      api.get<{ Querystring: { archived?: 'include' } }>(
+        '/spaces',
+        { schema: { querystring: SpacesQuery } },
+        async (r, s) => send(r, s, await api.timeline.spaces(r.principal, r.query)),
+      )
+      api.post<{ Body: SpaceWrite }>('/spaces', { schema: { body: SpaceInput } }, async (r, s) =>
+        send(r, s, await api.timeline.createSpace(r.principal, r.body), 201),
+      )
+      api.patch<{ Params: { id: string }; Body: SpaceUpdate }>(
+        '/spaces/:id',
+        { schema: { params, body: SpaceUpdateInput } },
+        async (r, s) => send(r, s, await api.timeline.updateSpace(r.principal, r.params.id, r.body)),
+      )
+      api.put<{ Params: { id: string }; Body: { archived: boolean } }>(
+        '/spaces/:id/archived',
+        { schema: { params, body: SpaceArchiveInput } },
+        async (r, s) => send(r, s, await api.timeline.archiveSpace(r.principal, r.params.id, r.body.archived)),
       )
       api.get('/people', async (r, s) => send(r, s, await api.timeline.people(r.principal)))
       api.get('/people/inactive', async (r, s) => send(r, s, await api.timeline.inactiveAgents(r.principal)))

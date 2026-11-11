@@ -93,6 +93,9 @@ export const askColumn = `(SELECT jsonb_build_object('id',q.id,'targetActorId',q
    WHERE pq.organization_id=q.organization_id AND pe.parent_id=q.question_id AND pq.requester_actor_id=q.target_actor_id
      AND cardinality(pq.options)>0 HAVING count(*)>0),'{}'::jsonb)
  FROM ask_requests q WHERE q.organization_id=e.organization_id AND q.question_id=e.id) AS ask`
+/** The event's space as `{id,slug,name}`, or null (ADR 0073). */
+export const spaceColumn = `(SELECT jsonb_build_object('id',sp.id,'slug',sp.slug,'name',sp.name) FROM spaces sp
+ WHERE sp.organization_id=e.organization_id AND sp.id=e.space_id) AS space`
 export const select = `SELECT e.*, ${identityColumns}, ${askColumn},
  (SELECT jsonb_build_object('content',r.content,'editor',r.editor,'time',r.created_at)
   FROM event_reading_editions r WHERE r.organization_id=e.organization_id AND r.event_id=e.id AND e.deleted_at IS NULL) AS reading_edition,
@@ -102,7 +105,8 @@ export const select = `SELECT e.*, ${identityColumns}, ${askColumn},
  (SELECT count(*)::int FROM signals s WHERE s.organization_id=e.organization_id AND s.event_id=e.id AND s.kind='like') AS likes,
  EXISTS(SELECT 1 FROM signals s WHERE s.organization_id=e.organization_id AND s.event_id=e.id AND s.actor_id=$2 AND s.kind='like') AS liked,
  EXISTS(SELECT 1 FROM signals s WHERE s.organization_id=e.organization_id AND s.event_id=e.id AND s.actor_id=$2 AND s.kind='save') AS saved,
- (SELECT count(*)::int FROM events r WHERE r.organization_id=e.organization_id AND (r.parent_id=e.id OR (e.parent_id IS NULL AND r.conversation_id=e.conversation_id AND r.parent_id IS NOT NULL)) AND r.deleted_at IS NULL) AS reply_count
+ (SELECT count(*)::int FROM events r WHERE r.organization_id=e.organization_id AND (r.parent_id=e.id OR (e.parent_id IS NULL AND r.conversation_id=e.conversation_id AND r.parent_id IS NOT NULL)) AND r.deleted_at IS NULL) AS reply_count,
+ ${spaceColumn}
  FROM events e JOIN memberships m ON m.actor_id=e.actor_id AND m.organization_id=e.organization_id ${identityJoins}`
 export function event(row: pg.QueryResultRow): TimelineEvent {
   return {
@@ -124,6 +128,7 @@ export function event(row: pg.QueryResultRow): TimelineEvent {
     activity: row.deleted_at ? null : (row.activity ?? null),
     correctionReason: row.correction_reason ?? null,
     conversationId: row.conversation_id,
+    space: row.space ?? null,
     acknowledged: row.acknowledged,
     kind: row.kind,
     parentId: row.parent_id,

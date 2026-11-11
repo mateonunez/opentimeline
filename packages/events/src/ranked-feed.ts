@@ -11,6 +11,7 @@ import {
 import type pg from 'pg'
 import { attempt, TimelineError } from './result.ts'
 import type { Principal, RankedFeed, TimelineEvent } from './schema.ts'
+import { resolveSpace } from './spaces.ts'
 import { trackRecords } from './track-record.ts'
 
 // The eligibility seam is server-owned. Policy inputs never confer access.
@@ -196,7 +197,10 @@ export function createRankedFeed(
   pool: pg.Pool,
   hydrate: (db: pg.PoolClient, p: Principal, ids: string[]) => Promise<TimelineEvent[]>,
 ) {
-  return (p: Principal, query: { session?: string; after?: number | string; limit?: number | string } = {}) =>
+  return (
+    p: Principal,
+    query: { session?: string; after?: number | string; limit?: number | string; space?: string } = {},
+  ) =>
     attempt(async (): Promise<RankedFeed> => {
       const started = performance.now()
       let diagnostic: Record<string, number> = {}
@@ -265,7 +269,7 @@ export function createRankedFeed(
                 ORDER BY e.sequence DESC LIMIT ${policy.candidateLimit}`,
               ]
             : []
-          const candidates: RankingCandidate[] = []
+          let candidates: RankingCandidate[] = []
           for (const [index, sql] of [...sources, ...personalized].entries()) {
             const params = [
               p.organization.id,
@@ -286,6 +290,17 @@ export function createRankedFeed(
                 topics: r.topics,
                 reason: { code: r.code as ReasonCode, eventId: r.event_id, sequence: r.sequence },
               })
+          }
+          if (query.space) {
+            // shortcut: a space's selection keeps For you's usual candidates that are in the space, so a quiet space
+            // may show fewer stories than its Latest; push the filter into each source when spaces get their own For you.
+            const space = await resolveSpace(db, p.organization.id, query.space)
+            const inSpace = await db.query(
+              'SELECT id FROM events WHERE organization_id=$1 AND id=ANY($2::uuid[]) AND space_id=$3',
+              [p.organization.id, [...new Set(candidates.map((c) => c.rootId))], space.id],
+            )
+            const kept = new Set<string>(inSpace.rows.map((r) => r.id))
+            candidates = candidates.filter((c) => kept.has(c.rootId))
           }
           const conversations = [...new Set(candidates.map((c) => c.conversationId))]
           const activity = new Map<string, RankingActivity>()

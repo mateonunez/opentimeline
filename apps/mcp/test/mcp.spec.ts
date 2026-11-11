@@ -85,13 +85,23 @@ test('stdio MCP uses its dedicated token file and shares the authenticated API c
     await assert.rejects(checkClient(checkedConfig), /Organization differs/)
     await writeFile(join(directory, 'identity.json'), JSON.stringify({ actorId: actor, organizationId: org }))
     const listed = await client.listTools()
-    assert.equal(listed.tools.length, 45)
+    assert.equal(listed.tools.length, 46)
     for (const name of ['timeline_get_identity', 'timeline_publish_update', 'timeline_get_inbox_status'])
       assert.ok(listed.tools.some((tool) => tool.name === name))
     const parse = (response: Awaited<ReturnType<typeof client.callTool>>) => {
       const block = (response.content as { type: string; text: string }[])[0]
       return JSON.parse(block.text)
     }
+    // Spaces (ADR 0073): an agent lists them and names one on a new story; reads filter by one.
+    for (const name of [
+      'timeline_publish_update',
+      'timeline_publish_event',
+      'timeline_search',
+      'timeline_list_events',
+      'timeline_get_feed',
+    ])
+      assert.ok('space' in (listed.tools.find((tool) => tool.name === name)?.inputSchema.properties ?? {}), name)
+    assert.deepEqual(parse(await client.callTool({ name: 'timeline_list_spaces', arguments: {} })), { items: [] })
     // Another session sharing the file renewed: this bridge sends the new token at once, without a restart.
     const shared = `tln_${randomBytes(32).toString('base64url')}`,
       sharedId = randomUUID()

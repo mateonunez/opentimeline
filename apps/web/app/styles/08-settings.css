@@ -509,102 +509,10 @@
   border-bottom: 0;
 }
 /* Settings shell: grouped section navigation beside one column of cards; sideways pills when the page is narrow. */
-.settings-shell {
-  container: settings / inline-size;
-  padding: var(--space-8) var(--space-6) var(--space-10);
-}
-.settings-layout {
-  display: grid;
-  grid-template-columns: 200px minmax(0, 720px);
-  gap: var(--space-10);
-  align-items: start;
-}
-.settings-nav {
-  position: sticky;
-  top: calc(64px + var(--space-6));
-  display: grid;
-  gap: var(--space-5);
-}
-.settings-nav h2 {
-  margin: 0 0 var(--space-1);
-  padding-inline: var(--space-3);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--muted-foreground);
-}
-.settings-nav ul {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.settings-nav a {
-  display: flex;
-  align-items: center;
-  min-height: 34px;
-  padding-inline: var(--space-3);
-  border-radius: var(--radius-md);
-  font-size: var(--text-body);
-  color: var(--muted-foreground);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.settings-nav a:hover {
-  background: var(--accent);
-  color: var(--foreground);
-}
-.settings-nav a[aria-current="page"] {
-  background: var(--accent);
-  color: var(--foreground);
-  font-weight: 500;
-}
-.settings-nav a:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-.settings-content,
 .quick-capture {
   display: grid;
   gap: var(--space-4);
   min-width: 0;
-}
-.settings-card {
-  container-type: inline-size;
-  padding: 0;
-  border-radius: var(--radius-lg);
-  background: var(--card);
-  color: var(--card-foreground);
-}
-.settings-card-header {
-  padding: var(--space-5) var(--space-6) var(--space-3);
-}
-.settings-card-header:last-child {
-  padding-bottom: var(--space-5);
-}
-.settings-card-header h2 {
-  margin: 0;
-  font-size: var(--text-base);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-.settings-card-header a {
-  color: var(--foreground);
-  text-decoration: underline;
-  text-decoration-color: var(--border);
-  text-underline-offset: 3px;
-}
-.settings-card-header a:hover {
-  text-decoration-color: currentColor;
-}
-.settings-card-header p {
-  margin: var(--space-1) 0 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-body);
-  color: var(--muted-foreground);
-}
-.settings-card-body {
-  padding: 0 var(--space-6) var(--space-2);
 }
 .settings-fieldset {
   min-width: 0;
@@ -612,125 +520,23 @@
   padding: 0;
   border: 0;
 }
-.settings-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-2) var(--space-6);
-  padding-block: var(--space-4);
-  border-top: 1px solid var(--border);
-}
-.settings-row:first-child {
-  border-top: 0;
-  padding-top: var(--space-2);
-}
-.settings-row-stacked {
-  grid-template-columns: minmax(0, 1fr);
-}
-.settings-row-text {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.settings-row-text > label,
-.settings-row-label {
-  font-size: var(--text-body);
-  font-weight: 500;
-}
-.settings-row-text > p {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-body);
-  color: var(--muted-foreground);
-}
-.settings-row-control {
-  display: flex;
-  justify-content: flex-end;
-  min-width: 0;
-}
-.settings-row-stacked > .settings-row-control {
-  justify-content: stretch;
-}
-.settings-row-stacked > .settings-row-control > * {
-  flex: 1;
-}
-.settings-row-control > .ui-input {
-  width: 280px;
-}
-.settings-row-stacked > .settings-row-control > .ui-input {
-  width: 100%;
-}
-.settings-value {
-  font-size: var(--text-body);
-  overflow-wrap: anywhere;
-}
-.settings-value > span {
-  color: var(--muted-foreground);
-}
-.settings-row kbd {
-  padding: 2px var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--muted);
-  font-family: var(--mono);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-.settings-card-footer {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-6);
-  border-top: 1px solid var(--border);
-  border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px);
-  background: var(--muted);
-}
-.settings-card-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--muted-foreground);
-}
-.settings-card-status.form-error {
-  color: var(--destructive);
-}
-.settings-card-loading {
-  padding-block: var(--space-2) var(--space-4);
-  font-size: var(--text-sm);
-  color: var(--muted-foreground);
-}
-.settings-card-recovery {
+.settings-recovery {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   padding-bottom: var(--space-4);
 }
-.settings-empty {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-2);
-  padding: var(--space-8) 0 var(--space-10);
-  font-size: var(--text-sm);
-  color: var(--muted-foreground);
-  text-align: center;
-}
 .settings-learn-more {
   padding-bottom: var(--space-3);
 }
-.settings-card .settings-disclosure > summary {
+.ui-panel .settings-disclosure > summary {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   color: var(--muted-foreground);
 }
-.settings-card .settings-disclosure > summary:hover {
+.ui-panel .settings-disclosure > summary:hover {
   color: var(--foreground);
 }
 .settings-learn-more > p {
@@ -779,114 +585,50 @@
 .quick-capture code {
   overflow-wrap: anywhere;
 }
-.settings-card .quick-capture-note {
+.ui-panel .quick-capture-note {
   margin: 0 0 var(--space-3);
 }
-.settings-card .managed-agent {
+.ui-panel .managed-agent {
   border-top: 1px solid var(--border);
   border-bottom: 0;
 }
-.settings-card .managed-agent:first-child {
+.ui-panel .managed-agent:first-child {
   border-top: 0;
   padding-top: var(--space-2);
 }
 /* Folks & access keeps its sections; inside the shell each one reads as a card like the rest. */
-.settings-content .management-page {
+.ui-page-content .management-page {
   display: grid;
   gap: var(--space-4);
   padding: 0;
 }
-.settings-content .management-page > * {
+.ui-page-content .management-page > * {
   max-width: none;
 }
-.settings-content .management-page > .management-section {
+.ui-page-content .management-page > .management-section {
   margin: 0;
   padding: var(--space-5) var(--space-6);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--card);
 }
-.settings-content .management-page > .management-section.settings-compact-section {
+.ui-page-content .management-page > .management-section.settings-compact-section {
   padding-block: var(--space-2);
 }
-.settings-content .management-section h2 {
+.ui-page-content .management-section h2 {
   font-size: var(--text-base);
 }
-.settings-content .management-section > p {
+.ui-page-content .management-section > p {
   margin: var(--space-1) 0 var(--space-2);
   font-size: var(--text-sm);
 }
-.settings-content .management-section > .access-row:last-child,
-.settings-content .management-section > :last-child > .access-row:last-child {
+.ui-page-content .management-section > .access-row:last-child,
+.ui-page-content .management-section > :last-child > .access-row:last-child {
   border-bottom: 0;
   padding-bottom: 0;
 }
-@container settings (max-width: 760px) {
-  .settings-layout {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
-  }
-  .settings-nav {
-    position: static;
-    display: flex;
-    gap: var(--space-1);
-    margin-inline: calc(-1 * var(--space-4));
-    padding: 2px var(--space-4);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .settings-nav-group,
-  .settings-nav ul,
-  .settings-nav li {
-    display: contents;
-  }
-  .settings-nav h2 {
-    display: none;
-  }
-  .settings-nav a {
-    flex: 0 0 auto;
-    min-height: var(--control-md);
-    padding-inline: var(--space-4);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    font-size: var(--text-sm);
-  }
-  .settings-nav a[aria-current="page"] {
-    border-color: var(--foreground);
-    background: var(--foreground);
-    color: var(--background);
-  }
-}
-@container (max-width: 520px) {
-  .settings-card-header {
-    padding-inline: var(--space-4);
-  }
-  .settings-card-body {
-    padding-inline: var(--space-4);
-  }
-  .settings-card-footer {
-    padding-inline: var(--space-4);
-  }
-  .settings-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .settings-row:has(> .settings-row-control > :is([role="switch"], kbd, .settings-value)) {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .settings-row-control > :is(.ui-input, .ui-button) {
-    flex: 1;
-    width: 100%;
-  }
-}
 @media (max-width: 700px) {
-  .settings-shell {
-    padding: var(--space-4) var(--space-4) var(--space-8);
-  }
-  .settings-card .ui-input {
-    min-height: var(--tap-target);
-    font-size: var(--text-base);
-  }
-  .settings-content .management-page > .management-section {
+  .ui-page-content .management-page > .management-section {
     padding: var(--space-4);
   }
 }

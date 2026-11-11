@@ -9,8 +9,9 @@ import {
 import { FlaskConical } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { clientApi } from '@/lib/client-api'
-import { SettingsCard, SettingsRow } from './settings-card'
 import { Button } from './ui/button'
+import { Panel, PanelEmpty, PanelRow } from './ui/panel'
+import { Switch } from './ui/switch'
 
 export function FeaturePreviews({ principal }: { principal: Principal }) {
   const [choices, setChoices] = useState<Choices | null>(null),
@@ -51,18 +52,18 @@ export function FeaturePreviews({ principal }: { principal: Principal }) {
     }
   }
   return (
-    <SettingsCard
+    <Panel
       title="Feature previews"
       description="Try what is still being shaped. Only your account changes; nobody else’s view or permissions."
       footer={
         (error || notice || !canEdit) && (
           <>
             {error ? (
-              <p className="settings-card-status form-error" role="alert">
+              <p className="ui-panel-status form-error" role="alert">
                 {error}
               </p>
             ) : (
-              <p className="settings-card-status" role="status">
+              <p className="ui-panel-status" role="status">
                 {notice || 'This credential can see previews but not change them.'}
               </p>
             )}
@@ -81,36 +82,32 @@ export function FeaturePreviews({ principal }: { principal: Principal }) {
       }
     >
       {!choices && !error && (
-        <p className="settings-card-loading" role="status">
+        <p className="ui-panel-loading" role="status">
           Loading preview choices…
         </p>
       )}
       {choices && !featurePreviewCatalog.length && (
-        <div className="settings-empty">
-          <FlaskConical size={20} aria-hidden="true" />
-          <p>No previews right now. New experiments show up here.</p>
-        </div>
+        <PanelEmpty icon={<FlaskConical size={20} aria-hidden="true" />}>
+          No previews right now. New experiments show up here.
+        </PanelEmpty>
       )}
       {choices &&
         featurePreviewCatalog.map((feature) => (
-          <SettingsRow
+          <PanelRow
             key={feature.key}
             label={feature.name}
             htmlFor={`preview-${feature.key}`}
             help={feature.description}
           >
-            <input
+            <Switch
               id={`preview-${feature.key}`}
-              type="checkbox"
-              role="switch"
               aria-describedby={`preview-${feature.key}-help`}
-              aria-checked={choices[feature.key]}
               checked={choices[feature.key]}
               disabled={!canEdit || busy || Boolean(pending)}
               onChange={(e) => void save({ key: feature.key, enabled: e.target.checked })}
             />
-          </SettingsRow>
+          </PanelRow>
         ))}
-    </SettingsCard>
+    </Panel>
   )
 }

@@ -11,11 +11,12 @@ import { KeyRound, Pencil, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { clientApi } from '@/lib/client-api'
 import { timelineDate } from '@/lib/date'
-import { SaveFooter, SettingsCard, SettingsRow } from './settings-card'
 import { ActionMenu } from './ui/action-menu'
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
 import { Input, NativeSelect, Textarea } from './ui/input'
+import { Panel, PanelRow, SaveFooter } from './ui/panel'
+import { Switch } from './ui/switch'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'The operation could not be completed.')
 export function WorkspaceSettings({ principal }: { principal: Principal }) {
@@ -36,7 +37,7 @@ export function WorkspaceSettings({ principal }: { principal: Principal }) {
   }, [])
   return (
     <>
-      <SettingsCard
+      <Panel
         title="Workspace"
         description="Applies to everyone in this organization. Sign-in secrets live outside these settings."
         onSubmit={
@@ -73,11 +74,7 @@ export function WorkspaceSettings({ principal }: { principal: Principal }) {
       >
         {settings ? (
           <fieldset className="settings-fieldset" disabled={busy || !owner}>
-            <SettingsRow
-              label="Organization name"
-              htmlFor="workspace-name"
-              help="Shown in the navigation after a reload."
-            >
+            <PanelRow label="Organization name" htmlFor="workspace-name" help="Shown in the navigation after a reload.">
               <Input
                 id="workspace-name"
                 aria-describedby="workspace-name-help"
@@ -86,16 +83,16 @@ export function WorkspaceSettings({ principal }: { principal: Principal }) {
                 value={settings.name}
                 onChange={(e) => setSettings({ ...settings, name: e.target.value })}
               />
-            </SettingsRow>
-            <SettingsRow label="Description" htmlFor="workspace-description" stacked>
+            </PanelRow>
+            <PanelRow label="Description" htmlFor="workspace-description" stacked>
               <Textarea
                 id="workspace-description"
                 maxLength={500}
                 value={settings.description}
                 onChange={(e) => setSettings({ ...settings, description: e.target.value })}
               />
-            </SettingsRow>
-            <SettingsRow
+            </PanelRow>
+            <PanelRow
               label="New token lifetime"
               htmlFor="workspace-token-days"
               help="Days, from 1 to 90. Existing tokens keep their expiry."
@@ -110,34 +107,31 @@ export function WorkspaceSettings({ principal }: { principal: Principal }) {
                 value={settings.tokenDays}
                 onChange={(e) => setSettings({ ...settings, tokenDays: Number(e.target.value) })}
               />
-            </SettingsRow>
-            <SettingsRow
+            </PanelRow>
+            <PanelRow
               label="Allow agents to publish"
               htmlFor="workspace-agent-publishing"
               help="When off, agents still read; their posts and Ask answers pause."
             >
-              <input
+              <Switch
                 id="workspace-agent-publishing"
-                type="checkbox"
-                role="switch"
                 aria-describedby="workspace-agent-publishing-help"
-                aria-checked={settings.agentPublishingEnabled}
                 checked={settings.agentPublishingEnabled}
                 onChange={(e) => setSettings({ ...settings, agentPublishingEnabled: e.target.checked })}
               />
-            </SettingsRow>
+            </PanelRow>
           </fieldset>
         ) : error ? (
           <p role="alert" className="form-error">
             {error}
           </p>
         ) : (
-          <p className="settings-card-loading" role="status">
+          <p className="ui-panel-loading" role="status">
             Loading workspace settings…
           </p>
         )}
-      </SettingsCard>
-      <SettingsCard title="Activity" description="Recent access and configuration changes.">
+      </Panel>
+      <Panel title="Activity" description="Recent access and configuration changes.">
         <details
           className="settings-disclosure"
           onToggle={(e) => {
@@ -159,13 +153,13 @@ export function WorkspaceSettings({ principal }: { principal: Principal }) {
             </ul>
           )}
         </details>
-      </SettingsCard>
+      </Panel>
     </>
   )
 }
 export function ResponsibleAgents({ people, actorId }: { people: Person[]; actorId: string }) {
   return (
-    <SettingsCard
+    <Panel
       title="Your agents"
       description="Their identity and credentials. An administrator transfers responsibility, which revokes old credentials."
     >
@@ -174,7 +168,7 @@ export function ResponsibleAgents({ people, actorId }: { people: Person[]; actor
         .map((p) => (
           <ManagedAgent key={p.id} person={p} />
         ))}
-    </SettingsCard>
+    </Panel>
   )
 }
 /** Credential inventory for one contributor; mount it to open, unmount to close. */

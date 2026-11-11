@@ -6,9 +6,10 @@ import { routes } from '@/lib/routes'
 import { roleLabel } from '@/lib/utils'
 import { inboxChanged } from './inbox'
 import { preferencesSaved } from './keyboard-triage'
-import { SaveFooter, SettingsCard, SettingsRow } from './settings-card'
 import { Button } from './ui/button'
 import { Input, NativeSelect } from './ui/input'
+import { Panel, PanelRow, SaveFooter } from './ui/panel'
+import { Switch } from './ui/switch'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'The operation could not be completed.')
 const readOnly = 'This credential can read these settings but not change them.'
@@ -21,7 +22,7 @@ export function ProfileSettings({ person, canEdit }: { person: Person; canEdit: 
     [busy, setBusy] = useState(false),
     [done, setDone] = useState(false)
   return (
-    <SettingsCard
+    <Panel
       id="profile"
       title="Profile"
       description={
@@ -55,16 +56,16 @@ export function ProfileSettings({ person, canEdit }: { person: Person; canEdit: 
         />
       }
     >
-      <SettingsRow label="Name" help="Owners and admins manage names and roles.">
-        <span className="settings-value">
+      <PanelRow label="Name" help="Owners and admins manage names and roles.">
+        <span className="ui-panel-value">
           {person.name}
           {person.username && <span> @{person.username}</span>}
         </span>
-      </SettingsRow>
-      <SettingsRow label="Role">
-        <span className="settings-value">{roleLabel(person.role)}</span>
-      </SettingsRow>
-      <SettingsRow
+      </PanelRow>
+      <PanelRow label="Role">
+        <span className="ui-panel-value">{roleLabel(person.role)}</span>
+      </PanelRow>
+      <PanelRow
         label="Bio"
         htmlFor="profile-bio"
         stacked
@@ -79,8 +80,8 @@ export function ProfileSettings({ person, canEdit }: { person: Person; canEdit: 
           placeholder="Building the release train and its agents."
           onChange={(e) => setBio(e.target.value)}
         />
-      </SettingsRow>
-    </SettingsCard>
+      </PanelRow>
+    </Panel>
   )
 }
 
@@ -139,9 +140,9 @@ function PreferencesCard({
   const { saved, draft, error, busy, done, save } = prefs
   if (!saved || !draft || !next)
     return (
-      <SettingsCard title={title} description={description}>
+      <Panel title={title} description={description}>
         {error ? (
-          <div className="settings-card-recovery">
+          <div className="settings-recovery">
             <p className="form-error" role="alert">
               {error}
             </p>
@@ -150,14 +151,14 @@ function PreferencesCard({
             </Button>
           </div>
         ) : (
-          <p className="settings-card-loading" role="status">
+          <p className="ui-panel-loading" role="status">
             Loading your preferences…
           </p>
         )}
-      </SettingsCard>
+      </Panel>
     )
   return (
-    <SettingsCard
+    <Panel
       title={title}
       description={description}
       onSubmit={() => void save(next)}
@@ -175,7 +176,7 @@ function PreferencesCard({
       <fieldset className="settings-fieldset" disabled={busy || !canEdit}>
         {children(draft)}
       </fieldset>
-    </SettingsCard>
+    </Panel>
   )
 }
 
@@ -212,7 +213,7 @@ export function NotificationSettings({
     >
       {(p) => (
         <>
-          <SettingsRow label="Notify me about" htmlFor="notify-about" help="Which conversations reach your bell.">
+          <PanelRow label="Notify me about" htmlFor="notify-about" help="Which conversations reach your bell.">
             <NativeSelect
               id="notify-about"
               aria-describedby="notify-about-help"
@@ -223,8 +224,8 @@ export function NotificationSettings({
               <option value="mentions">Mentions only</option>
               <option value="none">No notifications</option>
             </NativeSelect>
-          </SettingsRow>
-          <SettingsRow
+          </PanelRow>
+          <PanelRow
             label="Muted topics"
             htmlFor="muted-topics"
             stacked
@@ -238,8 +239,8 @@ export function NotificationSettings({
               value={topics}
               onChange={(e) => setTopics(e.target.value)}
             />
-          </SettingsRow>
-          <SettingsRow
+          </PanelRow>
+          <PanelRow
             label="Muted contributors"
             stacked
             help={
@@ -257,11 +258,8 @@ export function NotificationSettings({
                       {person.name}
                       <span>{person.kind === 'agent' ? 'Agent' : 'Person'}</span>
                     </label>
-                    <input
+                    <Switch
                       id={`mute-${person.id}`}
-                      type="checkbox"
-                      role="switch"
-                      aria-checked={p.mutedActors.includes(person.id)}
                       checked={p.mutedActors.includes(person.id)}
                       onChange={(e) =>
                         setDraft({
@@ -276,7 +274,7 @@ export function NotificationSettings({
                 ))}
               </ul>
             </details>
-          </SettingsRow>
+          </PanelRow>
         </>
       )}
     </PreferencesCard>
@@ -295,21 +293,18 @@ export function ReadingSettings({ canEdit }: { canEdit: boolean }) {
     >
       {(p) => (
         <>
-          <SettingsRow
+          <PanelRow
             label="Use my reading to tune For you"
             htmlFor="reading-signals"
             help="Only your own For you changes. Turning it off deletes what was recorded."
           >
-            <input
+            <Switch
               id="reading-signals"
-              type="checkbox"
-              role="switch"
               aria-describedby="reading-signals-help"
-              aria-checked={p.readingSignals !== false}
               checked={p.readingSignals !== false}
               onChange={(e) => prefs.setDraft({ ...p, readingSignals: e.target.checked })}
             />
-          </SettingsRow>
+          </PanelRow>
           <details className="settings-disclosure settings-learn-more">
             <summary>Learn more</summary>
             <p>
@@ -335,7 +330,7 @@ export function KeyboardSettings({ canEdit }: { canEdit: boolean }) {
       next={prefs.draft}
     >
       {(p) => (
-        <SettingsRow
+        <PanelRow
           label="Shortcut layout"
           htmlFor="keyboard-layout"
           help="Only the letters that move between cards change."
@@ -349,7 +344,7 @@ export function KeyboardSettings({ canEdit }: { canEdit: boolean }) {
             <option value="qwerty">QWERTY: j and k move, e marks read</option>
             <option value="colemak">Colemak: n and e move, m marks read</option>
           </NativeSelect>
-        </SettingsRow>
+        </PanelRow>
       )}
     </PreferencesCard>
   )

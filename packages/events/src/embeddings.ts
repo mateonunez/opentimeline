@@ -10,6 +10,31 @@ export interface Embedder {
 /** What a contribution is embedded from: its title, its summary and the start of its searchable text. */
 export const embeddingSource = `concat_ws('. ', e.presentation->>'title', e.presentation->>'summary', left(e.search_text, 1500))`
 
+// Per pool: the schema of an installed pgvector extension, or null. Read once; a failed read is retried next time.
+const vectorSchemas = new WeakMap<pg.Pool, Promise<string | null>>()
+export function vectorSchema(pool: pg.Pool) {
+  let found = vectorSchemas.get(pool)
+  if (!found) {
+    found = pool
+      .query("SELECT extnamespace::regnamespace::text AS schema FROM pg_extension WHERE extname='vector'")
+      .then((result) => (result.rows[0]?.schema as string | undefined) ?? null)
+    found.catch(() => vectorSchemas.delete(pool))
+    vectorSchemas.set(pool, found)
+  }
+  return found
+}
+
+/**
+ * SQL for the similarity of two `real[]` vectors of one model (ADR 0071): pgvector's exact inner product when the
+ * extension is installed, about ten times faster with the same ranking; otherwise `embedding_similarity`. No index:
+ * the vectors stay `real[]`, so the database works unchanged without the extension.
+ */
+export function similaritySql(vectors: string | null, a: string, b: string) {
+  return vectors
+    ? `(-(${a}::${vectors}.vector OPERATOR(${vectors}.<#>) ${b}::${vectors}.vector))`
+    : `embedding_similarity(${a},${b})`
+}
+
 /** How often a sweep checks every contribution again instead of only those after its watermark. */
 export const fullSweepMs = 60 * 60 * 1000
 // Per pool and model: every contribution up to `through` had a vector when `checkedAt` found nothing pending.

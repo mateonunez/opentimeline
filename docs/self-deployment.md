@@ -82,6 +82,18 @@ Take PostgreSQL backups, encrypt/control their access and test restore into a se
 
 Monitor database growth, image allowance, query latency, error rate, pool pressure and upload memory. A load balancer and several API replicas require aggregate connection planning and shared request limits ([below](#run-more-than-one-api-instance)).
 
+### Faster semantic search with pgvector (optional)
+
+Semantic search compares the query with every stored vector. On stock PostgreSQL that takes about 0.25 s at 20,000 contributions and 0.7 s at 60,000. When the database has the [pgvector](https://github.com/pgvector/pgvector) extension, the same exact comparison runs about ten times faster and returns the same results ([ADR 0071](adr/0071-pgvector-exact-similarity.md)). No setting turns it on: install the extension, then restart the API.
+
+```sh
+psql "$DATABASE_URL" -c 'CREATE EXTENSION IF NOT EXISTS vector'   # needs a superuser
+```
+
+- **The server needs the extension's files.** Use a PostgreSQL that ships pgvector: many managed services do, or the `pgvector/pgvector:<version>-pg16` image.
+- **Do not reuse an Alpine volume.** That image is Debian, so move an existing Compose volume onto it by dump and restore, never by pointing the new image at the old volume.
+- **To go back,** run `DROP EXTENSION vector;` and restart the API. No table or index depends on the extension.
+
 Image publication, registry choice, GitOps manifests and cloud provisioning are intentionally not wired to this repository. Select those delivery owners before activating remote deployment.
 
 Organization settings and contributor suspension are documented in [Workspace administration](workspace-administration.md); they never expose environment secrets in the product UI.

@@ -29,6 +29,8 @@ Every environment variable OpenTimeline reads, in one place. The scripts load `.
 | `POSTGRES_PASSWORD` | Compose | `timeline` | Password of the Compose database. Set it before the volume is created; changing it later does not rotate it. | [Self-deployment](self-deployment.md#configure-a-hosted-instance) |
 | `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | Compose (`minio` profile) | `timeline`, `timeline-minio` | Credentials of the optional local MinIO; use them as `TIMELINE_S3_ACCESS_KEY_ID` and `TIMELINE_S3_SECRET_ACCESS_KEY`. Its init job also creates the buckets named by `TIMELINE_S3_BUCKET` and `TIMELINE_VIDEO_S3_BUCKET` (default `timeline`, `timeline-videos`). | [Self-deployment](self-deployment.md#try-a-bucket-locally-with-minio) |
 
+Faster semantic search has no setting. The API uses the pgvector extension when the database has it installed, and checks once per process, so restart the API after installing or dropping it ([Self-deployment](self-deployment.md#faster-semantic-search-with-pgvector-optional)).
+
 ## Web
 
 | Variable | Read by | Default | Purpose | Guide |

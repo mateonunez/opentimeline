@@ -515,8 +515,10 @@ export function createReading(
           `SELECT COALESCE(max(e.sequence),0)::text AS sequence FROM events e WHERE e.organization_id=$1 AND ${inSpace('e', '$2')}`,
           [p.organization.id, p.actor.id],
         )
-        const since = query.since ?? checkpoint.rows[0]?.sequence ?? '0',
-          snapshot = query.snapshot ?? latest.rows[0].sequence
+        const snapshot = query.snapshot ?? latest.rows[0].sequence,
+          stored: string = checkpoint.rows[0]?.sequence ?? '0'
+        // A checkpoint can sit above what the reader may now see (a space went private, or they left it): caught up.
+        const since = query.since ?? (BigInt(stored) > BigInt(snapshot) ? snapshot : stored)
         if (
           BigInt(snapshot) > BigInt(latest.rows[0].sequence) ||
           BigInt(since) > BigInt(snapshot) ||

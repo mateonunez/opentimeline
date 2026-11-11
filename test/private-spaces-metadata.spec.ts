@@ -125,17 +125,26 @@ async function world() {
 }
 // Metadata guarantees: beyond content, a private story leaves no id, count, boundary or state for a non-member to read.
 
-test('reusing a private event id is not found for a non-member, never an id conflict', async () => {
+test('reusing a taken event id is the same conflict whether its story is private or open', async () => {
   const w = await world()
-  const reuse = await call(w.outsider, 'POST', '/v1/events', {
-    id: w.root.id,
-    kind: 'post',
-    content: text('Probing whether this identifier already exists here.'),
-  })
-  assert.equal(reuse.statusCode, 404, reuse.body)
-  assert.equal(reuse.json().error.code, 'NOT_FOUND')
-  // The author still gets an idempotent retry.
+  const probe = (id: string) =>
+    call(w.outsider, 'POST', '/v1/events', {
+      id,
+      kind: 'post',
+      content: text('Probing whether this identifier already exists here.'),
+    })
+  const [secret, open] = [await probe(w.root.id), await probe(w.open.id)]
+  assert.equal(secret.statusCode, 409)
+  assert.deepEqual(
+    [secret.statusCode, secret.json().error.code, secret.json().error.message],
+    [open.statusCode, open.json().error.code, open.json().error.message],
+  )
+  // The author still gets an idempotent retry; after leaving the space it is gone, as every read says.
   assert.equal((await call(w.manager, 'POST', '/v1/events', w.root)).statusCode, 200)
+  const reply = { ...w.reply, id: randomUUID(), mentions: [] }
+  assert.equal((await call(w.insider, 'POST', '/v1/events', reply)).statusCode, 201)
+  assert.equal((await call(w.manager, 'DELETE', `/v1/spaces/${w.vault.id}/members/${w.insider.id}`)).statusCode, 200)
+  assert.equal((await call(w.insider, 'POST', '/v1/events', reply)).statusCode, 404)
 })
 
 test('catch-up, For you and search boundaries and checkpoints count only what the reader can see', async () => {
@@ -243,15 +252,29 @@ test('administrators outside a private space see no private ids in the audit log
   const askId = (await call(w.manager, 'GET', `/v1/events/${question.id}`)).json().ask.id as string
   const audit = (await call(w.owner, 'GET', '/v1/audit')).json() as { action: string; targetId: string | null }[]
   const hidden = [w.root.id, w.reply.id, question.id, askId]
-  assert.ok(!audit.some((a) => a.targetId && hidden.includes(a.targetId)), 'audit lists private ids')
+  assert.ok(!audit.some((a) => !a.targetId || hidden.includes(a.targetId)), 'audit shows private entries')
+  assert.ok(!audit.some((a) => a.action === 'ask.queued'), 'the private Ask leaves no entry')
   assert.ok(
-    audit.some((a) => a.action === 'ask.queued' && a.targetId === null),
-    'the entry stays, without its id',
+    audit.some((a) => a.action === 'event.created' && a.targetId === w.open.id),
+    'open entries stay',
   )
   assert.ok(
     audit.some((a) => a.action === 'space.created' && a.targetId === w.vault.id),
     'spaces stay listed',
   )
+  // An administrator who is a member reads them all.
+  const join = (method: 'PUT' | 'DELETE') =>
+    call(
+      w.manager,
+      method,
+      `/v1/spaces/${w.vault.id}/members/${w.owner.id}`,
+      method === 'PUT' ? { role: 'member' } : undefined,
+    )
+  assert.equal((await join('PUT')).statusCode, 200)
+  assert.ok(
+    ((await call(w.owner, 'GET', '/v1/audit')).json() as { targetId: string }[]).some((a) => a.targetId === askId),
+  )
+  assert.equal((await join('DELETE')).statusCode, 200)
   const outsiderCancel = await call(w.outsider, 'DELETE', `/v1/asks/${askId}`)
   const unknownCancel = await call(w.outsider, 'DELETE', `/v1/asks/${randomUUID()}`)
   assert.equal(outsiderCancel.statusCode, 404)
@@ -271,4 +294,32 @@ test('unread counts never include a notification the reader cannot open', async 
   assert.equal((await call(w.outsider, 'GET', '/v1/inbox/status')).json().unread, 0)
   assert.equal((await call(w.outsider, 'GET', '/v1/inbox')).json().unread, 0)
   assert.equal((await call(w.outsider, 'GET', '/v1/following')).json().unread, 0)
+})
+
+test('a stored checkpoint above what the reader can now see reads as caught up', async () => {
+  const w = await world()
+  // (a) A reader checkpoints through an open space's story, then the space turns private.
+  const team = (await call(w.manager, 'POST', '/v1/spaces', { name: 'Team' })).json()
+  const story = { id: randomUUID(), kind: 'post', space: 'team', content: text('The newest open team story for now.') }
+  assert.equal((await call(w.manager, 'POST', '/v1/events', story)).statusCode, 201)
+  const sequence = (await call(w.outsider, 'GET', `/v1/events/${story.id}`)).json().sequence
+  assert.equal((await call(w.outsider, 'PUT', '/v1/catch-up/checkpoint', { through: sequence })).statusCode, 200)
+  assert.equal((await call(w.manager, 'PATCH', `/v1/spaces/${team.id}`, { visibility: 'private' })).statusCode, 200)
+  const outsider = await call(w.outsider, 'GET', '/v1/catch-up')
+  assert.equal(outsider.statusCode, 200, outsider.body)
+  assert.deepEqual(outsider.json().items, [])
+  // (b) A member checkpoints through a private reply, then is removed from the space.
+  const late = {
+    id: randomUUID(),
+    kind: 'reply',
+    parentId: w.root.id,
+    content: text('A late private zanzibarquux note.'),
+  }
+  assert.equal((await call(w.manager, 'POST', '/v1/events', late)).statusCode, 201)
+  const through = (await call(w.insider, 'GET', `/v1/events/${late.id}`)).json().sequence
+  assert.equal((await call(w.insider, 'PUT', '/v1/catch-up/checkpoint', { through })).statusCode, 200)
+  assert.equal((await call(w.manager, 'DELETE', `/v1/spaces/${w.vault.id}/members/${w.insider.id}`)).statusCode, 200)
+  const removed = await call(w.insider, 'GET', '/v1/catch-up')
+  assert.equal(removed.statusCode, 200, removed.body)
+  assert.deepEqual(removed.json().items, [])
 })

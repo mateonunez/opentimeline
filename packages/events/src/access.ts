@@ -71,14 +71,15 @@ export function createAccess({ pool, transaction, audit, getPerson, manage }: Co
       attempt(async () => {
         requireAdmin(p)
         const r = await pool.query(
-          // A private space's contributions and Asks are not found for an administrator outside it (ADR 0073): their
-          // entries stay, without the id.
-          `SELECT au.id::text,a.name,au.action,au.created_at,CASE WHEN EXISTS(SELECT 1 FROM events e
+          // A private space's contributions and Asks do not exist for an administrator outside it (ADR 0073), nor do
+          // their audit entries.
+          `SELECT au.id::text,a.name,au.action,au.created_at,au.target_id
+           FROM audit au JOIN actors a ON a.id=au.actor_id WHERE au.organization_id=$1
+           AND NOT EXISTS(SELECT 1 FROM events e
              WHERE e.organization_id=au.organization_id AND e.id=au.target_id AND NOT ${visible('e', '$2')})
-           OR EXISTS(SELECT 1 FROM ask_requests q JOIN events e ON e.organization_id=q.organization_id AND e.id=q.question_id
+           AND NOT EXISTS(SELECT 1 FROM ask_requests q JOIN events e ON e.organization_id=q.organization_id AND e.id=q.question_id
              WHERE q.organization_id=au.organization_id AND q.id=au.target_id AND NOT ${visible('e', '$2')})
-           THEN NULL ELSE au.target_id END AS target_id
-           FROM audit au JOIN actors a ON a.id=au.actor_id WHERE au.organization_id=$1 ORDER BY au.id DESC LIMIT 100`,
+           ORDER BY au.id DESC LIMIT 100`,
           [p.organization.id, p.actor.id],
         )
         return r.rows.map((r) => ({

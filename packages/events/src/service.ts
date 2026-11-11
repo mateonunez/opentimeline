@@ -525,11 +525,12 @@ export function createService(
             `SELECT e.actor_id,e.request_hash,${visible('e', '$3')} AS visible FROM events e WHERE e.organization_id=$1 AND e.id=$2`,
             [p.organization.id, input.id, p.actor.id],
           )
-          // An id taken in a private space the caller cannot read is not found, never a conflict: no existence oracle.
-          if (prior.rowCount && !prior.rows[0].visible) throw new TimelineError('NOT_FOUND', 'Event not found.', 404)
           if (prior.rowCount) {
+            // Someone else's id is a conflict whatever space it lives in, so the answer never tells a private one apart.
             if (prior.rows[0].actor_id !== p.actor.id || prior.rows[0].request_hash !== hash)
               throw new TimelineError('ID_CONFLICT', 'This event id already identifies different content.', 409)
+            // The author's exact retry after leaving the story's private space finds it gone, as every read does.
+            if (!prior.rows[0].visible) throw new TimelineError('NOT_FOUND', 'Event not found.', 404)
             if (answer)
               await db.query(
                 "UPDATE ask_requests SET state='answered',error_code=NULL,choice=COALESCE($3,choice),updated_at=now() WHERE organization_id=$1 AND id=$2",

@@ -298,6 +298,8 @@ try {
     ['following list', () => service.list(p, { view: 'following' })],
     ['saved list, sparse reader', () => service.list(sparse.value, { view: 'saved' })],
     ['following list, sparse reader', () => service.list(sparse.value, { view: 'following' })],
+    ['catch-up, first page', () => service.catchUp(p)],
+    ['catch-up checkpoint', () => service.checkpoint(p, '1')],
     ['For you, fresh session', () => service.rankedFeed(p)],
     ['embedding backlog (empty)', () => embedPending(pool, embedder)],
   ] as const)

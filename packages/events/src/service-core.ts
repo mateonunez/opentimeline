@@ -80,7 +80,7 @@ export function askColumn(actor: string) {
   return `(SELECT jsonb_build_object('id',q.id,'targetActorId',q.target_actor_id,'requesterActorId',q.requester_actor_id,
  'state',CASE WHEN q.state IN ('queued','claimed') AND q.expires_at<=now() THEN 'failed' ELSE q.state END,
  'responseId',CASE WHEN q.state='answered' THEN q.reply_id ELSE NULL END,
- 'errorCode',CASE WHEN q.state IN ('queued','claimed') AND q.expires_at<=now() THEN 'ASK_EXPIRED' ELSE q.error_code END) || COALESCE((SELECT jsonb_build_object('sourceEventIds',array_agg(s)) FROM unnest(q.source_event_ids) s
+ 'errorCode',CASE WHEN q.state IN ('queued','claimed') AND q.expires_at<=now() THEN 'ASK_EXPIRED' ELSE q.error_code END) || COALESCE((SELECT jsonb_build_object('sourceEventIds',array_agg(s ORDER BY n)) FROM unnest(q.source_event_ids) WITH ORDINALITY u(s,n)
    WHERE EXISTS(SELECT 1 FROM events se WHERE se.organization_id=q.organization_id AND se.id=s AND ${visible('se', actor)}) HAVING count(*)>0),'{}'::jsonb)
  || CASE WHEN q.job IS NOT NULL THEN jsonb_build_object('job',q.job) ELSE '{}'::jsonb END
  || CASE WHEN q.state='claimed' AND q.progress IS NOT NULL THEN jsonb_build_object('progress',q.progress) ELSE '{}'::jsonb END

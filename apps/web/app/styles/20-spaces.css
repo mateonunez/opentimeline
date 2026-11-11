@@ -6,27 +6,12 @@
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
-.space-header-mark {
-  display: inline-grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--muted);
-  color: var(--brand-text);
-}
 .space-header {
   display: flex;
   gap: var(--space-4);
   align-items: flex-start;
   padding: var(--space-6) var(--space-6) var(--space-5);
   border-bottom: 1px solid var(--border);
-}
-.space-header .space-header-mark {
-  width: 48px;
-  height: 48px;
 }
 .space-header h1 {
   margin: 0;
@@ -161,4 +146,153 @@
     min-height: 36px;
     max-width: 160px;
   }
+}
+/* A space's monogram (ADR 0073): its first letter on a colour drawn from its id, as people's avatars are. */
+.space-mark {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-lg);
+  background: var(--portrait-bg);
+  color: var(--portrait-ink);
+  font-size: var(--text-body);
+  font-weight: 650;
+  line-height: 1;
+}
+.space-mark-large {
+  width: 48px;
+  height: 48px;
+  font-size: var(--text-xl);
+}
+.space-mark-lock {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--background);
+  color: var(--foreground);
+}
+.space-mark-large .space-mark-lock {
+  width: 20px;
+  height: 20px;
+}
+.space-header h1,
+.live-app .space-card h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.space-private-badge {
+  font-size: var(--text-xs);
+  letter-spacing: normal;
+}
+.space-locked {
+  margin: 0;
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+}
+/* Who reads a private space: a short list with the manager's add and remove controls. */
+.space-members {
+  padding: var(--space-4) var(--space-6) var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+.space-members-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.space-members ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.space-members li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 36px;
+  font-size: var(--text-sm);
+}
+.space-members li > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.space-members .live-avatar {
+  width: 28px;
+  height: 28px;
+}
+.space-members-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.space-members-add .ui-select {
+  flex: 1 1 220px;
+  width: auto;
+}
+/* The spaces the viewer reads, under Spaces in the sidebar. */
+.live-app .side-spaces {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 4px;
+  padding: 0 0 0 24px;
+  list-style: none;
+}
+.live-app .side-space {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+.live-app .side-space > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.live-app .side-space:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.live-app .side-space.active {
+  color: var(--brand-text);
+  font-weight: 600;
+}
+.live-app .side-spaces .space-mark {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+.live-app .side-spaces .space-mark-lock {
+  right: -4px;
+  bottom: -4px;
+  width: 13px;
+  height: 13px;
+}
+.live-app .side-spaces .space-mark-lock svg {
+  width: 8px;
+  height: 8px;
+}
+.live-app .side-spaces-all {
+  padding-left: 44px;
 }

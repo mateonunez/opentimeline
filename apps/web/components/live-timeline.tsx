@@ -48,7 +48,7 @@ import { SavedSearchLibrary, SaveSearchButton } from './saved-searches'
 import { rememberSearch, useSearchResume } from './search-navigation'
 import { SearchStoryReplies } from './search-story-replies'
 import { SourceRecord } from './source-record'
-import { SpaceChip, SpaceHeader, SpacesPage } from './spaces'
+import { readable, SpaceChip, SpaceHeader, SpaceMembers, SpacesPage } from './spaces'
 
 export function LiveTimeline({
   principal,
@@ -146,7 +146,14 @@ export function LiveTimeline({
   const view = initialView
   const feedView = ['home', 'latest', 'following', 'saved', 'space'].includes(initialView)
   // A space's page (ADR 0073) is its Latest, with the space's heading and a composer that starts stories there.
-  const space = view === 'space' ? initialSpaces.find((s) => s.slug === initialSearchFilters.space) : undefined
+  const listedSpace = view === 'space' ? initialSpaces.find((s) => s.slug === initialSearchFilters.space) : undefined
+  // Stories the viewer starts here count at once, without a reload.
+  const [ownStories, setOwnStories] = useState(0)
+  const space = listedSpace && { ...listedSpace, stories: listedSpace.stories + ownStories }
+  // Only spaces whose stories the viewer reads are offered for posting and filtering (ADR 0073).
+  const readableSpaces = initialSpaces.filter(readable)
+  // An administrator outside a private space sees its members, never a feed for it.
+  const locked = Boolean(space && !readable(space))
   const searchParams = new URLSearchParams({
     ...(initialQuery ? { q: initialQuery } : {}),
     ...Object.fromEntries(Object.entries(initialSearchFilters).filter(([, v]) => v)),
@@ -725,6 +732,8 @@ export function LiveTimeline({
       <AppSidebar
         principal={principal}
         active={active}
+        spaces={initialSpaces}
+        activeSpace={space?.slug}
         onError={setError}
         onCompose={(e) => {
           const composer = document.getElementById('compose-home')
@@ -785,28 +794,40 @@ export function LiveTimeline({
                   </>
                 )}
                 {space ? (
-                  <SpaceHeader space={space} />
+                  <>
+                    <SpaceHeader space={space} />
+                    {space.visibility === 'private' && <SpaceMembers space={space} people={people} />}
+                    {locked && (
+                      <p className="space-locked">
+                        Only members read this private space’s stories. Add yourself to read them.
+                      </p>
+                    )}
+                  </>
                 ) : (
                   <FeedNavigation view={view} searching={searching} shown={shown} link={link} />
                 )}
-                {['home', 'latest', 'space'].includes(view) && !searching && canWrite && (
-                  <EventComposer
-                    people={people}
-                    spaces={initialSpaces}
-                    defaultSpace={space?.slug}
-                    organization={principal.organization}
-                    actorId={principal.actor.id}
-                    actorName={principal.actor.name}
-                    actorKind={principal.actor.kind}
-                    onPublished={(event) => {
-                      setFeed((f) => prependOwnPost(f, event))
-                      setNotice('Post published.')
-                    }}
-                  />
-                )}
+                {['home', 'latest', 'space'].includes(view) &&
+                  !searching &&
+                  canWrite &&
+                  (!space || readable(space)) && (
+                    <EventComposer
+                      people={people}
+                      spaces={readableSpaces}
+                      defaultSpace={space?.slug}
+                      organization={principal.organization}
+                      actorId={principal.actor.id}
+                      actorName={principal.actor.name}
+                      actorKind={principal.actor.kind}
+                      onPublished={(event) => {
+                        setFeed((f) => prependOwnPost(f, event))
+                        if (space && event.space?.id === space.id && !event.parentId) setOwnStories((n) => n + 1)
+                        setNotice('Post published.')
+                      }}
+                    />
+                  )}
                 <SearchContext searchResults={searchResults} workspaceSearchParams={workspaceSearchParams} />
                 {searching && (
-                  <SearchFilters people={people} spaces={initialSpaces} query={initialQuery} {...initialSearchFilters}>
+                  <SearchFilters people={people} spaces={readableSpaces} query={initialQuery} {...initialSearchFilters}>
                     {credentialAllows(principal, 'participate') && (
                       <SaveSearchButton
                         query={{
@@ -823,7 +844,10 @@ export function LiveTimeline({
                 {view === 'saved' && !searching && (
                   <SavedSearchLibrary canManage={credentialAllows(principal, 'participate')} />
                 )}
-                <div className={`live-feed-label${newActivity ? ' has-new-activity' : ''}`} hidden={Boolean(shown)}>
+                <div
+                  className={`live-feed-label${newActivity ? ' has-new-activity' : ''}`}
+                  hidden={Boolean(shown) || locked}
+                >
                   <span>
                     {restoringSearch
                       ? 'Restoring your place…'
@@ -896,7 +920,7 @@ export function LiveTimeline({
                         )
                       : feed.items.map((e) => post(e))}
                 </div>
-                {!feed.items.length && (
+                {!feed.items.length && !locked && (
                   <FeedEmpty
                     shown={shown}
                     profileNoun={profileNoun}

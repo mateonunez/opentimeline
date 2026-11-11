@@ -201,6 +201,12 @@ export const featurePreviewCatalog: readonly FeaturePreview[] = [
     description: 'New stories in the spaces you follow show in Following and rise a little in For you.',
     defaultEnabled: false,
   },
+  {
+    key: 'pinned-stories',
+    name: 'Pinned stories',
+    description: 'Up to three stories, pinned by those who manage a space, lead its page.',
+    defaultEnabled: false,
+  },
 ]
 export const FeaturePreviewKeyInput = Type.Union(featurePreviewCatalog.map((feature) => Type.Literal(feature.key)))
 export type FeaturePreviewKey = string

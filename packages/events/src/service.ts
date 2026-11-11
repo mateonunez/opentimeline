@@ -971,6 +971,11 @@ export function createService(
             "UPDATE ask_requests SET state='cancelled',error_code='ASK_CANCELLED',updated_at=now() WHERE organization_id=$1 AND state IN ('queued','claimed') AND (question_id=$2 OR question_id IN (SELECT id FROM events WHERE organization_id=$1 AND parent_id=$2))",
             [p.organization.id, id],
           )
+          // A deleted story leaves the spaces that pinned it (ADR 0075).
+          await db.query(
+            'DELETE FROM space_pins WHERE organization_id=$1 AND conversation_id=(SELECT conversation_id FROM events WHERE organization_id=$1 AND id=$2 AND parent_id IS NULL)',
+            [p.organization.id, id],
+          )
           await audit(db, p, 'event.deleted', id)
           return removed?.rows ?? []
         })

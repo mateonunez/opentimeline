@@ -8,8 +8,10 @@ import {
   type Space,
   type SpaceMember,
   spaceSlug,
+  type TimelineEvent,
+  textTitle,
 } from '@opentimeline/events'
-import { Archive, ArchiveRestore, Check, Layers3, Lock, Pencil, Plus, X } from 'lucide-react'
+import { Archive, ArchiveRestore, Check, Layers3, Lock, Pencil, Pin, PinOff, Plus, X } from 'lucide-react'
 import Image from 'next/image'
 import { type CSSProperties, type ReactNode, useEffect, useId, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -118,6 +120,51 @@ export function FollowSpaceButton({ space }: { space: Pick<Space, 'id' | 'name' 
         </span>
       )}
     </span>
+  )
+}
+
+/**
+ * A space's pinned stories (the `pinned-stories` preview, ADR 0075), in pin order at the top of its page. Those who
+ * manage the space unpin them here.
+ */
+export function SpacePins({
+  pins,
+  manageable,
+  onUnpin,
+}: {
+  pins: TimelineEvent[]
+  manageable: boolean
+  onUnpin: (event: TimelineEvent) => void
+}) {
+  if (!pins.length) return null
+  return (
+    <section className="space-pins" aria-labelledby="space-pins-title">
+      <h2 id="space-pins-title">
+        <Pin size={14} aria-hidden="true" />
+        Pinned
+      </h2>
+      <ol>
+        {pins.map((event) => {
+          const title = event.presentation?.title ?? textTitle(event.content) ?? 'Untitled story'
+          return (
+            <li key={event.id}>
+              <Pin size={14} aria-label="Pinned" className="space-pin-marker" />
+              <span>
+                <a href={routes.event(event.id)}>{title}</a>
+                <span className="space-pin-meta">
+                  {event.actor.name} · <EventTime value={event.time} />
+                </span>
+              </span>
+              {manageable && (
+                <Button variant="ghost" size="sm" aria-label={`Unpin ${title}`} onClick={() => onUnpin(event)}>
+                  <PinOff size={16} aria-hidden="true" />
+                </Button>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+    </section>
   )
 }
 

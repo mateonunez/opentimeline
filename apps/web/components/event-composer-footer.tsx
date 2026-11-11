@@ -17,7 +17,7 @@ import {
 } from 'lucide-react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { Button } from '@/components/ui/button'
-import { agentAvailability } from '@/lib/ask-target'
+import { agentAvailability, jobAskedFor } from '@/lib/ask-target'
 import { type ComposeTool, contributorDescription } from '@/lib/compose-tools'
 import { AgentAvailability } from './agent-availability'
 import { AskSources } from './ask-sources'
@@ -28,7 +28,34 @@ const answerOnly = 'Answers from this conversation, without tools.'
 
 type AskJob = NonNullable<Person['askJobs']>[number]
 
+/** Offers the job a question names in words while Answer is still chosen. */
+export function AskJobHint({
+  who,
+  text,
+  jobs,
+  chosen,
+  choose,
+}: {
+  who: string
+  text: string
+  jobs: AskJob[]
+  chosen?: AskJob
+  choose: (name: string) => void
+}) {
+  const named = chosen ? undefined : jobAskedFor(text, jobs)
+  if (!named) return null
+  return (
+    <p className="ask-job-hint" role="status">
+      {who} answers in text unless you choose {named.title}.
+      <Button type="button" variant="ghost" size="sm" onClick={() => choose(named.name)}>
+        Use {named.title}
+      </Button>
+    </p>
+  )
+}
+
 export function ComposerAskNote({
+  text,
   asked,
   askJobs,
   askedJob,
@@ -40,6 +67,7 @@ export function ComposerAskNote({
   uploading,
   setAskSources,
 }: {
+  text: string
   asked: Person
   askJobs: AskJob[]
   askedJob?: AskJob
@@ -75,6 +103,7 @@ export function ComposerAskNote({
       ) : (
         <p className="compose-ask-capability field-help">{answerOnly}</p>
       )}
+      <AskJobHint who={asked.name} text={text} jobs={askJobs} chosen={askedJob} choose={setAskJob} />
       <AskSources value={askSources} disabled={busy || uncertain || uploading} onChange={setAskSources} />
       <details>
         <summary>What does {asked.name} receive?</summary>

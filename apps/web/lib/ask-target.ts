@@ -62,3 +62,15 @@ export function permissionCommand(request: string) {
 }
 /** Whether a person's choice on a permission request let the call run. */
 export const permissionAllowed = (choice: string | null) => Boolean(choice && !/^(deny|reject|no)\b/i.test(choice))
+
+const titleWords = (text: string) => (text.toLowerCase().match(/[a-z]{4,}/g) ?? []).map((w) => w.replace(/s$/, ''))
+
+/**
+ * The job a question asks for in words ("sum this up with a video"), matched on the words of the job's title. An
+ * agent cannot start a job from a plain answer, so the composer offers it; Answer stays the choice until the person
+ * picks the job.
+ */
+export function jobAskedFor<J extends { title: string }>(text: string, jobs: J[]): J | undefined {
+  const words = new Set(titleWords(text))
+  return jobs.find((j) => titleWords(j.title).some((w) => words.has(w)))
+}

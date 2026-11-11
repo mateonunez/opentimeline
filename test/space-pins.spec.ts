@@ -140,11 +140,25 @@ test("a private space's pins exist only for its members", async () => {
   const secret = await story(manager, 'vault', 'Zanzibarquux plan')
   assert.equal((await call(manager, 'PUT', `/v1/spaces/${vault.id}/pins/${secret}`)).statusCode, 200)
   assert.deepEqual((await pins(insider, vault.id)).ids, [secret])
-  // A non-member and a foreign member find no such space; an administrator outside it sees it but no pinned story.
-  for (const who of [outsider, foreign]) assert.equal((await pins(who, vault.id)).status, 404)
-  assert.deepEqual(await pins(owner, vault.id), { status: 200, ids: [] })
-  // An administrator outside the space manages it but cannot pin a story they cannot read: not found.
+  // A non-member and a foreign member find no such space.
+  // An administrator outside it too: pins are the space's stories, which do not exist for them.
+  for (const who of [outsider, foreign, owner]) assert.equal((await pins(who, vault.id)).status, 404)
+  // An administrator outside the space manages it but cannot pin or unpin a story they cannot read: not found, and the
+  // member's pin survives.
   assert.equal((await call(owner, 'PUT', `/v1/spaces/${vault.id}/pins/${secret}`)).statusCode, 404)
+  assert.equal((await call(owner, 'DELETE', `/v1/spaces/${vault.id}/pins/${secret}`)).statusCode, 404)
+  assert.deepEqual((await pins(insider, vault.id)).ids, [secret])
+  // Pin activity names the story, so the audit log shows none of it to the administrator outside.
+  await call(manager, 'DELETE', `/v1/spaces/${vault.id}/pins/${secret}`)
+  await call(manager, 'PUT', `/v1/spaces/${vault.id}/pins/${secret}`)
+  const audit = (await call(owner, 'GET', '/v1/audit')).json() as { action: string }[]
+  assert.ok(!audit.some((e) => e.action === 'space.pinned' || e.action === 'space.unpinned'))
+  const insiders = (
+    await pool.query("SELECT target_id FROM audit WHERE action IN ('space.pinned','space.unpinned') AND actor_id=$1", [
+      manager.id,
+    ])
+  ).rows
+  assert.deepEqual(new Set(insiders.map((r) => r.target_id)), new Set([secret]))
   // Removed from the space, the insider reads its pins no more.
   await call(manager, 'DELETE', `/v1/spaces/${vault.id}/members/${insider.id}`)
   assert.equal((await pins(insider, vault.id)).status, 404)

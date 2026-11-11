@@ -337,6 +337,8 @@ export function createSpaces({ pool, transaction, audit, getRaw, getManyRaw }: C
     spacePins: (p: Principal, id: string) =>
       attempt(async () => {
         const current = await load(pool, p, id)
+        // An administrator outside a private space gets what a missing space gives, as for its decisions.
+        if (current.visibility === 'private' && !current.role) throw notFound()
         return pins(p, current.id)
       }),
     /**
@@ -365,22 +367,26 @@ export function createSpaces({ pool, transaction, audit, getRaw, getManyRaw }: C
             'INSERT INTO space_pins(organization_id,space_id,conversation_id,pinned_by) VALUES($1,$2,$3,$4)',
             [p.organization.id, current.id, story.conversationId, p.actor.id],
           )
-          await audit(db, p, 'space.pinned', current.id)
+          // The entry names the story, so the audit log hides it from whoever cannot read the story (ADR 0073).
+          await audit(db, p, 'space.pinned', story.conversationId)
           return current
         })
         return pins(p, current.id)
       }),
-    /** Those who manage a space unpin a story, by any of its revisions' ids. */
+    /**
+     * Those who manage a space unpin a story, by any of its revisions' ids. A story they cannot read is not found, as
+     * when pinning, so an administrator outside a private space changes nothing there.
+     */
     unpinStory: (p: Principal, id: string, eventId: string) =>
       attempt(async () => {
         const current = await transaction(async (db) => {
           const current = await manageable(db, p, id)
+          const story = await getRaw(p, eventId)
           const removed = await db.query(
-            `DELETE FROM space_pins WHERE organization_id=$1 AND space_id=$2
-             AND conversation_id=(SELECT conversation_id FROM events WHERE organization_id=$1 AND id=$3)`,
-            [p.organization.id, current.id, eventId],
+            'DELETE FROM space_pins WHERE organization_id=$1 AND space_id=$2 AND conversation_id=$3',
+            [p.organization.id, current.id, story.conversationId],
           )
-          if (removed.rowCount) await audit(db, p, 'space.unpinned', current.id)
+          if (removed.rowCount) await audit(db, p, 'space.unpinned', story.conversationId)
           return current
         })
         return pins(p, current.id)

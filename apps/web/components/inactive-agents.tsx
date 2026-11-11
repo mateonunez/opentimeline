@@ -114,6 +114,7 @@ export function InactiveAgents({ people, onChanged }: { people: Person[]; onChan
               {person.retiredAt ? 'Bring back' : 'Retire now'}
             </Button>
             <NativeSelect
+              size="sm"
               aria-label={`Current identity of ${person.name}`}
               value={person.successor?.id ?? ''}
               disabled={Boolean(busy)}

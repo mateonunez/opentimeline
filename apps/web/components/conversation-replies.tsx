@@ -11,6 +11,7 @@ import { routes } from '@/lib/routes'
 import { AskStatus } from './ask'
 import { Attribution, ContributorName } from './attribution'
 import { ContributionMenu } from './contribution-menu'
+import { DecisionBadge, DecisionMenuItem } from './decisions'
 import { EventContent } from './event-content'
 import { EventMentions } from './event-mentions'
 import { EventTime } from './event-time'
@@ -67,6 +68,7 @@ function ReplyMessage({
   onUpdated,
   onDelete,
   items,
+  context,
 }: Props & { row: ReplyRow<TimelineEvent> }) {
   const [event, setEvent] = useState(row.event),
     [busy, setBusy] = useState(false),
@@ -132,7 +134,18 @@ function ReplyMessage({
     >
       <header className="message-header">
         {author}
+        <DecisionBadge event={event} principal={principal} />
         <ContributionMenu event={event} label={`Options for ${event.actor.name}'s reply`} openLabel="Open reply">
+          <DecisionMenuItem
+            event={event}
+            principal={principal}
+            storyAuthorId={context.parentId ? undefined : context.actor.id}
+            onChange={(next) => {
+              setEvent(next)
+              onUpdated?.(next)
+            }}
+            onError={setError}
+          />
           {canDelete && (
             <button type="button" className="destructive" onClick={() => onDelete(event)}>
               <Trash2 size={16} aria-hidden="true" /> Delete reply…

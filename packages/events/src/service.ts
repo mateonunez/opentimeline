@@ -6,6 +6,7 @@ import { createArtifacts } from './artifacts.ts'
 import { createAsks, type Publisher } from './asks.ts'
 import { assetKey, type BlobStore, blobStoreFromEnv } from './blob-store.ts'
 import { conversationMarkdown } from './conversation-markdown.ts'
+import { createDecisions } from './decisions.ts'
 import type { Embedder } from './embeddings.ts'
 import { createEngagement } from './engagement.ts'
 import { createFeaturePreviews } from './feature-previews.ts'
@@ -971,7 +972,8 @@ export function createService(
             "UPDATE ask_requests SET state='cancelled',error_code='ASK_CANCELLED',updated_at=now() WHERE organization_id=$1 AND state IN ('queued','claimed') AND (question_id=$2 OR question_id IN (SELECT id FROM events WHERE organization_id=$1 AND parent_id=$2))",
             [p.organization.id, id],
           )
-          // A deleted story leaves the spaces that pinned it (ADR 0075).
+          // A deleted contribution is no decision, and a deleted story leaves the spaces that pinned it (ADR 0075).
+          await db.query('DELETE FROM decisions WHERE organization_id=$1 AND event_id=$2', [p.organization.id, id])
           await db.query(
             'DELETE FROM space_pins WHERE organization_id=$1 AND conversation_id=(SELECT conversation_id FROM events WHERE organization_id=$1 AND id=$2 AND parent_id IS NULL)',
             [p.organization.id, id],
@@ -1009,6 +1011,7 @@ export function createService(
     ...createInbox(core),
     ...createAccess(core),
     ...createSpaces(core),
+    ...createDecisions(core),
   }
   return service
 }

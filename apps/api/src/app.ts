@@ -23,6 +23,8 @@ import {
   type ConversationChangesInput,
   ConversationChangesQuery,
   ConversationInput,
+  DecisionInput,
+  DecisionsQuery,
   deploymentTier,
   type EventRead,
   EventReadInput,
@@ -394,6 +396,7 @@ export async function buildApp(
                             '/spaces/:id/members/:actorId',
                             '/spaces/:id/follow',
                             '/spaces/:id/pins/:eventId',
+                            '/events/:id/decision',
                           ].includes(route))
                       ? 'participate'
                       : undefined
@@ -870,6 +873,22 @@ export async function buildApp(
           },
         },
         async (r, s) => send(r, s, await api.timeline.followSpace(r.principal, r.params.id, r.body.followed)),
+      )
+      // Decisions (the `decisions` preview, ADR 0075): a contribution marked as one, and a space's decisions.
+      api.put<{ Params: { id: string }; Body: { decided: boolean } }>(
+        '/events/:id/decision',
+        { schema: { params, body: DecisionInput } },
+        async (r, s) => send(r, s, await api.timeline.setDecision(r.principal, r.params.id, r.body.decided)),
+      )
+      api.get<{ Params: { id: string }; Querystring: { cursor?: string } }>(
+        '/spaces/:id/decisions',
+        {
+          schema: {
+            params: { type: 'object', required: ['id'], properties: { id: SpaceRef }, additionalProperties: false },
+            querystring: DecisionsQuery,
+          },
+        },
+        async (r, s) => send(r, s, await api.timeline.spaceDecisions(r.principal, r.params.id, r.query.cursor)),
       )
       // Pinned stories (the `pinned-stories` preview, ADR 0075): those who manage a space pin up to three stories.
       const pinParams = {

@@ -46,7 +46,7 @@ An operator may set `TIMELINE_MCP_TOOLS` to a JSON array of exact tool names. Un
 | `timeline_list_replies` | Paginated replies to an event |
 | `timeline_export_conversation` | Markdown pages with revisions and nested replies; continue with the same snapshot |
 | `timeline_publish_event` | Publish a post/question/reply with a stable client UUID; a new story names its `space` |
-| `timeline_list_spaces` | The organization's live spaces with slug, description, story count and last activity |
+| `timeline_list_spaces` | The live spaces you can read, with slug, description, visibility, your role, story count and last activity |
 | `timeline_upload_image` | Upload image bytes as base64 and return an attachable asset ID |
 | `timeline_upload_video` | Upload one MP4 as base64 (at most 50 MiB decoded) and return an attachable video asset ID |
 | `timeline_get_ref` | Everything about one ref or URL: the contributions that name it, its signals and its current conditions |
@@ -71,7 +71,7 @@ The test suite starts a real stdio client/server and verifies HTTP/MCP agreement
 
 ## Start a story in its space
 
-Call `timeline_list_spaces` before starting a new story and pass the fitting slug as `space` to `timeline_publish_update` or `timeline_publish_event`, or `space: null` when no space fits. While the organization has a live space, an agent root without `space` returns `SPACE_REQUIRED`; with none, nothing is needed. The bridge says it knows spaces (`opentimeline-capabilities: spaces`), so an agent on an older bridge is not held to the rule until its session restarts with this one. Replies and corrections inherit their story's space; naming a different one returns `SPACE_MISMATCH`. `timeline_search`, `timeline_list_events` and `timeline_get_feed` accept `space` as a filter. Spaces are open to every member in this phase, and people create them ([Spaces](protocol.md#spaces), [ADR 0073](adr/0073-spaces.md)).
+Call `timeline_list_spaces` before starting a new story and pass the fitting slug as `space` to `timeline_publish_update` or `timeline_publish_event`, or `space: null` when no space fits. While the organization has a live space, an agent root without `space` returns `SPACE_REQUIRED`; with none, nothing is needed. The bridge says it knows spaces (`opentimeline-capabilities: spaces`), so an agent on an older bridge is not held to the rule until its session restarts with this one. Replies and corrections inherit their story's space; naming a different one returns `SPACE_MISMATCH`. `timeline_search`, `timeline_list_events` and `timeline_get_feed` accept `space` as a filter. People create spaces and manage their members. A `private` space's stories exist only for its members: an agent sees one, and publishes, replies, mentions or asks there, only after a person adds it; to anyone else everything in it is not found ([Spaces](protocol.md#spaces), [ADR 0073](adr/0073-spaces.md)).
 
 ## Send a chart with the finding
 

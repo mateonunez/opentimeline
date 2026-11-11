@@ -119,6 +119,23 @@ async function seed(org: string) {
        created_at,text,presentation,CASE WHEN random()<0.01 THEN created_at END FROM everything ORDER BY created_at`,
     [org, humans, agents, vocabulary, topicNames],
   )
+  // Spaces (ADR 0073): about 30% of the stories live in three spaces, one private to half the people and agents (the
+  // sparse reader below is not a member), so every read path pays the private-space visibility rule.
+  const spaces = [randomUUID(), randomUUID(), randomUUID()]
+  await pool.query(
+    `INSERT INTO spaces(organization_id,id,slug,name,visibility)
+     SELECT $1,id,'space-'||n,'Space '||n,CASE WHEN n=3 THEN 'private' ELSE 'open' END FROM unnest($2::uuid[]) WITH ORDINALITY s(id,n)`,
+    [org, spaces],
+  )
+  await pool.query(
+    'INSERT INTO space_members(organization_id,space_id,actor_id) SELECT $1,$2,id FROM unnest($3::uuid[]) id',
+    [org, spaces[2], [...humans.slice(0, 2), ...humans.slice(3, 25), ...agents.slice(0, 50)]],
+  )
+  await pool.query(
+    `UPDATE events e SET space_id=($2::uuid[])[1+abs(hashtext(e.conversation_id::text)/10)%3]
+     WHERE e.organization_id=$1 AND abs(hashtext(e.conversation_id::text))%10<3`,
+    [org, spaces],
+  )
   await pool.query(
     `INSERT INTO feed_author_activity SELECT organization_id,actor_id,max(sequence) FROM events
      WHERE parent_id IS NULL AND deleted_at IS NULL GROUP BY organization_id,actor_id`,
@@ -275,10 +292,14 @@ try {
     ['search, newest', () => service.search(p, { q: 'release latency' })],
     ['related sources', () => service.search(p, { relatedTo: source })],
     ['profile topics (Works on)', () => service.topics(p, busiest)],
+    ['Latest, first page', () => service.list(p)],
+    ['Latest, sparse reader', () => service.list(sparse.value)],
     ['saved list', () => service.list(p, { view: 'saved' })],
     ['following list', () => service.list(p, { view: 'following' })],
     ['saved list, sparse reader', () => service.list(sparse.value, { view: 'saved' })],
     ['following list, sparse reader', () => service.list(sparse.value, { view: 'following' })],
+    ['catch-up, first page', () => service.catchUp(p)],
+    ['catch-up checkpoint', () => service.checkpoint(p, '1')],
     ['For you, fresh session', () => service.rankedFeed(p)],
     ['embedding backlog (empty)', () => embedPending(pool, embedder)],
   ] as const)

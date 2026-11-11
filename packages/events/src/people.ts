@@ -21,6 +21,7 @@ import {
   identityJoins,
   person,
   requireAdmin,
+  visible,
 } from './service-core.ts'
 import { trackRecords } from './track-record.ts'
 
@@ -55,7 +56,7 @@ export function createPeople({ pool, transaction, audit, getPerson, updateIdenti
              SELECT CASE WHEN cardinality(e.topics)>0 THEN e.topics ELSE root.topics END AS topics
              FROM events e
              LEFT JOIN events root ON root.organization_id=e.organization_id AND root.id=e.conversation_id
-             WHERE e.organization_id=$1 AND e.actor_id=$2 AND e.deleted_at IS NULL
+             WHERE e.organization_id=$1 AND e.actor_id=$2 AND e.deleted_at IS NULL AND ${visible('e', '$3')}
                AND NOT EXISTS(SELECT 1 FROM events s WHERE s.organization_id=e.organization_id AND s.supersedes_id=e.id))
            SELECT min(t) AS label, count(*)::int AS count
            FROM mine, unnest(mine.topics) t, memberships viewer

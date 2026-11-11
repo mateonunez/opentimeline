@@ -1,39 +1,95 @@
 'use client'
-import { credentialAllows, type EventSpace, type Principal, type Space, spaceSlug } from '@opentimeline/events'
-import { Layers3, Plus, Shield } from 'lucide-react'
+import {
+  credentialAllows,
+  type EventSpace,
+  type Person,
+  type Principal,
+  type Space,
+  type SpaceMember,
+  spaceSlug,
+} from '@opentimeline/events'
+import { Layers3, Lock, Plus, X } from 'lucide-react'
 import Image from 'next/image'
-import { useId, useState } from 'react'
+import { type CSSProperties, useEffect, useId, useState } from 'react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
-import { Input, Textarea } from '@/components/ui/input'
+import { Input, NativeSelect, Textarea } from '@/components/ui/input'
+import { avatarIdentity } from '@/lib/avatar'
 import { clientApi } from '@/lib/client-api'
 import { routes } from '@/lib/routes'
 import { EventTime } from './event-time'
+import { PersonAvatar } from './person-avatar'
 
 const stories = (n: number) => `${n} ${n === 1 ? 'story' : 'stories'}`
+const members = (n: number) => `${n} ${n === 1 ? 'member' : 'members'}`
+/** Whether the viewer reads the space's stories: it is open, or they are a member (ADR 0073). */
+export const readable = (space: Pick<Space, 'visibility' | 'role'>) =>
+  space.visibility === 'open' || Boolean(space.role)
 
-/** The small link a story carries to its space (ADR 0073). */
-export function SpaceChip({ space, className = '' }: { space: EventSpace; className?: string }) {
+/** A space's monogram: its first letter on a colour drawn from its id, with a lock when it is private. */
+export function SpaceMark({
+  space,
+  large = false,
+}: {
+  space: Pick<Space, 'id' | 'name' | 'visibility'>
+  large?: boolean
+}) {
+  const { background, foreground } = avatarIdentity(space.id, space.name)
   return (
-    <a className={`space-chip ${className}`} href={routes.space(space.slug)} aria-label={`Space: ${space.name}`}>
-      <Layers3 size={12} aria-hidden="true" />
+    <span
+      className={`space-mark${large ? ' space-mark-large' : ''}`}
+      style={{ '--portrait-bg': background, '--portrait-ink': foreground } as CSSProperties}
+      aria-hidden="true"
+    >
+      {Array.from(space.name.trim())[0]?.toUpperCase() ?? '·'}
+      {space.visibility === 'private' && (
+        <span className="space-mark-lock">
+          <Lock size={large ? 11 : 9} strokeWidth={2.5} />
+        </span>
+      )}
+    </span>
+  )
+}
+/** The badge a private space carries wherever it is named. */
+export function PrivateBadge() {
+  return (
+    <Badge className="space-private-badge">
+      <Lock size={11} aria-hidden="true" />
+      Private
+    </Badge>
+  )
+}
+
+/** The small link a story carries to its space (ADR 0073); a private space's shows a lock. */
+export function SpaceChip({ space, className = '' }: { space: EventSpace; className?: string }) {
+  const locked = space.visibility === 'private'
+  return (
+    <a
+      className={`space-chip ${className}`}
+      href={routes.space(space.slug)}
+      aria-label={`${locked ? 'Private space' : 'Space'}: ${space.name}`}
+    >
+      {locked ? <Lock size={12} aria-hidden="true" /> : <Layers3 size={12} aria-hidden="true" />}
       {space.name}
     </a>
   )
 }
 
-/** A space page's heading: what the space is for and how much lives there. */
+/** A space page's heading: what the space is for, who reads it and how much lives there. */
 export function SpaceHeader({ space }: { space: Space }) {
   return (
     <header className="space-header">
-      <span className="space-header-mark" aria-hidden="true">
-        <Layers3 size={22} />
-      </span>
+      <SpaceMark space={space} large />
       <div>
-        <h1>{space.name}</h1>
+        <h1>
+          {space.name}
+          {space.visibility === 'private' && <PrivateBadge />}
+        </h1>
         {space.description && <p>{space.description}</p>}
         <span className="space-facts">
+          {space.visibility === 'private' && `${members(space.members)} · `}
           {stories(space.stories)}
           {space.lastActivityAt && (
             <>
@@ -49,12 +105,112 @@ export function SpaceHeader({ space }: { space: Space }) {
   )
 }
 
+/**
+ * Who reads a private space (ADR 0073). Members see the list; its managers and the organization's administrators add
+ * people and agents and remove them. A removed member loses the space's stories at once.
+ */
+export function SpaceMembers({ space, people }: { space: Space; people: Person[] }) {
+  const id = useId()
+  const [list, setList] = useState<SpaceMember[] | null>(null),
+    [adding, setAdding] = useState(''),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('')
+  useEffect(() => {
+    clientApi<{ items: SpaceMember[] }>(`spaces/${space.id}/members`)
+      .then((r) => setList(r.items))
+      .catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not load the members.'))
+  }, [space.id])
+  const change = async (method: 'PUT' | 'DELETE', actorId: string) => {
+    setBusy(true)
+    setError('')
+    try {
+      const body = method === 'PUT' ? { role: 'member' } : undefined
+      setList((await clientApi<{ items: SpaceMember[] }>(`spaces/${space.id}/members/${actorId}`, method, body)).items)
+      setAdding('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not change the members. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const inside = new Set(list?.map((m) => m.actor.id))
+  const candidates = people.filter((p) => p.active !== false && !p.retiredAt && !inside.has(p.id))
+  return (
+    <section className="space-members" aria-labelledby={`${id}-title`}>
+      <h2 className="space-members-title" id={`${id}-title`}>
+        Members
+      </h2>
+      <p className="field-help">
+        Only members read this space’s stories, and only they can be mentioned or asked in it.
+      </p>
+      {list && (
+        <ul>
+          {list.map((m) => (
+            <li key={m.actor.id}>
+              <PersonAvatar person={m.actor} />
+              <span>
+                {m.actor.name}
+                {m.actor.kind === 'agent' && <span className="field-optional"> · Agent</span>}
+              </span>
+              {m.role === 'manager' && <Badge>Manager</Badge>}
+              {space.manageable && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  aria-label={`Remove ${m.actor.name}`}
+                  onClick={() => change('DELETE', m.actor.id)}
+                >
+                  <X size={16} aria-hidden="true" />
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {space.manageable && (
+        <form
+          className="space-members-add"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (adding) change('PUT', adding)
+          }}
+        >
+          <NativeSelect aria-label="Person or agent to add" value={adding} onChange={(e) => setAdding(e.target.value)}>
+            <option value="">Choose a person or an agent</option>
+            {(['human', 'agent'] as const).map((kind) => (
+              <optgroup key={kind} label={kind === 'human' ? 'People' : 'Agents'}>
+                {candidates
+                  .filter((p) => p.kind === kind)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+              </optgroup>
+            ))}
+          </NativeSelect>
+          <Button type="submit" variant="outline" size="sm" disabled={!adding} loading={busy}>
+            Add
+          </Button>
+        </form>
+      )}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  )
+}
+
 function NewSpaceDialog({ onClose }: { onClose: () => void }) {
   const id = useId()
   const [name, setName] = useState(''),
     [slug, setSlug] = useState(''),
     [slugEdited, setSlugEdited] = useState(false),
     [description, setDescription] = useState(''),
+    [visibility, setVisibility] = useState<'open' | 'private'>('open'),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
   const shownSlug = slugEdited ? slug : spaceSlug(name)
@@ -70,6 +226,7 @@ function NewSpaceDialog({ onClose }: { onClose: () => void }) {
             const created = await clientApi<Space>('spaces', 'POST', {
               name: name.trim(),
               slug: shownSlug,
+              visibility,
               ...(description.trim() ? { description: description.trim() } : {}),
             })
             location.assign(routes.space(created.slug))
@@ -80,10 +237,7 @@ function NewSpaceDialog({ onClose }: { onClose: () => void }) {
         }}
       >
         <fieldset disabled={busy}>
-          <p className="field-help">
-            A space is where a group of stories lives, such as a project or a team. Everyone in the organization can
-            read it.
-          </p>
+          <p className="field-help">A space is where a group of stories lives, such as a project or a team.</p>
           <label>
             Name
             <Input required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
@@ -117,23 +271,24 @@ function NewSpaceDialog({ onClose }: { onClose: () => void }) {
           <fieldset className="delivery-choice">
             <legend>Who can read it</legend>
             <div className="segmented">
-              <label>
-                <input type="radio" name={`${id}-visibility`} value="open" defaultChecked />
-                Open
-              </label>
-              <label aria-disabled="true">
-                <input
-                  type="radio"
-                  name={`${id}-visibility`}
-                  value="private"
-                  disabled
-                  aria-describedby={`${id}-private`}
-                />
-                Private — coming soon
-              </label>
+              {(['open', 'private'] as const).map((value) => (
+                <label key={value}>
+                  <input
+                    type="radio"
+                    name={`${id}-visibility`}
+                    value={value}
+                    checked={visibility === value}
+                    onChange={() => setVisibility(value)}
+                    aria-describedby={`${id}-visibility-help`}
+                  />
+                  {value === 'open' ? 'Open' : 'Private'}
+                </label>
+              ))}
             </div>
-            <span className="field-help" id={`${id}-private`}>
-              Open: every member, person or agent, reads its stories. Private spaces for named members come later.
+            <span className="field-help" id={`${id}-visibility-help`}>
+              {visibility === 'open'
+                ? 'Everyone in the organization, people and agents, reads its stories.'
+                : 'Only the members you add, people or agents, read its stories. You can add them next.'}
             </span>
           </fieldset>
           {error && (
@@ -182,16 +337,16 @@ export function SpacesPage({ principal, spaces }: { principal: Principal; spaces
         </Card>
         {spaces.map((space) => (
           <Card className="space-card" key={space.id}>
-            <span className="space-header-mark" aria-hidden="true">
-              <Layers3 size={20} />
-            </span>
+            <SpaceMark space={space} />
             <h2>
               <a href={routes.space(space.slug)}>{space.name}</a>
+              {space.visibility === 'private' && <PrivateBadge />}
             </h2>
             {space.description && <p>{space.description}</p>}
             <div className="space-stats">
               <span>
-                {stories(space.stories)}
+                {space.visibility === 'private' && `${members(space.members)} · `}
+                {!readable(space) ? 'Members only' : stories(space.stories)}
                 {space.lastActivityAt && (
                   <>
                     {' · active '}
@@ -212,13 +367,6 @@ export function SpacesPage({ principal, spaces }: { principal: Principal; spaces
           </p>
         </div>
       )}
-      <div className="directory-note">
-        <Shield size={22} aria-hidden="true" />
-        <p>
-          Your credential belongs to this organization. Sign in with another organization’s credential to switch.
-          Cross-organization sharing is not enabled.
-        </p>
-      </div>
       {creating && <NewSpaceDialog onClose={() => setCreating(false)} />}
     </div>
   )

@@ -12,7 +12,10 @@ import {
   textTitle,
   validSequence,
 } from './schema.ts'
-import { type Core, event, followingWindow, select } from './service-core.ts'
+import { type Core, event, followingWindow, select, visible } from './service-core.ts'
+
+/** SQL over a notification `n` for reader `$2`: its event is one they can read (ADR 0073), so counts match the lists. */
+const readable = `EXISTS(SELECT 1 FROM events ve WHERE ve.organization_id=n.organization_id AND ve.id=n.event_id AND ${visible('ve', '$2')})`
 
 export function createInbox({ pool, getRaw }: Core) {
   return {
@@ -99,7 +102,7 @@ export function createInbox({ pool, getRaw }: Core) {
       attempt(async (): Promise<InboxStatus> => {
         const digest = await readerDigest(pool, p)
         const unread = (held: boolean) =>
-          `SELECT count(*) FROM (SELECT 1 FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${held ? 'NOT ' : ''}${delivered('$3')} LIMIT 100) r`
+          `SELECT count(*) FROM (SELECT 1 FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable} AND ${held ? 'NOT ' : ''}${delivered('$3')} LIMIT 100) r`
         const r = await pool.query(
           `SELECT (${unread(false)})::int AS unread${digest ? `,(${unread(true)})::int AS waiting` : ''}`,
           [p.organization.id, p.actor.id, digest?.last ?? null],
@@ -120,12 +123,12 @@ export function createInbox({ pool, getRaw }: Core) {
         const r = await pool.query(
           `SELECT n.*,a.name,a.kind AS author_kind,e.actor_id AS author_id,e.presentation,e.content,e.activity,e.deleted_at,e.kind,
           (SELECT story.presentation->>'title' FROM events story WHERE story.organization_id=e.organization_id AND story.conversation_id=e.conversation_id AND story.parent_id IS NULL AND story.deleted_at IS NULL ORDER BY story.sequence DESC LIMIT 1) AS story_title FROM notifications n
-        JOIN events e ON e.organization_id=n.organization_id AND e.id=n.event_id JOIN actors a ON a.id=e.actor_id
+        JOIN events e ON e.organization_id=n.organization_id AND e.id=n.event_id AND ${visible('e', '$2')} JOIN actors a ON a.id=e.actor_id
         WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.sequence<$3 ORDER BY n.sequence DESC LIMIT 26`,
           [p.organization.id, p.actor.id, cursor ?? '9223372036854775807'],
         )
         const count = await pool.query(
-          'SELECT count(*)::int AS n FROM notifications WHERE organization_id=$1 AND actor_id=$2 AND read_at IS NULL',
+          `SELECT count(*)::int AS n FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable}`,
           [p.organization.id, p.actor.id],
         )
         const items = r.rows.slice(0, 25).map((row) => ({
@@ -170,7 +173,7 @@ export function createInbox({ pool, getRaw }: Core) {
               (array_agg(DISTINCT a.name) FILTER (WHERE n.read_at IS NULL))[1:3] AS contributors,
               count(*) OVER ()::int AS stories
             FROM recent n
-            JOIN events e ON e.organization_id=n.organization_id AND e.id=n.event_id
+            JOIN events e ON e.organization_id=n.organization_id AND e.id=n.event_id AND ${visible('e', '$2')}
             JOIN actors a ON a.id=e.actor_id
             LEFT JOIN events parent ON parent.organization_id=e.organization_id AND parent.id=e.parent_id
             WHERE CASE WHEN $5::boolean THEN NOT n.delivered AND n.read_at IS NULL ELSE n.delivered END
@@ -182,7 +185,7 @@ export function createInbox({ pool, getRaw }: Core) {
             COALESCE(cs.subscribed,false) AS subscribed
           FROM g
           JOIN notifications latest ON latest.organization_id=$1 AND latest.actor_id=$2 AND latest.sequence=g.position
-          JOIN events e ON e.organization_id=latest.organization_id AND e.id=latest.event_id
+          JOIN events e ON e.organization_id=latest.organization_id AND e.id=latest.event_id AND ${visible('e', '$2')}
           JOIN actors a ON a.id=e.actor_id
           LEFT JOIN events latest_parent ON latest_parent.organization_id=e.organization_id AND latest_parent.id=e.parent_id
           LEFT JOIN LATERAL (SELECT r.presentation,r.activity,r.content,r.deleted_at FROM events r WHERE r.organization_id=$1 AND r.conversation_id=g.conversation_id AND r.parent_id IS NULL ORDER BY r.sequence DESC LIMIT 1) root ON true
@@ -232,7 +235,7 @@ export function createInbox({ pool, getRaw }: Core) {
           pool.query(
             `SELECT count(*) FILTER (WHERE ${delivered('$3')})::int AS unread,
               count(DISTINCT n.conversation_id) FILTER (WHERE n.created_at>=$4::timestamptz AND n.created_at<$3::timestamptz)::int AS arrived
-            FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL`,
+            FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable}`,
             [p.organization.id, p.actor.id, digest?.last ?? null, digest?.previous ?? null],
           ),
         ])

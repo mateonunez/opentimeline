@@ -1,6 +1,7 @@
 import type pg from 'pg'
 import { attempt, type Result, TimelineError } from './result.ts'
 import type { Principal, Signal, SignalLookup, TimelineEvent } from './schema.ts'
+import { visible } from './service-core.ts'
 
 const refPattern = /^[a-z][a-z0-9._-]{0,47}:\S{1,200}$/
 /**
@@ -73,11 +74,11 @@ export function createRefs(
         // shortcut: a case-insensitive regex scan of live contributions; an indexed ref table can replace it at scale.
         const [system, ...rest] = ref.split(':')
         const ids = await pool.query(
-          `SELECT id FROM events WHERE organization_id=$1 AND deleted_at IS NULL
-             AND (content::text ~* ANY($2::text[]) OR presentation::text ~* ANY($2::text[])
-               OR (origin->>'system'=$3 AND origin->>'externalId'=$4))
-           ORDER BY sequence DESC LIMIT 50`,
-          [p.organization.id, refNeedles(ref).map(token), system, rest.join(':')],
+          `SELECT e.id FROM events e WHERE e.organization_id=$1 AND e.deleted_at IS NULL AND ${visible('e', '$5')}
+             AND (e.content::text ~* ANY($2::text[]) OR e.presentation::text ~* ANY($2::text[])
+               OR (e.origin->>'system'=$3 AND e.origin->>'externalId'=$4))
+           ORDER BY e.sequence DESC LIMIT 50`,
+          [p.organization.id, refNeedles(ref).map(token), system, rest.join(':'), p.actor.id],
         )
         const observed = await signals(p, { subject: ref, limit: 50 })
         if (!observed.ok) throw observed.error

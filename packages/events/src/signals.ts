@@ -12,6 +12,7 @@ import {
   type SignalWrite,
   signalIssue,
 } from './schema.ts'
+import { visible } from './service-core.ts'
 
 type Transaction = <T>(fn: (db: pg.PoolClient) => Promise<T>) => Promise<T>
 /** Per reporting system; a burst above it is refused, not queued. */
@@ -174,7 +175,7 @@ export function createSignals(pool: pg.Pool, transaction: Transaction) {
                 `SELECT q.id,q.question_id,q.conversation_id,q.options,q.created_at,q.expires_at,
                    a.id AS requester_id,a.name AS requester_name,a.kind AS requester_kind,left(e.search_text,300) AS question
                  FROM ask_requests q
-                 JOIN events e ON e.organization_id=q.organization_id AND e.id=q.question_id AND e.deleted_at IS NULL
+                 JOIN events e ON e.organization_id=q.organization_id AND e.id=q.question_id AND e.deleted_at IS NULL AND ${visible('e', '$2')}
                  JOIN actors a ON a.id=q.requester_actor_id
                  WHERE q.organization_id=$1 AND q.target_actor_id=$2 AND q.state='queued' AND q.expires_at>now()
                  ORDER BY q.expires_at LIMIT 20`,

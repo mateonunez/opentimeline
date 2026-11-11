@@ -1,6 +1,7 @@
 import type pg from 'pg'
 import { attempt, TimelineError } from './result.ts'
 import type { Principal, Reading, ReadingEngagement } from './schema.ts'
+import { visible } from './service-core.ts'
 
 type Transaction = <T>(fn: (db: pg.PoolClient) => Promise<T>) => Promise<T>
 /** A reader's own reading facts: private to that reader's For you, kept for the interest window. */
@@ -17,7 +18,7 @@ async function record(db: pg.PoolClient, p: Principal, id: string, reading: Read
     `SELECT e.conversation_id,(SELECT max(x.sequence) FROM events x WHERE x.organization_id=$1 AND x.conversation_id=e.conversation_id)::text AS latest,
            COALESCE((m.preferences->>'readingSignals')::boolean,true) AS enabled
            FROM events e JOIN memberships m ON m.organization_id=e.organization_id AND m.actor_id=$2 AND m.active
-           WHERE e.organization_id=$1 AND e.id=$3 AND e.deleted_at IS NULL FOR SHARE OF m`,
+           WHERE e.organization_id=$1 AND e.id=$3 AND e.deleted_at IS NULL AND ${visible('e', '$2')} FOR SHARE OF m`,
     [p.organization.id, p.actor.id, id],
   )
   if (!found.rowCount) throw new TimelineError('NOT_FOUND', 'Event not found.', 404)

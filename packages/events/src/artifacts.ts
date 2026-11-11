@@ -14,10 +14,14 @@ import {
   type Principal,
   refusedLeaks,
 } from './schema.ts'
+import { visible } from './service-core.ts'
 
 type Transaction = <T>(fn: (db: pg.PoolClient) => Promise<T>) => Promise<T>
-/** Who may read an asset `a`: its uploader, or any member once a live event references it ($1 organization, $2 actor). */
-export const visibleAsset = `(a.actor_id=$2 OR EXISTS(SELECT 1 FROM event_assets ea JOIN events e ON e.organization_id=ea.organization_id AND e.id=ea.event_id WHERE ea.organization_id=a.organization_id AND ea.asset_id=a.id AND e.deleted_at IS NULL))`
+/**
+ * Who may read an asset `a`: its uploader, or any member once a live event they can see references it ($1 organization,
+ * $2 actor). An asset attached only to a private space's stories is not found for non-members (ADR 0073).
+ */
+export const visibleAsset = `(a.actor_id=$2 OR EXISTS(SELECT 1 FROM event_assets ea JOIN events e ON e.organization_id=ea.organization_id AND e.id=ea.event_id WHERE ea.organization_id=a.organization_id AND ea.asset_id=a.id AND e.deleted_at IS NULL AND ${visible('e', '$2')}))`
 const isArtifact = `a.media_type NOT IN ('image/webp','video/mp4')`
 /** How long a signed view link works. */
 export const artifactViewSeconds = 600

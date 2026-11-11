@@ -48,6 +48,7 @@ import {
   person,
   requireWriter,
   select,
+  visible,
 } from './service-core.ts'
 import { createSignals } from './signals.ts'
 import { createSpaces, resolveSpace, spaceMatch } from './spaces.ts'
@@ -203,7 +204,7 @@ export function createService(
         )
       return story.space_id
     }
-    if (input.space) return (await resolveSpace(db, p.organization.id, input.space)).id
+    if (input.space) return (await resolveSpace(db, p.organization.id, input.space, p.actor.id)).id
     // Opt-in (ADR 0073): only a client that says it knows spaces is held to naming one; older bridges keep publishing
     // outside any space until they are updated, instead of failing every new story.
     if (input.space === undefined && p.actor.kind === 'agent' && p.capabilities?.includes('spaces')) {
@@ -329,7 +330,7 @@ export function createService(
     findSource: (p: Principal, query: SourceLookup) =>
       attempt(async () => {
         const found = await pool.query(
-          `SELECT id FROM events WHERE organization_id=$1 AND actor_id=$2 AND origin IS NOT NULL AND origin->>'system'=$3 AND origin->>'externalId'=$4 ${query.revision ? "AND origin->>'revision'=$5" : ''} ORDER BY sequence DESC LIMIT 1`,
+          `SELECT e.id FROM events e WHERE e.organization_id=$1 AND e.actor_id=$2 AND e.origin IS NOT NULL AND e.origin->>'system'=$3 AND e.origin->>'externalId'=$4 ${query.revision ? "AND e.origin->>'revision'=$5" : ''} AND ${visible('e', '$2')} ORDER BY e.sequence DESC LIMIT 1`,
           [p.organization.id, p.actor.id, query.system, query.externalId, ...(query.revision ? [query.revision] : [])],
         )
         return { event: found.rowCount ? await getRaw(p, found.rows[0].id) : null }
@@ -344,10 +345,11 @@ export function createService(
             throw new TimelineError('INVALID_CURSOR', 'The export cursor is outside the supported sequence range.')
         if (query.cursor && !query.snapshot)
           throw new TimelineError('INVALID_CURSOR', 'Continue an export with its original snapshot and cursor.')
-        const anchor = await pool.query('SELECT conversation_id FROM events WHERE organization_id=$1 AND id=$2', [
-          p.organization.id,
-          id,
-        ])
+        // A story's contributions share its space, so the anchor's visibility decides the whole export (ADR 0073).
+        const anchor = await pool.query(
+          `SELECT e.conversation_id FROM events e WHERE e.organization_id=$1 AND e.id=$2 AND ${visible('e', '$3')}`,
+          [p.organization.id, id, p.actor.id],
+        )
         if (!anchor.rowCount) throw new TimelineError('NOT_FOUND', 'Event not found.', 404)
         const conversationId = anchor.rows[0].conversation_id
         const latest = await pool.query(
@@ -359,9 +361,9 @@ export function createService(
           throw new TimelineError('INVALID_CURSOR', 'The export window is outside this conversation.')
         // Each page is bounded and uses the existing organization/conversation/sequence index.
         const rows = await pool.query(
-          `SELECT e.*, ${identityColumns}, ${askColumn} FROM events e JOIN memberships m ON m.actor_id=e.actor_id AND m.organization_id=e.organization_id ${identityJoins}
+          `SELECT e.*, ${identityColumns}, ${askColumn('$5')} FROM events e JOIN memberships m ON m.actor_id=e.actor_id AND m.organization_id=e.organization_id ${identityJoins}
            WHERE e.organization_id=$1 AND e.conversation_id=$2 AND e.sequence>$3 AND e.sequence<=$4 ORDER BY e.sequence ASC LIMIT 26`,
-          [p.organization.id, conversationId, query.cursor ?? '0', snapshot],
+          [p.organization.id, conversationId, query.cursor ?? '0', snapshot, p.actor.id],
         )
         const events = rows.rows
           .slice(0, 25)
@@ -452,7 +454,7 @@ export function createService(
           where +=
             ' AND NOT EXISTS(SELECT 1 FROM events successor WHERE successor.organization_id=e.organization_id AND successor.supersedes_id=e.id)'
         if (query.space && !query.parentId) {
-          params.push((await resolveSpace(pool, p.organization.id, query.space)).id)
+          params.push((await resolveSpace(pool, p.organization.id, query.space, p.actor.id)).id)
           where += ` AND e.space_id=$${params.length}`
         }
         if (query.q?.trim()) {
@@ -519,13 +521,16 @@ export function createService(
             ])
           // Serialize the same client id before checking its hash, including concurrent retries.
           await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`${p.organization.id}:${input.id}`])
-          const prior = await db.query('SELECT actor_id,request_hash FROM events WHERE organization_id=$1 AND id=$2', [
-            p.organization.id,
-            input.id,
-          ])
+          const prior = await db.query(
+            `SELECT e.actor_id,e.request_hash,${visible('e', '$3')} AS visible FROM events e WHERE e.organization_id=$1 AND e.id=$2`,
+            [p.organization.id, input.id, p.actor.id],
+          )
           if (prior.rowCount) {
+            // Someone else's id is a conflict whatever space it lives in, so the answer never tells a private one apart.
             if (prior.rows[0].actor_id !== p.actor.id || prior.rows[0].request_hash !== hash)
               throw new TimelineError('ID_CONFLICT', 'This event id already identifies different content.', 409)
+            // The author's exact retry after leaving the story's private space finds it gone, as every read does.
+            if (!prior.rows[0].visible) throw new TimelineError('NOT_FOUND', 'Event not found.', 404)
             if (answer)
               await db.query(
                 "UPDATE ask_requests SET state='answered',error_code=NULL,choice=COALESCE($3,choice),updated_at=now() WHERE organization_id=$1 AND id=$2",
@@ -575,8 +580,8 @@ export function createService(
           let story: { space_id: string | null } | undefined
           if (input.supersedesId) {
             const earlier = await db.query(
-              'SELECT actor_id,kind,origin,conversation_id,deleted_at,space_id FROM events WHERE organization_id=$1 AND id=$2 FOR UPDATE',
-              [p.organization.id, input.supersedesId],
+              `SELECT e.actor_id,e.kind,e.origin,e.conversation_id,e.deleted_at,e.space_id FROM events e WHERE e.organization_id=$1 AND e.id=$2 AND ${visible('e', '$3')} FOR UPDATE`,
+              [p.organization.id, input.supersedesId, p.actor.id],
             )
             if (!earlier.rowCount || earlier.rows[0].actor_id !== p.actor.id)
               throw new TimelineError('NOT_FOUND', 'Earlier post not found.', 404)
@@ -598,8 +603,8 @@ export function createService(
           }
           if (input.parentId) {
             const parent = await db.query(
-              'SELECT id,conversation_id,space_id FROM events WHERE organization_id=$1 AND id=$2 AND deleted_at IS NULL FOR SHARE',
-              [p.organization.id, input.parentId],
+              `SELECT e.id,e.conversation_id,e.space_id FROM events e WHERE e.organization_id=$1 AND e.id=$2 AND e.deleted_at IS NULL AND ${visible('e', '$3')} FOR SHARE`,
+              [p.organization.id, input.parentId, p.actor.id],
             )
             if (!parent.rowCount) throw new TimelineError('NOT_FOUND', 'Parent event not found.', 404)
             conversationId = parent.rows[0].conversation_id
@@ -613,6 +618,20 @@ export function createService(
             )
             if (mentioned.rowCount !== input.mentions.length)
               throw new TimelineError('INVALID_MENTION', 'Mention active members of this organization.')
+          }
+          // In a private space, whoever is mentioned or asked must be a member: Timeline never tells a non-member about a
+          // story they cannot open (ADR 0073).
+          const addressed = [...new Set([...mentions, ...(input.ask ? [input.ask.targetActorId.toLowerCase()] : [])])]
+          if (spaceId && addressed.length) {
+            const outside = await db.query(
+              `SELECT a.id FROM unnest($3::uuid[]) a(id) JOIN spaces s ON s.organization_id=$1 AND s.id=$2 AND s.visibility='private'
+               WHERE NOT EXISTS(SELECT 1 FROM space_members sm WHERE sm.organization_id=$1 AND sm.space_id=$2 AND sm.actor_id=a.id)`,
+              [p.organization.id, spaceId, addressed],
+            )
+            const strangers = new Set<string>(outside.rows.map((r) => r.id))
+            if (input.ask && strangers.has(input.ask.targetActorId.toLowerCase()))
+              throw new TimelineError('ASK_UNAVAILABLE', 'Ask a member of this private space.', 409)
+            if (strangers.size) throw new TimelineError('INVALID_MENTION', 'Mention members of this private space.')
           }
           const length = publicationLength(input)
           if (length.message) throw new TimelineError('CONTENT_TOO_SHORT', length.message)
@@ -669,8 +688,12 @@ export function createService(
           const selectedAskIds = [...new Set((input.ask?.sourceEventIds ?? []).map((id) => id.toLowerCase()))]
           if (selectedAskIds.length) {
             const support = await db.query(
-              'SELECT e.id FROM events e WHERE e.organization_id=$1 AND e.id=ANY($2::uuid[]) AND e.deleted_at IS NULL ORDER BY e.id FOR SHARE',
-              [p.organization.id, selectedAskIds],
+              // A private space's source may only be selected by a question in that same space (ADR 0073): its id then
+              // never reaches readers of another story.
+              `SELECT e.id FROM events e WHERE e.organization_id=$1 AND e.id=ANY($2::uuid[]) AND e.deleted_at IS NULL
+               AND ${visible('e', '$3')} AND ${visible('e', '$4')}
+               AND (${visible('e', 'NULL::uuid')} OR e.space_id IS NOT DISTINCT FROM $5::uuid) ORDER BY e.id FOR SHARE`,
+              [p.organization.id, selectedAskIds, p.actor.id, input.ask?.targetActorId, spaceId],
             )
             if (support.rowCount !== selectedAskIds.length)
               throw new TimelineError('INVALID_ASK_SOURCE', 'Choose live original contributions in this organization.')
@@ -821,6 +844,7 @@ export function createService(
               AND (m.actor_id=ANY($5::uuid[]) OR (m.preferences->>'notifications'='participating' AND (
                 EXISTS(SELECT 1 FROM conversation_states cs WHERE cs.organization_id=m.organization_id AND cs.actor_id=m.actor_id AND cs.conversation_id=$4 AND cs.subscribed)
                 OR EXISTS(SELECT 1 FROM events parent WHERE parent.organization_id=m.organization_id AND parent.id=$8 AND parent.actor_id=m.actor_id))))
+              AND EXISTS(SELECT 1 FROM events e WHERE e.organization_id=$1 AND e.id=$3 AND ${visible('e', 'm.actor_id')})
             ON CONFLICT DO NOTHING`,
             [
               p.organization.id,
@@ -893,8 +917,8 @@ export function createService(
         requireWriter(p)
         const removedAssets = await transaction(async (db) => {
           const r = await db.query(
-            'SELECT actor_id,deleted_at FROM events WHERE organization_id=$1 AND id=$2 FOR UPDATE',
-            [p.organization.id, id],
+            `SELECT e.actor_id,e.deleted_at FROM events e WHERE e.organization_id=$1 AND e.id=$2 AND ${visible('e', '$3')} FOR UPDATE`,
+            [p.organization.id, id, p.actor.id],
           )
           if (!r.rowCount) throw new TimelineError('NOT_FOUND', 'Event not found.', 404)
           if (r.rows[0].actor_id !== p.actor.id && !['owner', 'admin'].includes(p.actor.role))

@@ -1,26 +1,34 @@
 import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import { attempt, TimelineError } from './result.ts'
-import { type EventSpace, type Principal, type Space, type SpaceUpdate, type SpaceWrite, spaceSlug } from './schema.ts'
-import type { Core } from './service-core.ts'
+import {
+  type EventSpace,
+  type Principal,
+  type Space,
+  type SpaceMember,
+  type SpaceRole,
+  type SpaceUpdate,
+  type SpaceWrite,
+  spaceSlug,
+} from './schema.ts'
+import { type Core, visible } from './service-core.ts'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const privateUnavailable = () =>
-  new TimelineError(
-    'SPACE_PRIVATE_UNAVAILABLE',
-    'Private spaces are not available yet. Keep this space open; every member can read its stories.',
-    409,
-  )
+/** SQL over a space `s`: `actor` (a placeholder) may read its stories, because it is open or they are a member. */
+const readable = (actor: string) =>
+  `(s.visibility='open' OR EXISTS(SELECT 1 FROM space_members sm WHERE sm.organization_id=s.organization_id AND sm.space_id=s.id AND sm.actor_id=${actor}))`
 /** The condition naming a space by `$2`: its id when the reference has an id's shape, otherwise its slug in any case. */
 export const spaceMatch = (ref: string) => (uuid.test(ref) ? 'id=$2::uuid' : 'lower(slug)=lower($2)')
 const notFound = () => new TimelineError('SPACE_NOT_FOUND', 'Space not found.', 404)
 /**
- * The live space a slug or id names in this organization. A foreign, unknown or archived space is not found (ADR 0073).
+ * The live space a slug or id names in this organization, for an actor who may read it. A foreign, unknown, archived or
+ * someone else's private space is not found (ADR 0073).
  */
-export async function resolveSpace(db: pg.Pool | pg.PoolClient, organizationId: string, ref: string) {
+export async function resolveSpace(db: pg.Pool | pg.PoolClient, organizationId: string, ref: string, actorId: string) {
   const found = await db.query(
-    `SELECT id,slug,name FROM spaces WHERE organization_id=$1 AND archived_at IS NULL AND ${spaceMatch(ref)}`,
-    [organizationId, ref],
+    `SELECT id,slug,name,visibility FROM spaces s WHERE organization_id=$1 AND archived_at IS NULL AND ${spaceMatch(ref)}
+     AND ${readable('$3')}`,
+    [organizationId, ref, actorId],
   )
   if (!found.rowCount) throw notFound()
   return found.rows[0] as EventSpace
@@ -38,43 +46,120 @@ function space(row: pg.QueryResultRow): Space {
     archivedAt: row.archived_at?.toISOString() ?? null,
     stories: row.stories,
     lastActivityAt: row.last_activity_at?.toISOString() ?? null,
+    members: row.members,
+    role: row.role ?? null,
+    manageable: row.manageable,
   }
 }
+/**
+ * A space as `$2` sees it. Story counts and activity pass the same visibility rule as every read, so an administrator
+ * who is not a member of a private space sees its name and member count, and zero stories.
+ */
 const columns = `s.*,
  (SELECT count(*)::int FROM events e WHERE e.organization_id=s.organization_id AND e.space_id=s.id
-   AND e.parent_id IS NULL AND e.supersedes_id IS NULL AND e.deleted_at IS NULL) AS stories,
- (SELECT e.created_at FROM events e WHERE e.organization_id=s.organization_id AND e.space_id=s.id
-   ORDER BY e.sequence DESC LIMIT 1) AS last_activity_at`
-/** Spaces are arranged by people: an agent never creates, renames or archives one. */
+   AND e.parent_id IS NULL AND e.supersedes_id IS NULL AND e.deleted_at IS NULL AND ${visible('e', '$2')}) AS stories,
+ (SELECT e.created_at FROM events e WHERE e.organization_id=s.organization_id AND e.space_id=s.id AND ${visible('e', '$2')}
+   ORDER BY e.sequence DESC LIMIT 1) AS last_activity_at,
+ (SELECT count(*)::int FROM space_members c WHERE c.organization_id=s.organization_id AND c.space_id=s.id) AS members,
+ (SELECT r.role FROM space_members r WHERE r.organization_id=s.organization_id AND r.space_id=s.id AND r.actor_id=$2) AS role,
+ (viewer.role IN ('owner','admin') OR EXISTS(SELECT 1 FROM space_members g WHERE g.organization_id=s.organization_id
+   AND g.space_id=s.id AND g.actor_id=$2 AND g.role='manager')
+   OR (s.visibility='open' AND s.created_by=$2)) AND a.kind='human' AND viewer.role<>'reader' AS manageable`
+const from = `spaces s JOIN memberships viewer ON viewer.organization_id=s.organization_id AND viewer.actor_id=$2
+ JOIN actors a ON a.id=viewer.actor_id`
+/** Who may see a private space exists: its members and the organization's administrators (ADR 0073). */
+const listed = `(${readable('$2')} OR viewer.role IN ('owner','admin'))`
+/** Spaces are arranged by people: an agent never creates, renames, archives or manages one. */
 function requirePerson(p: Principal) {
   if (p.actor.kind !== 'human') throw new TimelineError('FORBIDDEN', 'Spaces are created and managed by people.', 403)
   if (p.actor.role === 'reader') throw new TimelineError('FORBIDDEN', 'This identity has read-only access.', 403)
 }
+const cannotManage = () =>
+  new TimelineError('FORBIDDEN', 'Only the space’s managers or an administrator can change this.', 403)
+/**
+ * What a private space's non-members leave behind goes (ADR 0073): their notifications from its stories, their follows
+ * of them and the Asks waiting on them there. What they already read stays read; nothing else is kept for them.
+ */
+async function forgetNonMembers(db: pg.PoolClient, organizationId: string, spaceId: string) {
+  const outside = `(SELECT 1 FROM space_members sm WHERE sm.organization_id=$1 AND sm.space_id=$2 AND sm.actor_id=%s)`
+  const inSpace = `(SELECT conversation_id FROM events WHERE organization_id=$1 AND space_id=$2 AND parent_id IS NULL)`
+  await db.query(
+    `DELETE FROM notifications n USING events e WHERE n.organization_id=$1 AND e.organization_id=n.organization_id
+     AND e.id=n.event_id AND e.space_id=$2 AND NOT EXISTS${outside.replace('%s', 'n.actor_id')}`,
+    [organizationId, spaceId],
+  )
+  await db.query(
+    `UPDATE conversation_states c SET subscribed=false WHERE c.organization_id=$1 AND c.subscribed
+     AND c.conversation_id IN ${inSpace} AND NOT EXISTS${outside.replace('%s', 'c.actor_id')}`,
+    [organizationId, spaceId],
+  )
+  await db.query(
+    `UPDATE ask_requests q SET state='cancelled',error_code='ASK_CANCELLED',lease=NULL,lease_until=NULL,updated_at=now()
+     WHERE q.organization_id=$1 AND q.state IN ('queued','claimed') AND q.conversation_id IN ${inSpace}
+     AND NOT EXISTS${outside.replace('%s', 'q.target_actor_id')}`,
+    [organizationId, spaceId],
+  )
+}
+
+/** A private space always keeps a manager, so its membership never depends on an administrator stepping in. */
+async function keepManager(db: pg.PoolClient, organizationId: string, spaceId: string) {
+  const managers = await db.query(
+    "SELECT 1 FROM space_members WHERE organization_id=$1 AND space_id=$2 AND role='manager' LIMIT 1",
+    [organizationId, spaceId],
+  )
+  if (!managers.rowCount)
+    throw new TimelineError('SPACE_LAST_MANAGER', 'Make someone else a manager before removing the last one.', 409)
+}
 
 export function createSpaces({ pool, transaction, audit }: Core) {
+  /** The space as this actor sees it; someone else's private space is not found unless they administer the organization. */
   async function load(db: pg.Pool | pg.PoolClient, p: Principal, id: string) {
-    const found = await db.query(`SELECT ${columns} FROM spaces s WHERE s.organization_id=$1 AND s.id=$2`, [
-      p.organization.id,
-      id,
-    ])
+    const found = await db.query(
+      `SELECT ${columns} FROM ${from} WHERE s.organization_id=$1 AND ${uuid.test(id) ? 's.id=$3::uuid' : 'lower(s.slug)=lower($3)'} AND ${listed}`,
+      [p.organization.id, p.actor.id, id],
+    )
     if (!found.rowCount) throw notFound()
     return space(found.rows[0])
+  }
+  async function manageable(db: pg.PoolClient, p: Principal, id: string) {
+    requirePerson(p)
+    const current = await load(db, p, id)
+    if (!current.manageable) throw cannotManage()
+    // Changes to one space's members and visibility serialize, so the last manager is never removed by a race.
+    await db.query('SELECT 1 FROM spaces WHERE organization_id=$1 AND id=$2 FOR UPDATE', [
+      p.organization.id,
+      current.id,
+    ])
+    return current
+  }
+  async function members(db: pg.Pool | pg.PoolClient, p: Principal, id: string) {
+    const rows = await db.query(
+      `SELECT sm.actor_id,sm.role,sm.created_at,a.name,a.kind FROM space_members sm JOIN actors a ON a.id=sm.actor_id
+       WHERE sm.organization_id=$1 AND sm.space_id=$2 ORDER BY sm.role='manager' DESC,lower(a.name),a.id LIMIT 500`,
+      [p.organization.id, id],
+    )
+    return rows.rows.map(
+      (r): SpaceMember => ({
+        actor: { id: r.actor_id, name: r.name, kind: r.kind },
+        role: r.role,
+        addedAt: r.created_at.toISOString(),
+      }),
+    )
   }
   return {
     /** Live spaces, by name; `archived: 'include'` adds archived ones after them. */
     spaces: (p: Principal, query: { archived?: 'include' } = {}) =>
       attempt(async (): Promise<{ items: Space[] }> => {
         const rows = await pool.query(
-          `SELECT ${columns} FROM spaces s WHERE s.organization_id=$1 AND ($2 OR s.archived_at IS NULL)
+          `SELECT ${columns} FROM ${from} WHERE s.organization_id=$1 AND ($3 OR s.archived_at IS NULL) AND ${listed}
            ORDER BY s.archived_at IS NOT NULL,lower(s.name),s.id LIMIT 200`,
-          [p.organization.id, query.archived === 'include'],
+          [p.organization.id, p.actor.id, query.archived === 'include'],
         )
         return { items: rows.rows.map(space) }
       }),
     createSpace: (p: Principal, input: SpaceWrite) =>
       attempt(async () => {
         requirePerson(p)
-        if (input.visibility === 'private') throw privateUnavailable()
         const name = input.name.trim(),
           slug = input.slug ?? spaceSlug(name)
         if (!name) throw new TimelineError('INVALID_SPACE', 'Give the space a name.')
@@ -86,35 +171,119 @@ export function createSpaces({ pool, transaction, audit }: Core) {
           )
         return transaction(async (db) => {
           const created = await db.query(
-            `INSERT INTO spaces(organization_id,id,slug,name,description,created_by) VALUES($1,$2,$3,$4,$5,$6)
+            `INSERT INTO spaces(organization_id,id,slug,name,description,created_by,visibility) VALUES($1,$2,$3,$4,$5,$6,$7)
              ON CONFLICT (organization_id,lower(slug)) DO NOTHING RETURNING id`,
-            [p.organization.id, randomUUID(), slug, name, input.description?.trim() ?? '', p.actor.id],
+            [
+              p.organization.id,
+              randomUUID(),
+              slug,
+              name,
+              input.description?.trim() ?? '',
+              p.actor.id,
+              input.visibility ?? 'open',
+            ],
           )
           if (!created.rowCount)
             throw new TimelineError('SPACE_SLUG_TAKEN', 'Another space already uses this slug. Choose another.', 409)
+          // A private space starts with its creator as its first manager.
+          if (input.visibility === 'private')
+            await db.query(
+              "INSERT INTO space_members(organization_id,space_id,actor_id,role,added_by) VALUES($1,$2,$3,'manager',$3)",
+              [p.organization.id, created.rows[0].id, p.actor.id],
+            )
           await audit(db, p, 'space.created', created.rows[0].id)
           return load(db, p, created.rows[0].id)
         })
       }),
-    /** Its creator or an administrator renames it or changes its description; the slug stays. */
+    /** One space as the caller sees it, by slug or id: someone else's private space is not found (ADR 0073). */
+    space: (p: Principal, id: string) => attempt(() => load(pool, p, id)),
+    /**
+     * Its managers or an administrator (for an open space also its creator) rename it, change its description or its
+     * visibility; the slug stays. Making it private keeps the caller as a manager, and its stories leave every
+     * non-member's notifications, follows and Asks; what they already read stays read.
+     */
     updateSpace: (p: Principal, id: string, input: SpaceUpdate) =>
       attempt(async () => {
         requirePerson(p)
-        if (input.visibility === 'private') throw privateUnavailable()
         if (input.name !== undefined && !input.name.trim())
           throw new TimelineError('INVALID_SPACE', 'Give the space a name.')
         return transaction(async (db) => {
-          const current = await load(db, p, id)
-          if (current.createdBy !== p.actor.id && !['owner', 'admin'].includes(p.actor.role))
-            throw new TimelineError('FORBIDDEN', 'Only the space’s creator or an administrator can edit it.', 403)
+          const current = await manageable(db, p, id)
           await db.query(
-            'UPDATE spaces SET name=COALESCE($3,name),description=COALESCE($4,description),updated_at=now() WHERE organization_id=$1 AND id=$2',
-            [p.organization.id, current.id, input.name?.trim() ?? null, input.description?.trim() ?? null],
+            'UPDATE spaces SET name=COALESCE($3,name),description=COALESCE($4,description),visibility=COALESCE($5,visibility),updated_at=now() WHERE organization_id=$1 AND id=$2',
+            [
+              p.organization.id,
+              current.id,
+              input.name?.trim() ?? null,
+              input.description?.trim() ?? null,
+              input.visibility ?? null,
+            ],
           )
+          if (input.visibility && input.visibility !== current.visibility) {
+            if (input.visibility === 'private') {
+              await db.query(
+                `INSERT INTO space_members(organization_id,space_id,actor_id,role,added_by) VALUES($1,$2,$3,'manager',$3)
+                 ON CONFLICT (organization_id,space_id,actor_id) DO UPDATE SET role='manager'`,
+                [p.organization.id, current.id, p.actor.id],
+              )
+              await forgetNonMembers(db, p.organization.id, current.id)
+            }
+            await audit(db, p, `space.visibility.${input.visibility}`, current.id)
+          }
           await audit(db, p, 'space.updated', current.id)
           return load(db, p, current.id)
         })
       }),
+    /** A space's members: its members and the organization's administrators list them; others find no such space. */
+    spaceMembers: (p: Principal, id: string) =>
+      attempt(async (): Promise<{ items: SpaceMember[] }> => {
+        const current = await load(pool, p, id)
+        if (current.visibility === 'private' && !current.role && !current.manageable) throw notFound()
+        return { items: await members(pool, p, current.id) }
+      }),
+    /**
+     * A manager or an administrator adds a person or an agent of the organization, or changes their role (ADR 0073).
+     * Managers are people; an agent is a member only, and never adds itself (agents manage nothing).
+     */
+    setSpaceMember: (p: Principal, id: string, actorId: string, role: SpaceRole) =>
+      attempt(() =>
+        transaction(async (db) => {
+          const current = await manageable(db, p, id)
+          const target = await db.query(
+            `SELECT a.kind FROM memberships m JOIN actors a ON a.id=m.actor_id
+             WHERE m.organization_id=$1 AND m.actor_id=$2 AND m.active AND m.retired_at IS NULL`,
+            [p.organization.id, actorId],
+          )
+          if (!target.rowCount) throw new TimelineError('NOT_FOUND', 'Contributor not found.', 404)
+          if (role === 'manager' && target.rows[0].kind !== 'human')
+            throw new TimelineError('INVALID_SPACE_MEMBER', 'Managers are people; add an agent as a member.')
+          await db.query(
+            `INSERT INTO space_members(organization_id,space_id,actor_id,role,added_by) VALUES($1,$2,$3,$4,$5)
+             ON CONFLICT (organization_id,space_id,actor_id) DO UPDATE SET role=EXCLUDED.role`,
+            [p.organization.id, current.id, actorId, role, p.actor.id],
+          )
+          if (current.visibility === 'private') await keepManager(db, p.organization.id, current.id)
+          await audit(db, p, 'space.member.set', current.id)
+          return { items: await members(db, p, current.id) }
+        }),
+      ),
+    /** A manager or an administrator removes a member; they lose the space's private stories at once. */
+    removeSpaceMember: (p: Principal, id: string, actorId: string) =>
+      attempt(() =>
+        transaction(async (db) => {
+          const current = await manageable(db, p, id)
+          const removed = await db.query(
+            'DELETE FROM space_members WHERE organization_id=$1 AND space_id=$2 AND actor_id=$3 RETURNING role',
+            [p.organization.id, current.id, actorId],
+          )
+          if (removed.rowCount && current.visibility === 'private') {
+            await keepManager(db, p.organization.id, current.id)
+            await forgetNonMembers(db, p.organization.id, current.id)
+          }
+          if (removed.rowCount) await audit(db, p, 'space.member.removed', current.id)
+          return { items: await members(db, p, current.id) }
+        }),
+      ),
     /** An administrator archives a space: no new stories start there; its stories stay readable everywhere else. */
     archiveSpace: (p: Principal, id: string, archived: boolean) =>
       attempt(async () => {

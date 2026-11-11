@@ -14,6 +14,7 @@ import type {
   TimelineEvent,
 } from './schema.ts'
 import { textTitle, validSequence } from './schema.ts'
+import { visible as inSpace } from './service-core.ts'
 import { resolveSpace } from './spaces.ts'
 import { trackRecords } from './track-record.ts'
 
@@ -73,7 +74,8 @@ export async function storyTitles(
   }
 }
 
-const visible = `e.deleted_at IS NULL
+// A private space's stories exist only for its members (ADR 0073): every reading and search path passes this.
+const visible = `e.deleted_at IS NULL AND ${inSpace('e', '$2')}
  AND NOT (viewer.preferences->'mutedActors' @> to_jsonb(e.actor_id::text))
  AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(viewer.preferences->'mutedTopics') t
    WHERE lower(t)=ANY(SELECT lower(topic) FROM unnest(e.topics) topic))`
@@ -176,7 +178,7 @@ export function createReading(
              CASE WHEN e.deleted_at IS NOT NULL THEN 'Deleted contribution'
                ELSE COALESCE(e.presentation->>'title',NULLIF(left(e.search_text,100),''),'Conversation') END AS title
              FROM events e JOIN memberships viewer ON viewer.organization_id=e.organization_id AND viewer.actor_id=$2 AND viewer.active
-             WHERE e.organization_id=$1 AND e.conversation_id=$3 AND e.parent_id IS NULL
+             WHERE e.organization_id=$1 AND e.conversation_id=$3 AND e.parent_id IS NULL AND ${inSpace('e', '$2')}
              ORDER BY e.sequence DESC LIMIT 1`,
             [p.organization.id, p.actor.id, query.conversationId],
           )
@@ -199,7 +201,7 @@ export function createReading(
           if (!found.rowCount) throw new TimelineError('EVENT_NOT_FOUND', 'This contribution is unavailable.', 404)
           source = found.rows[0]
         }
-        const space = query.space ? await resolveSpace(pool, p.organization.id, query.space) : null
+        const space = query.space ? await resolveSpace(pool, p.organization.id, query.space, p.actor.id) : null
         const words = q ? searchWords(q) : null
         // One result per story, with how many of its contributions matched; not inside a single story.
         const collapse = query.collapse === 'story' && !conversation
@@ -254,8 +256,8 @@ export function createReading(
         }
         if (asof === undefined && q) {
           const newest = await pool.query(
-            'SELECT created_at FROM events WHERE organization_id=$1 ORDER BY sequence DESC LIMIT 1',
-            [p.organization.id],
+            `SELECT e.created_at FROM events e WHERE e.organization_id=$1 AND ${inSpace('e', '$2')} ORDER BY e.sequence DESC LIMIT 1`,
+            [p.organization.id, p.actor.id],
           )
           asof = newest.rowCount ? (newest.rows[0].created_at as Date).getTime() : Date.now()
         }
@@ -510,11 +512,13 @@ export function createReading(
           [p.organization.id, p.actor.id],
         )
         const latest = await pool.query(
-          'SELECT COALESCE(max(sequence),0)::text AS sequence FROM events WHERE organization_id=$1',
-          [p.organization.id],
+          `SELECT COALESCE(max(e.sequence),0)::text AS sequence FROM events e WHERE e.organization_id=$1 AND ${inSpace('e', '$2')}`,
+          [p.organization.id, p.actor.id],
         )
-        const since = query.since ?? checkpoint.rows[0]?.sequence ?? '0',
-          snapshot = query.snapshot ?? latest.rows[0].sequence
+        const snapshot = query.snapshot ?? latest.rows[0].sequence,
+          stored: string = checkpoint.rows[0]?.sequence ?? '0'
+        // A checkpoint can sit above what the reader may now see (a space went private, or they left it): caught up.
+        const since = query.since ?? (BigInt(stored) > BigInt(snapshot) ? snapshot : stored)
         if (
           BigInt(snapshot) > BigInt(latest.rows[0].sequence) ||
           BigInt(since) > BigInt(snapshot) ||
@@ -557,7 +561,7 @@ export function createReading(
         sequence(through)
         const result = await pool.query(
           `INSERT INTO reading_checkpoints(organization_id,actor_id,sequence)
-        SELECT $1,$2,$3 WHERE $3::bigint<=COALESCE((SELECT max(sequence) FROM events WHERE organization_id=$1),0)
+        SELECT $1,$2,$3 WHERE $3::bigint<=COALESCE((SELECT max(e.sequence) FROM events e WHERE e.organization_id=$1 AND ${inSpace('e', '$2')}),0)
         ON CONFLICT(organization_id,actor_id) DO UPDATE SET sequence=GREATEST(reading_checkpoints.sequence,EXCLUDED.sequence),updated_at=now()
         RETURNING sequence,updated_at`,
           [p.organization.id, p.actor.id, through],

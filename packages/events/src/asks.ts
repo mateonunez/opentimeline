@@ -22,6 +22,7 @@ import {
   identityJoins,
   requireWriter,
   select,
+  visible,
 } from './service-core.ts'
 import { trackRecords } from './track-record.ts'
 
@@ -203,7 +204,9 @@ export function createAsks({ pool, transaction, audit, getRaw, getPerson, manage
           )
           if (active.rowCount) return { delivery: null }
           const next = await db.query(
-            `SELECT * FROM ask_requests WHERE organization_id=$1 AND target_actor_id=$2 AND attempts<3 AND available_at<=now() AND expires_at>now() AND (state='queued' OR (state='claimed' AND lease_until<=now())) ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED`,
+            `SELECT * FROM ask_requests q WHERE organization_id=$1 AND target_actor_id=$2 AND attempts<3 AND available_at<=now() AND expires_at>now() AND (state='queued' OR (state='claimed' AND lease_until<=now()))
+             AND EXISTS(SELECT 1 FROM events e WHERE e.organization_id=q.organization_id AND e.id=q.question_id AND ${visible('e', '$2')})
+             ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED`,
             [p.organization.id, p.actor.id],
           )
           const q = next.rows[0]
@@ -242,16 +245,16 @@ export function createAsks({ pool, transaction, audit, getRaw, getPerson, manage
           )
           const cutoff = questionRows.rows[0].sequence
           const rows = await db.query(
-            `SELECT e.*, ${identityColumns}, ${askColumn} FROM events e
+            `SELECT e.*, ${identityColumns}, ${askColumn('$4')} FROM events e
         JOIN memberships m ON m.actor_id=e.actor_id AND m.organization_id=e.organization_id ${identityJoins}
-        WHERE e.organization_id=$1 AND e.conversation_id=$2 AND e.sequence<=$3 AND e.deleted_at IS NULL ORDER BY e.sequence FOR SHARE OF e`,
-            [p.organization.id, job.conversation_id, cutoff],
+        WHERE e.organization_id=$1 AND e.conversation_id=$2 AND e.sequence<=$3 AND e.deleted_at IS NULL AND ${visible('e', '$4')} ORDER BY e.sequence FOR SHARE OF e`,
+            [p.organization.id, job.conversation_id, cutoff, p.actor.id],
           )
           const selectedIds: string[] = job.source_event_ids
           const selected = selectedIds.length
             ? await db.query(
-                `SELECT e.*, ${identityColumns}, ${askColumn} FROM events e JOIN memberships m ON m.actor_id=e.actor_id AND m.organization_id=e.organization_id ${identityJoins} WHERE e.organization_id=$1 AND e.id=ANY($2::uuid[]) AND e.sequence<=$3 AND e.deleted_at IS NULL ORDER BY e.id FOR SHARE OF e`,
-                [p.organization.id, selectedIds, cutoff],
+                `SELECT e.*, ${identityColumns}, ${askColumn('$4')} FROM events e JOIN memberships m ON m.actor_id=e.actor_id AND m.organization_id=e.organization_id ${identityJoins} WHERE e.organization_id=$1 AND e.id=ANY($2::uuid[]) AND e.sequence<=$3 AND e.deleted_at IS NULL AND ${visible('e', '$4')} ORDER BY e.id FOR SHARE OF e`,
+                [p.organization.id, selectedIds, cutoff, p.actor.id],
               )
             : { rows: [] }
           if (selected.rows.length !== selectedIds.length)
@@ -389,8 +392,9 @@ export function createAsks({ pool, transaction, audit, getRaw, getPerson, manage
       attempt(async (): Promise<{ receipt: AnswerContext | null; items: TimelineEvent[] }> => {
         const found = await pool.query(
           `SELECT q.* FROM ask_requests q JOIN events e ON e.organization_id=q.organization_id AND e.id=$2
-        WHERE q.organization_id=$1 AND e.deleted_at IS NULL AND q.state='answered' AND (q.question_id=e.id OR q.reply_id=e.id)`,
-          [p.organization.id, eventId],
+        WHERE q.organization_id=$1 AND e.deleted_at IS NULL AND q.state='answered' AND (q.question_id=e.id OR q.reply_id=e.id)
+          AND ${visible('e', '$3')}`,
+          [p.organization.id, eventId, p.actor.id],
         )
         if (!found.rowCount) {
           await getRaw(p, eventId)
@@ -412,8 +416,15 @@ export function createAsks({ pool, transaction, audit, getRaw, getPerson, manage
                 [p.organization.id, p.actor.id, receipt.eventIds],
               )
             : null
-        if (receipt && !receipt.redacted && sources?.rowCount !== receipt.eventIds.length)
-          return { receipt: { ...receipt, markdown: null, redacted: true }, items: [] }
+        // A redacted receipt keeps its hash and time but names no contributions: some may be unreadable here.
+        const redact = ({ selectedEventIds: _selected, ...kept }: AnswerContext): AnswerContext => ({
+          ...kept,
+          markdown: null,
+          redacted: true,
+          eventIds: [],
+        })
+        if (receipt && (receipt.redacted || sources?.rowCount !== receipt.eventIds.length))
+          return { receipt: redact(receipt), items: [] }
         return { receipt, items: sources?.rows.map(event) ?? [] }
       }),
     answerAsk: async (
@@ -508,10 +519,12 @@ export function createAsks({ pool, transaction, audit, getRaw, getPerson, manage
       attempt(() =>
         transaction(async (db) => {
           requireWriter(p)
-          const job = await db.query('SELECT * FROM ask_requests WHERE organization_id=$1 AND id=$2 FOR UPDATE', [
-            p.organization.id,
-            id,
-          ])
+          // An Ask in a private space the caller cannot read is not found, for administrators too (ADR 0073).
+          const job = await db.query(
+            `SELECT q.* FROM ask_requests q JOIN events e ON e.organization_id=q.organization_id AND e.id=q.question_id
+             WHERE q.organization_id=$1 AND q.id=$2 AND ${visible('e', '$3')} FOR UPDATE OF q`,
+            [p.organization.id, id, p.actor.id],
+          )
           const q = job.rows[0]
           if (!q) throw new TimelineError('NOT_FOUND', 'Ask request not found.', 404)
           if (

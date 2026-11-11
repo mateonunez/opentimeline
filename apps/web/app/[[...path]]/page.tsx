@@ -90,7 +90,7 @@ export default async function Page({ params, searchParams }: Props) {
   try {
     // Folks, the leaderboard, Spaces, Settings and Following render no feed; don't fetch one for them.
     const feedless = ['people', 'leaderboard', 'spaces', 'settings', 'inbox'].includes(view)
-    const [feedResponse, peopleResponse, spacesResponse] = await Promise.all([
+    let [feedResponse, peopleResponse, spacesResponse] = await Promise.all([
       feedless
         ? Response.json({ items: [], nextCursor: null })
         : serverApi(
@@ -105,8 +105,11 @@ export default async function Page({ params, searchParams }: Props) {
       read('people'),
       read('spaces'),
     ])
-    // An unknown or archived space has no page (ADR 0073).
-    if (route.space && feedResponse.status === 404) notFound()
+    // An unknown or archived space has no page (ADR 0073). An administrator who is not a member of a private space
+    // sees its page without its stories, to manage who reads it.
+    const listedSpace = (spacesResponse.body as { items: Space[] } | null)?.items.some((s) => s.slug === route.space)
+    if (route.space && feedResponse.status === 404 && !listedSpace) notFound()
+    if (route.space && feedResponse.status === 404) feedResponse = Response.json({ items: [], nextCursor: null })
     if (feedResponse.status === 404 && (filters.conversationId || filters.relatedTo))
       return <Unavailable missingConversation />
     if ([feedResponse, peopleResponse, spacesResponse].some((r) => r.status === 429)) return <Unavailable limited />

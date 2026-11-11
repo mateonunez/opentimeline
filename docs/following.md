@@ -18,16 +18,6 @@ The bell opens **Needs you** (open conditions from the systems you are responsib
 
 Notifications are still recorded one per contribution, so nothing is lost; Following groups them when you read. `GET /v1/following` returns the rows, 20 stories per page; the [protocol](protocol.md) has the exact shape.
 
-## Twice a day (preview)
-
-With the **Twice-a-day digest** preview on, Settings → Personal offers **As they arrive** or **Twice a day** ([ADR 0047](adr/0047-twice-a-day-digest.md)). Twice a day collects what moved and delivers it at 09:00 and 18:00 in your time zone:
-
-- Notifications are still recorded at once; nothing is lost or marked read while it waits.
-- The bell counts delivered notifications only. A quiet ring and its label ("7 waiting until 18:00") say what waits.
-- Following opens with the digest that arrived ("Digest 09:00 · 12 stories moved overnight") and a collapsed **Arriving at 18:00** section you can open to peek without reading anything.
-- What is addressed to you skips the wait: mentions, replies to what you wrote, questions for you and Asks waiting on you. Needs you is always immediate.
-- **Mark all read** reads what was delivered. Reading a story to its end still reads everything in it.
-
 ## Reading a story is reading its notifications
 
 There is one read state. Advancing a story's read position, with **Mark read** at the end of the story page or `timeline_set_conversation({id, readSequence})`, also marks that story's notifications read. Mark read says what happens next: the story leaves the bell until something new arrives, and you still follow it unless you unfollow. Nothing is marked read just because you opened a page.

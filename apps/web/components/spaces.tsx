@@ -8,7 +8,7 @@ import {
   type SpaceMember,
   spaceSlug,
 } from '@opentimeline/events'
-import { Layers3, Lock, Plus, X } from 'lucide-react'
+import { Archive, ArchiveRestore, Layers3, Lock, Pencil, Plus, X } from 'lucide-react'
 import Image from 'next/image'
 import { type CSSProperties, useEffect, useId, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -19,6 +19,7 @@ import { Input, NativeSelect, Textarea } from '@/components/ui/input'
 import { avatarIdentity } from '@/lib/avatar'
 import { clientApi } from '@/lib/client-api'
 import { routes } from '@/lib/routes'
+import { visibilityChange } from '@/lib/spaces'
 import { EventTime } from './event-time'
 import { PersonAvatar } from './person-avatar'
 
@@ -77,31 +78,65 @@ export function SpaceChip({ space, className = '' }: { space: EventSpace; classN
   )
 }
 
-/** A space page's heading: what the space is for, who reads it and how much lives there. */
-export function SpaceHeader({ space }: { space: Space }) {
+/**
+ * A space page's heading: what the space is for, who reads it and how much lives there. Its managers and the
+ * organization's administrators edit it from here; administrators also archive it.
+ */
+export function SpaceHeader({
+  space,
+  editable = false,
+  archivable = false,
+  onSaved,
+}: {
+  space: Space
+  editable?: boolean
+  archivable?: boolean
+  onSaved?: (space: Space) => void
+}) {
+  const [editing, setEditing] = useState(false)
   return (
-    <header className="space-header">
-      <SpaceMark space={space} large />
-      <div>
-        <h1>
-          {space.name}
-          {space.visibility === 'private' && <PrivateBadge />}
-        </h1>
-        {space.description && <p>{space.description}</p>}
-        <span className="space-facts">
-          {space.visibility === 'private' && `${members(space.members)} · `}
-          {stories(space.stories)}
-          {space.lastActivityAt && (
-            <>
-              {' · active '}
-              <EventTime value={space.lastActivityAt} />
-            </>
-          )}
-          {' · '}
-          <a href={routes.view('spaces')}>All spaces</a>
-        </span>
-      </div>
-    </header>
+    <>
+      <header className="space-header">
+        <SpaceMark space={space} large />
+        <div>
+          <h1>
+            {space.name}
+            {space.visibility === 'private' && <PrivateBadge />}
+          </h1>
+          {space.description && <p>{space.description}</p>}
+          <span className="space-facts">
+            {space.visibility === 'private' && `${members(space.members)} · `}
+            {stories(space.stories)}
+            {space.lastActivityAt && (
+              <>
+                {' · active '}
+                <EventTime value={space.lastActivityAt} />
+              </>
+            )}
+            {' · '}
+            <a href={routes.view('spaces')}>All spaces</a>
+          </span>
+        </div>
+        {editable && (
+          <Button className="space-edit" variant="outline" size="sm" onClick={() => setEditing(true)}>
+            <Pencil size={14} aria-hidden="true" />
+            Edit
+          </Button>
+        )}
+      </header>
+      {/* Outside the heading, so its type styles stay out of the dialog. */}
+      {editing && (
+        <EditSpaceDialog
+          space={space}
+          archivable={archivable}
+          onClose={() => setEditing(false)}
+          onSaved={(saved) => {
+            setEditing(false)
+            onSaved?.(saved)
+          }}
+        />
+      )}
+    </>
   )
 }
 
@@ -109,7 +144,16 @@ export function SpaceHeader({ space }: { space: Space }) {
  * Who reads a private space (ADR 0073). Members see the list; its managers and the organization's administrators add
  * people and agents and remove them. A removed member loses the space's stories at once.
  */
-export function SpaceMembers({ space, people }: { space: Space; people: Person[] }) {
+export function SpaceMembers({
+  space,
+  people,
+  onCount,
+}: {
+  space: Space
+  people: Person[]
+  /** The member count after the list loads or changes, so the heading keeps up without a reload. */
+  onCount?: (members: number) => void
+}) {
   const id = useId()
   const [list, setList] = useState<SpaceMember[] | null>(null),
     [adding, setAdding] = useState(''),
@@ -117,15 +161,20 @@ export function SpaceMembers({ space, people }: { space: Space; people: Person[]
     [error, setError] = useState('')
   useEffect(() => {
     clientApi<{ items: SpaceMember[] }>(`spaces/${space.id}/members`)
-      .then((r) => setList(r.items))
+      .then((r) => {
+        setList(r.items)
+        onCount?.(r.items.length)
+      })
       .catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not load the members.'))
-  }, [space.id])
+  }, [space.id, onCount])
   const change = async (method: 'PUT' | 'DELETE', actorId: string) => {
     setBusy(true)
     setError('')
     try {
       const body = method === 'PUT' ? { role: 'member' } : undefined
-      setList((await clientApi<{ items: SpaceMember[] }>(`spaces/${space.id}/members/${actorId}`, method, body)).items)
+      const { items } = await clientApi<{ items: SpaceMember[] }>(`spaces/${space.id}/members/${actorId}`, method, body)
+      setList(items)
+      onCount?.(items.length)
       setAdding('')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not change the members. Try again.')
@@ -201,6 +250,155 @@ export function SpaceMembers({ space, people }: { space: Space; people: Person[]
         </p>
       )}
     </section>
+  )
+}
+
+/**
+ * Edit a space: its name, description and who reads it. The address never changes, because agents and links name the
+ * space with it. Switching visibility says who keeps access before saving; administrators archive it in place.
+ */
+function EditSpaceDialog({
+  space,
+  archivable,
+  onClose,
+  onSaved,
+}: {
+  space: Space
+  archivable: boolean
+  onClose: () => void
+  onSaved: (space: Space) => void
+}) {
+  const id = useId()
+  const [name, setName] = useState(space.name),
+    [description, setDescription] = useState(space.description),
+    [visibility, setVisibility] = useState(space.visibility),
+    [archiving, setArchiving] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('')
+  const change = visibilityChange(space, visibility)
+  const fail = (cause: unknown) => {
+    setError(cause instanceof Error ? cause.message : 'Could not save the space. Try again.')
+    setBusy(false)
+  }
+  return (
+    <Dialog open title="Edit space" onClose={onClose}>
+      <form
+        className="settings-form space-form"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          setBusy(true)
+          setError('')
+          try {
+            onSaved(
+              await clientApi<Space>(`spaces/${space.id}`, 'PATCH', {
+                name: name.trim(),
+                description: description.trim(),
+                ...(change ? { visibility } : {}),
+              }),
+            )
+          } catch (cause) {
+            fail(cause)
+          }
+        }}
+      >
+        <fieldset disabled={busy}>
+          <label>
+            Name
+            <Input required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <div className="space-address">
+            <span>Address</span>
+            <code>/spaces/{space.slug}</code>
+            <span className="field-help">It never changes: agents and links name the space with it.</span>
+          </div>
+          <label>
+            <span>
+              Description <span className="field-optional">(optional)</span>
+            </span>
+            <Textarea maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} />
+          </label>
+          <fieldset className="delivery-choice">
+            <legend>Who can read it</legend>
+            <div className="segmented">
+              {(['open', 'private'] as const).map((value) => (
+                <label key={value}>
+                  <input
+                    type="radio"
+                    name={`${id}-visibility`}
+                    value={value}
+                    checked={visibility === value}
+                    onChange={() => setVisibility(value)}
+                    aria-describedby={`${id}-visibility-help`}
+                  />
+                  {value === 'open' ? 'Open' : 'Private'}
+                </label>
+              ))}
+            </div>
+            <span className="field-help" id={`${id}-visibility-help`}>
+              {visibility === 'open'
+                ? 'Everyone in the organization, people and agents, reads its stories.'
+                : 'Only its members, people or agents, read its stories.'}
+            </span>
+          </fieldset>
+          {change && (
+            <p className="space-change" role="status">
+              <Lock size={14} aria-hidden="true" />
+              {change}
+            </p>
+          )}
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="space-form-actions">
+            <Button variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="solid" loading={busy && !archiving}>
+              {change ? `Save and make ${visibility}` : 'Save'}
+            </Button>
+          </div>
+          {archivable && (
+            <section className="space-danger" aria-labelledby={`${id}-archive`}>
+              <h3 id={`${id}-archive`}>Archive space</h3>
+              <p className="field-help">
+                Its stories stay readable and keep taking replies, but no new story starts here, and its page closes
+                until an administrator unarchives it from Spaces.
+              </p>
+              {archiving ? (
+                <div className="space-form-actions">
+                  <Button variant="ghost" autoFocus onClick={() => setArchiving(false)}>
+                    Keep it
+                  </Button>
+                  <Button
+                    variant="danger"
+                    loading={busy}
+                    onClick={async () => {
+                      setBusy(true)
+                      setError('')
+                      try {
+                        await clientApi<Space>(`spaces/${space.id}/archived`, 'PUT', { archived: true })
+                        location.assign(routes.view('spaces'))
+                      } catch (cause) {
+                        fail(cause)
+                      }
+                    }}
+                  >
+                    Archive {space.name}
+                  </Button>
+                </div>
+              ) : (
+                <Button variant="danger" size="sm" onClick={() => setArchiving(true)}>
+                  <Archive size={14} aria-hidden="true" />
+                  Archive space…
+                </Button>
+              )}
+            </section>
+          )}
+        </fieldset>
+      </form>
+    </Dialog>
   )
 }
 
@@ -305,18 +503,105 @@ function NewSpaceDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-/** Spaces: everything the organization shares, then each space with its stories and latest activity. */
+/** An archived space (ADR 0073): no page and no new stories, until an administrator unarchives it. */
+function ArchivedSpaceCard({ space, onRestored }: { space: Space; onRestored: (space: Space) => void }) {
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState('')
+  return (
+    <Card className="space-card space-card-archived">
+      <SpaceMark space={space} />
+      <h2>
+        {space.name}
+        <Badge>Archived</Badge>
+      </h2>
+      {space.description && <p>{space.description}</p>}
+      <div className="space-stats">
+        <span>
+          {readable(space) ? stories(space.stories) : 'Members only'}
+          {space.archivedAt && (
+            <>
+              {' · archived '}
+              <EventTime value={space.archivedAt} />
+            </>
+          )}
+        </span>
+        <Button
+          variant="outline"
+          size="sm"
+          loading={busy}
+          aria-label={`Unarchive ${space.name}`}
+          onClick={async () => {
+            setBusy(true)
+            setError('')
+            try {
+              onRestored(await clientApi<Space>(`spaces/${space.id}/archived`, 'PUT', { archived: false }))
+            } catch (cause) {
+              setError(cause instanceof Error ? cause.message : 'Could not unarchive the space. Try again.')
+              setBusy(false)
+            }
+          }}
+        >
+          <ArchiveRestore size={14} aria-hidden="true" />
+          Unarchive
+        </Button>
+      </div>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+    </Card>
+  )
+}
+
+/**
+ * Spaces: everything the organization shares, then each space with its stories and latest activity. Administrators
+ * can show archived spaces and unarchive them.
+ */
 export function SpacesPage({ principal, spaces }: { principal: Principal; spaces: Space[] }) {
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState(false),
+    [list, setList] = useState(spaces),
+    [showArchived, setShowArchived] = useState(false),
+    [loadingArchived, setLoadingArchived] = useState(false),
+    [error, setError] = useState('')
   // People arrange spaces; agents name one when they start a story.
   const canCreate =
     principal.actor.kind === 'human' && principal.actor.role !== 'reader' && credentialAllows(principal, 'participate')
+  const admin = canCreate && ['owner', 'admin'].includes(principal.actor.role)
+  const live = list.filter((s) => !s.archivedAt),
+    archived = list.filter((s) => s.archivedAt)
+  const toggleArchived = async () => {
+    if (showArchived) return setShowArchived(false)
+    setLoadingArchived(true)
+    setError('')
+    try {
+      setList((await clientApi<{ items: Space[] }>('spaces?archived=include')).items)
+      setShowArchived(true)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load archived spaces. Try again.')
+    } finally {
+      setLoadingArchived(false)
+    }
+  }
   return (
     <div className="directory-page">
       <div className="directory-toolbar">
         <span className="result-count" role="status">
-          {spaces.length} {spaces.length === 1 ? 'space' : 'spaces'}
+          {live.length} {live.length === 1 ? 'space' : 'spaces'}
         </span>
+        {admin && (
+          <Button
+            className="spaces-archived-toggle"
+            variant="ghost"
+            size="sm"
+            aria-pressed={showArchived}
+            loading={loadingArchived}
+            onClick={toggleArchived}
+          >
+            <Archive size={16} aria-hidden="true" />
+            {showArchived ? 'Hide archived' : 'Show archived'}
+          </Button>
+        )}
         {canCreate && (
           <Button variant="solid" size="sm" onClick={() => setCreating(true)}>
             <Plus size={16} aria-hidden="true" />
@@ -335,7 +620,7 @@ export function SpacesPage({ principal, spaces }: { principal: Principal; spaces
             <span>Organization members only</span>
           </div>
         </Card>
-        {spaces.map((space) => (
+        {live.map((space) => (
           <Card className="space-card" key={space.id}>
             <SpaceMark space={space} />
             <h2>
@@ -358,7 +643,33 @@ export function SpacesPage({ principal, spaces }: { principal: Principal; spaces
           </Card>
         ))}
       </div>
-      {!spaces.length && (
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      {showArchived && (
+        <section className="spaces-archived" aria-labelledby="spaces-archived-title">
+          <h2 id="spaces-archived-title">Archived</h2>
+          <p className="field-help">
+            Archived spaces keep their stories, readable and open to replies, but take no new ones.
+          </p>
+          {archived.length ? (
+            <div className="directory-grid">
+              {archived.map((space) => (
+                <ArchivedSpaceCard
+                  key={space.id}
+                  space={space}
+                  onRestored={(restored) => setList((l) => l.map((s) => (s.id === restored.id ? restored : s)))}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="field-help">No archived spaces.</p>
+          )}
+        </section>
+      )}
+      {!live.length && (
         <div className="directory-note">
           <Layers3 size={22} aria-hidden="true" />
           <p>

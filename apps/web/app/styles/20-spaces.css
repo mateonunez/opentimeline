@@ -296,3 +296,155 @@
 .live-app .side-spaces-all {
   padding-left: 44px;
 }
+/* The spaces list folds under its nav item: the label still opens Spaces, the chevron shows or hides the list. */
+.side-nav-row {
+  position: relative;
+  display: grid;
+}
+.live-app .side-nav-row > a:first-child {
+  padding-right: 44px;
+}
+.side-nav-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  translate: 0 -50%;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.side-nav-toggle:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.live-app .side-nav-toggle[aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+.live-app .side-spaces-panel {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.live-app .side-spaces-panel[data-open="false"] {
+  grid-template-rows: 0fr;
+  /* The nav's row gap closes with the list. */
+  margin-top: -4px;
+}
+.live-app .side-spaces-panel > .side-spaces {
+  min-height: 0;
+  overflow: hidden;
+}
+/* Inside the clipped list, focus draws within each link. */
+.live-app .side-space:focus-visible {
+  outline-offset: -2px;
+}
+/* Only the viewer's own toggles slide; the remembered state applies at once. */
+.live-app .side-spaces-animate {
+  transition:
+    grid-template-rows 200ms ease,
+    margin-top 200ms ease;
+}
+.side-nav:has(.side-spaces-animate) .side-nav-toggle svg {
+  transition: rotate 200ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-app .side-spaces-animate,
+  .side-nav:has(.side-spaces-animate) .side-nav-toggle svg {
+    transition: none;
+  }
+}
+/* Editing a space: its fixed address, what a visibility switch changes, and archiving set apart at the end. */
+.space-header > div {
+  flex: 1;
+  min-width: 0;
+}
+.space-edit {
+  flex-shrink: 0;
+}
+.space-form .space-address {
+  display: grid;
+  gap: var(--space-1);
+}
+.space-form .space-address code {
+  justify-self: start;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-sm);
+}
+.space-form .space-change {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-copy);
+}
+.live-app .space-form .space-change svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--brand-text);
+}
+.space-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.space-danger {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  margin-top: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.space-danger h3 {
+  margin: 0;
+  color: var(--destructive);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.space-danger .space-form-actions {
+  justify-self: stretch;
+}
+/* Archived spaces, shown to administrators under the live ones. */
+.spaces-archived-toggle {
+  margin-left: auto;
+}
+.spaces-archived {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-8);
+}
+.live-app .spaces-archived > h2 {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.live-app .space-card-archived .space-mark {
+  filter: grayscale(1);
+  opacity: 0.7;
+}
+.space-card-archived .space-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+/* One archived card keeps a card's width instead of stretching across the page. */
+.live-app .spaces-archived .directory-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+}

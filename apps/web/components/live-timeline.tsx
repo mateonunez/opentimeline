@@ -9,7 +9,7 @@ import type {
   Space,
   TimelineEvent,
 } from '@opentimeline/events'
-import { credentialAllows } from '@opentimeline/events'
+import { credentialAllows, featurePreviewState } from '@opentimeline/events'
 import { ArrowUpRight, Bookmark, Heart, MessageCircle, RefreshCw, Search, Trash2, VolumeX, X } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button, ButtonGroup } from '@/components/ui/button'
@@ -48,7 +48,7 @@ import { SavedSearchLibrary, SaveSearchButton } from './saved-searches'
 import { rememberSearch, useSearchResume } from './search-navigation'
 import { SearchStoryReplies } from './search-story-replies'
 import { SourceRecord } from './source-record'
-import { readable, SpaceChip, SpaceHeader, SpaceMembers, SpacesPage } from './spaces'
+import { FollowSpaceButton, readable, SpaceChip, SpaceHeader, SpaceMembers, SpacesPage } from './spaces'
 
 export function LiveTimeline({
   principal,
@@ -154,6 +154,7 @@ export function LiveTimeline({
   const readableSpaces = initialSpaces.filter(readable)
   // An administrator outside a private space sees its members, never a feed for it.
   const locked = Boolean(space && !readable(space))
+  const previews = featurePreviewState(principal.featurePreviews)
   const searchParams = new URLSearchParams({
     ...(initialQuery ? { q: initialQuery } : {}),
     ...Object.fromEntries(Object.entries(initialSearchFilters).filter(([, v]) => v)),
@@ -795,7 +796,14 @@ export function LiveTimeline({
                 )}
                 {space ? (
                   <>
-                    <SpaceHeader space={space} />
+                    <SpaceHeader
+                      space={space}
+                      actions={
+                        previews['follow-space'] &&
+                        credentialAllows(principal, 'participate') &&
+                        !locked && <FollowSpaceButton space={space} />
+                      }
+                    />
                     {space.visibility === 'private' && <SpaceMembers space={space} people={people} />}
                     {locked && (
                       <p className="space-locked">

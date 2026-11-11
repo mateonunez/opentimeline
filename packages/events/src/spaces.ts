@@ -49,6 +49,7 @@ function space(row: pg.QueryResultRow): Space {
     members: row.members,
     role: row.role ?? null,
     manageable: row.manageable,
+    followed: row.followed,
   }
 }
 /**
@@ -64,7 +65,8 @@ const columns = `s.*,
  (SELECT r.role FROM space_members r WHERE r.organization_id=s.organization_id AND r.space_id=s.id AND r.actor_id=$2) AS role,
  (viewer.role IN ('owner','admin') OR EXISTS(SELECT 1 FROM space_members g WHERE g.organization_id=s.organization_id
    AND g.space_id=s.id AND g.actor_id=$2 AND g.role='manager')
-   OR (s.visibility='open' AND s.created_by=$2)) AND a.kind='human' AND viewer.role<>'reader' AS manageable`
+   OR (s.visibility='open' AND s.created_by=$2)) AND a.kind='human' AND viewer.role<>'reader' AS manageable,
+ EXISTS(SELECT 1 FROM space_follows f WHERE f.organization_id=s.organization_id AND f.space_id=s.id AND f.actor_id=$2) AS followed`
 const from = `spaces s JOIN memberships viewer ON viewer.organization_id=s.organization_id AND viewer.actor_id=$2
  JOIN actors a ON a.id=viewer.actor_id`
 /** Who may see a private space exists: its members and the organization's administrators (ADR 0073). */
@@ -78,7 +80,8 @@ const cannotManage = () =>
   new TimelineError('FORBIDDEN', 'Only the space’s managers or an administrator can change this.', 403)
 /**
  * What a private space's non-members leave behind goes (ADR 0073): their notifications from its stories, their follows
- * of them and the Asks waiting on them there. What they already read stays read; nothing else is kept for them.
+ * of them and of the space itself (ADR 0075), and the Asks waiting on them there. What they already read stays read;
+ * nothing else is kept for them.
  */
 async function forgetNonMembers(db: pg.PoolClient, organizationId: string, spaceId: string) {
   const outside = `(SELECT 1 FROM space_members sm WHERE sm.organization_id=$1 AND sm.space_id=$2 AND sm.actor_id=%s)`
@@ -91,6 +94,10 @@ async function forgetNonMembers(db: pg.PoolClient, organizationId: string, space
   await db.query(
     `UPDATE conversation_states c SET subscribed=false WHERE c.organization_id=$1 AND c.subscribed
      AND c.conversation_id IN ${inSpace} AND NOT EXISTS${outside.replace('%s', 'c.actor_id')}`,
+    [organizationId, spaceId],
+  )
+  await db.query(
+    `DELETE FROM space_follows f WHERE f.organization_id=$1 AND f.space_id=$2 AND NOT EXISTS${outside.replace('%s', 'f.actor_id')}`,
     [organizationId, spaceId],
   )
   await db.query(
@@ -284,6 +291,30 @@ export function createSpaces({ pool, transaction, audit }: Core) {
           return { items: await members(db, p, current.id) }
         }),
       ),
+    /**
+     * Follow or unfollow a space (the `follow-space` preview, ADR 0075). Following needs a live space the caller reads;
+     * unfollowing works on any space they can see, archived included. Following is a preference, never access.
+     */
+    followSpace: (p: Principal, id: string, followed: boolean) =>
+      attempt(async () => {
+        const current = await load(pool, p, id)
+        if (followed) {
+          if (current.archivedAt || (current.visibility === 'private' && !current.role)) throw notFound()
+          // The insert re-checks readability; a follow a concurrent removal leaves behind reveals nothing, because the
+          // notifications it creates and the For you lift both pass `visible`.
+          await pool.query(
+            `INSERT INTO space_follows(organization_id,space_id,actor_id) SELECT $1,s.id,$2 FROM spaces s
+             WHERE s.organization_id=$1 AND s.id=$3 AND ${readable('$2')} ON CONFLICT DO NOTHING`,
+            [p.organization.id, p.actor.id, current.id],
+          )
+        } else
+          await pool.query('DELETE FROM space_follows WHERE organization_id=$1 AND space_id=$2 AND actor_id=$3', [
+            p.organization.id,
+            current.id,
+            p.actor.id,
+          ])
+        return load(pool, p, current.id)
+      }),
     /** An administrator archives a space: no new stories start there; its stories stay readable everywhere else. */
     archiveSpace: (p: Principal, id: string, archived: boolean) =>
       attempt(async () => {

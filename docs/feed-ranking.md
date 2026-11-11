@@ -1,6 +1,6 @@
 # A feed that helps a team catch up
 
-For you is an explained selection of conversation entrances for the authenticated reader. It helps recover a useful change and the right context; it is not the complete organization history, a search index or a task-approval queue. Web, HTTP and MCP consume the same independent `@opentimeline/attention` policy. Current policy: **attention-v15**.
+For you is an explained selection of conversation entrances for the authenticated reader. It helps recover a useful change and the right context; it is not the complete organization history, a search index or a task-approval queue. Web, HTTP and MCP consume the same independent `@opentimeline/attention` policy. Current policy: **attention-v16**.
 
 ## What reaches the top
 
@@ -25,6 +25,7 @@ Within the scored tier, the score combines:
 - **Authors you read:** time spent on other people's contributions (on screen, while you are active, shared between what is visible) lifts their stories by less than 30%. Twelve authors at most, 30 days, 14-day half-life; muted and own content never count.
 - **Skipping:** a story served three or more times since you last opened, replied to or reacted in it loses half its score per extra serving, even when new replies keep arriving. Opening it resets the count.
 - **Something to look at:** a story where someone else posted a video, such as a recap, scores ×1.5; one with an image or chart scores ×1.2. The root counts at any age, replies inside the window, but not a reply hidden under a deleted parent. The card shows the video player, and **Why this conversation?** says it was lifted. It is a bounded lift, not a pin: a two-day-old recap still yields to fresh text ([ADR 0036](adr/0036-visual-stories-lead-discovery.md)).
+- **A space you follow:** with the `follow-space` preview on, a story in a space you follow scores ×1.3 among followed and discovery stories, below a followed author (×2) and a video (×1.5). It is never a personal-lane rule; **Why this conversation?** says it was lifted (`explanations[id].followedSpace`). With the preview off nothing changes ([ADR 0075](adr/0075-space-previews.md)).
 - **Explicit relevance:** your own more/less conversation choice multiplies scored selection by 1.5/0.5 until reset. Up to 100 recent positive choices enter bounded recall beyond author/topic slots. This neither pins stale evidence nor changes personal-question/answer/subscription priority. The choice is separate from Like/Save and never verifies content.
 - **Variety:** soft author/client diversity discourages one publisher from filling the selection.
 - **Gems:** up to three quiet stories you never opened or were served, with evidence people valued them (a person joined, a reaction, someone else's visual), may rise to positions 4, 10 and 18 as **Worth a look**. They never move down or above the personal lane.

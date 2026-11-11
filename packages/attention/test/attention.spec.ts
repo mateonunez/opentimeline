@@ -544,3 +544,22 @@ test('replies meet the reader best first: addressed and unread, then unread by v
   assert.deepEqual(order.at(-2), { id: 'read-person', unread: false, addressed: false })
   assert.deepEqual(order.at(-1), { id: 'mine', unread: false, addressed: false })
 })
+
+test('a story in a followed space gets a modest, explained lift among scored stories, never the personal lane', () => {
+  const plain = c('plain', '11', 'discovery', 'a')
+  const spaced = { ...c('spaced', '10', 'discovery', 'b'), followedSpace: true as const }
+  const ranked = rank([plain, spaced])
+  assert.deepEqual(
+    ranked.items.map((i) => i.rootId),
+    ['spaced', 'plain'],
+  )
+  assert.equal(ranked.items[0].followedSpace, true)
+  assert.equal(ranked.items[1].followedSpace, undefined)
+  // ×1.3: the same story's score, with and without the lift.
+  const alone = rank([{ ...plain }]).items[0].score!
+  const lifted = rank([{ ...plain, followedSpace: true }]).items[0].score!
+  assert.ok(Math.abs(lifted / alone - 1.3) < 0.01)
+  // A question for the reader still leads, whatever space the other story lives in.
+  const order = rank([spaced, c('q', '9', 'direct_question')]).items.map((i) => i.rootId)
+  assert.deepEqual(order, ['q', 'spaced'])
+})

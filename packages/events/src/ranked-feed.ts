@@ -343,11 +343,22 @@ export function createRankedFeed(
               })
             }
           }
+          // Stories in spaces the reader follows get a modest lift, only while the `follow-space` preview is on (ADR 0075).
+          const inFollowed = new Set<string>()
+          if (p.featurePreviews?.['follow-space'] && candidates.length) {
+            const rows = await db.query(
+              `SELECT e.id FROM events e JOIN space_follows f ON f.organization_id=e.organization_id AND f.space_id=e.space_id
+               AND f.actor_id=$2 WHERE e.organization_id=$1 AND e.id=ANY($3::uuid[])`,
+              [p.organization.id, p.actor.id, [...new Set(candidates.map((c) => c.rootId))]],
+            )
+            for (const r of rows.rows) inFollowed.add(r.id)
+          }
           // Agents' track records (ADR 0040); people have none and stay neutral.
           const records = await trackRecords(db, p.organization.id)
           for (const c of candidates) {
             c.activity = activity.get(c.conversationId)
             c.feedback = feedback.get(c.conversationId)
+            if (inFollowed.has(c.rootId)) c.followedSpace = true
             const record = records.get(c.authorId)
             if (record) c.record = { stories: record.stories, opened: record.opened, minutes: record.readerMinutes }
           }
@@ -365,6 +376,7 @@ export function createRankedFeed(
             seenPersonal: ranked.items.filter((i) => i.seen).length,
             caughtUp: ranked.items.filter((i) => i.caughtUp).length,
             continued: ranked.items.filter((i) => i.continued).length,
+            followedSpace: ranked.items.filter((i) => i.followedSpace).length,
             relevanceMore: [...feedback.values()].filter((v) => v === 'more').length,
             relevanceLess: [...feedback.values()].filter((v) => v === 'less').length,
           }

@@ -65,6 +65,7 @@ import {
   type SourceLookup,
   SourceQuery,
   SpaceArchiveInput,
+  SpaceFollowInput,
   SpaceInput,
   SpaceMemberInput,
   SpaceRef,
@@ -389,6 +390,7 @@ export async function buildApp(
                             '/attention/ack',
                             '/spaces/:id/archived',
                             '/spaces/:id/members/:actorId',
+                            '/spaces/:id/follow',
                           ].includes(route))
                       ? 'participate'
                       : undefined
@@ -854,6 +856,17 @@ export async function buildApp(
         '/spaces/:id/members/:actorId',
         { schema: { params: memberParams } },
         async (r, s) => send(r, s, await api.timeline.removeSpaceMember(r.principal, r.params.id, r.params.actorId)),
+      )
+      // Follow a space (the `follow-space` preview, ADR 0075): new stories there reach Following and lift in For you.
+      api.put<{ Params: { id: string }; Body: { followed: boolean } }>(
+        '/spaces/:id/follow',
+        {
+          schema: {
+            params: { type: 'object', required: ['id'], properties: { id: SpaceRef }, additionalProperties: false },
+            body: SpaceFollowInput,
+          },
+        },
+        async (r, s) => send(r, s, await api.timeline.followSpace(r.principal, r.params.id, r.body.followed)),
       )
       api.put<{ Params: { id: string }; Body: { archived: boolean } }>(
         '/spaces/:id/archived',

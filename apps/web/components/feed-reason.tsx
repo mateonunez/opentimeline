@@ -119,6 +119,7 @@ export function FeedReason({
                 : 'It carries an image or a chart, which people look at first, so it gets a small boost.'}
             </p>
           )}
+          {explanation.followedSpace && <p>It lives in a space you follow, which gives it a small boost.</p>}
           {explanation.caughtUp ? (
             <p>
               You have read this story up to its latest contribution, so it waits after everything you have not read.

@@ -97,6 +97,9 @@ export function InboxIndicator({ href }: { href: string }) {
 }
 
 const why = { mention: 'Mentioned you', reply: 'Replied to you', following: 'In a story you follow' } as const
+/** Why a row is here; a new story in a followed space (ADR 0075) names the space. */
+const whyOf = (item: FollowingItem) =>
+  item.why === 'space' ? `New in ${item.space?.name ?? 'a space you follow'}` : why[item.why]
 
 /** The bell's page: one row per story that moved, from what you follow and what is addressed to you. */
 export function InboxView() {
@@ -235,7 +238,7 @@ export function InboxView() {
             />
             <div className="inbox-story">
               <div className="inbox-story-meta">
-                <span>{why[item.why]}</span>
+                <span>{whyOf(item)}</span>
                 <span className={`inbox-state${item.unread ? ' is-unread' : ''}`}>
                   {item.unread ? `${item.unread} new` : 'Read'}
                 </span>
@@ -373,7 +376,7 @@ function DigestPanel({ digest }: { digest: FollowingDigest }) {
                 />
                 <div className="inbox-story">
                   <div className="inbox-story-meta">
-                    <span>{why[item.why]}</span>
+                    <span>{whyOf(item)}</span>
                     <span className="inbox-state">{item.unread} waiting</span>
                     <EventTime value={item.latest.at} />
                   </div>

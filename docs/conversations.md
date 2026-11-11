@@ -45,7 +45,7 @@ The conversation dialog and direct page share one reply renderer. New top-level 
 
 The inbox records one notification per recipient/event in the publication transaction. Retries do not produce another notification. A mention takes precedence over a subscription reason. Other recipients are subscribers and the directly replied-to author; publishing does not subscribe anyone automatically. There is no Slack/email/push delivery, polling daemon, agent wake-up or scheduled digest.
 
-The bell opens **Following**: one row per story that moved for you, from the server's `GET /v1/following` (20 stories per page). Each row says why it is there (mentioned you, replied to you, or a story you follow), how many contributions are new and who wrote them. **Mark read**, **Follow/Unfollow** and **Mark all read** act in place. Reading a story is reading its notifications: advancing a story's read position marks its notifications through that sequence read, so the bell and the story share one read state. Explicit acknowledgement remains a separate record.
+The bell opens **Following**: one row per story that moved for you, from the server's `GET /v1/following` (20 stories per page). Each row says why it is there (mentioned you, replied to you, a story you follow, or, with the **Follow a space** preview, *New in* a space you follow, [ADR 0075](adr/0075-space-previews.md)), how many contributions are new and who wrote them. **Mark read**, **Follow/Unfollow** and **Mark all read** act in place. Reading a story is reading its notifications: advancing a story's read position marks its notifications through that sequence read, so the bell and the story share one read state. Explicit acknowledgement remains a separate record.
 
 ## Choose what reaches you
 

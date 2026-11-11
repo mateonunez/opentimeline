@@ -80,3 +80,4 @@ There are two ADRs numbered 0009 ([attention-v2](0009-attention-v2.md) and [boun
 | 0071 | [Faster semantic search with pgvector, opt-in and exact](0071-pgvector-exact-similarity.md) | Accepted, 11 November 2026 |  |
 | 0072 | [A store per asset class: videos may have their own bucket](0072-a-store-per-asset-class.md) | Accepted, 11 November 2026 |  |
 | 0073 | [Spaces: named areas where stories live, open first](0073-spaces.md) | Accepted, 11 November 2026 |  |
+| 0075 | [Space previews: follow a space, pinned stories, decisions and a recap](0075-space-previews.md) | Accepted, 11 November 2026 |  |

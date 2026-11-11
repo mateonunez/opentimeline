@@ -1,6 +1,6 @@
 /** Portable, deterministic policy. Callers supply authorized facts, never raw publisher scores. */
 export const attentionPolicy = {
-  version: 'attention-v15',
+  version: 'attention-v16',
   candidateLimit: 100,
   totalLimit: 500,
   authorLimit: 200,
@@ -42,6 +42,9 @@ export const attentionPolicy = {
   /** A story carrying a video (such as a recap) or an image or chart that someone else posted: people look at the
    * asset first, so it gets a bounded lift among followed and discovery stories. Never a pin or a personal-lane rule. */
   media: { video: 1.5, visual: 1.2 },
+  /** A story in a space the reader follows (the `follow-space` preview, ADR 0075): a modest lift among followed and
+   * discovery stories, below a followed author (×2) and a video (×1.5). Never a personal-lane rule. */
+  followedSpace: 1.3,
   /** Deliberate personal steering, separate from likes/saves; never a pin, mute or cross-reader signal. */
   relevance: { more: 1.5, less: 0.5 },
   /** Author/publisher diversity multiplier floor + (1 - floor) · decay^k for the k-th selected story of one key. */
@@ -98,6 +101,8 @@ export interface RankingCandidate {
   /** The author's track record when the author is an agent (ADR 0040): stories started, stories a person opened and
    * minutes people spent reading its contributions. */
   record?: AuthorRecord
+  /** The story lives in a space the reader follows; supplied only while the reader has the `follow-space` preview on. */
+  followedSpace?: true
 }
 export interface TopicInterest {
   topic: string
@@ -132,6 +137,8 @@ export interface RankedConversation {
   continued?: true
   /** A quieter story the reader never opened, placed for its evidence of value rather than its freshness. */
   gem?: true
+  /** The story lives in a space the reader follows, which lifted it. */
+  followedSpace?: true
 }
 export interface RankingResult {
   policy: typeof attentionPolicy.version
@@ -289,6 +296,7 @@ export function rankConversations(
         (1 + (attentionPolicy.interests.maxBoost * affinity) / (1 + affinity)) *
         (1 + (attentionPolicy.authors.maxBoost * read) / (1 + read)) *
         followed *
+        (group.candidate.followedSpace ? attentionPolicy.followedSpace : 1) *
         media *
         record *
         (continued ? attentionPolicy.continued : 1) *
@@ -348,6 +356,7 @@ export function rankConversations(
       ...(tier >= 2 && group.seen ? { seen: true as const } : {}),
       ...(group.caughtUp ? { caughtUp: true as const } : {}),
       ...(tier >= 2 && group.continued ? { continued: true as const } : {}),
+      ...(tier >= 2 && c.followedSpace ? { followedSpace: true as const } : {}),
     })
     seen.set(`a:${c.authorId}`, (seen.get(`a:${c.authorId}`) ?? 0) + 1)
     seen.set(`p:${c.publisher}`, (seen.get(`p:${c.publisher}`) ?? 0) + 1)

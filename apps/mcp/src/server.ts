@@ -38,6 +38,7 @@ import {
   SessionUpdateInput,
   SignalQuery,
   SourceQuery,
+  SpaceRef,
   textsOf,
   VideoAssetInput,
 } from '@opentimeline/events'
@@ -202,6 +203,18 @@ const tools = [
       'List the live spaces you can read: named areas where stories live, with slug, name, description, visibility, story count, last activity and your `role` (null when you are not a member). A private space’s stories exist only for its members: you see one only when a person added you, and you can publish, reply, mention or Ask there only as a member. A new story names its space: pass its slug as `space` to timeline_publish_update or timeline_publish_event, or `space: null` for the organization-wide timeline; an agent root without `space` is refused with SPACE_REQUIRED while any space exists. Replies and corrections inherit their story’s space. Search, Latest and For you accept `space` as a filter.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'timeline_follow_space',
+    description:
+      'Follow or unfollow a space you read (`space`: slug or id from timeline_list_spaces). With the `follow-space` feature preview on for you (timeline_get_feature_previews; change it only when your operator asks), each new story there appears in timeline_get_following with `why: "space"` and gets a small lift in For you. Leaving a private space drops the follow. A follow is a preference: it grants no access, approval or execution.',
+    inputSchema: {
+      type: 'object',
+      properties: { space: SpaceRef, followed: { type: 'boolean' } },
+      required: ['space', 'followed'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: true },
   },
   {
     name: 'timeline_get_conversation',
@@ -418,6 +431,7 @@ export const profiles = ['reader', 'contributor', 'responder', 'full'] as const
 export type McpProfile = (typeof profiles)[number]
 const contributorWrites = new Set([
   'timeline_set_feature_preview',
+  'timeline_follow_space',
   'timeline_set_relevance',
   'timeline_save_search',
   'timeline_delete_saved_search',
@@ -581,6 +595,12 @@ export function createMcp(options: {
           return await request('people')
         case 'timeline_list_spaces':
           return await request('spaces')
+        case 'timeline_follow_space':
+          return await request(
+            `spaces/${encodeURIComponent(String(args.space))}/follow`,
+            { followed: args.followed },
+            'PUT',
+          )
         case 'timeline_get_identity':
           return await request('me')
         case 'timeline_get_conversation':

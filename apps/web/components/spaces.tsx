@@ -2,15 +2,16 @@
 import {
   credentialAllows,
   type EventSpace,
+  featurePreviewState,
   type Person,
   type Principal,
   type Space,
   type SpaceMember,
   spaceSlug,
 } from '@opentimeline/events'
-import { Layers3, Lock, Plus, X } from 'lucide-react'
+import { Check, Layers3, Lock, Plus, X } from 'lucide-react'
 import Image from 'next/image'
-import { type CSSProperties, useEffect, useId, useState } from 'react'
+import { type CSSProperties, type ReactNode, useEffect, useId, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -18,6 +19,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { Input, NativeSelect, Textarea } from '@/components/ui/input'
 import { avatarIdentity } from '@/lib/avatar'
 import { clientApi } from '@/lib/client-api'
+import { recordPreviewUse } from '@/lib/preview-usage'
 import { routes } from '@/lib/routes'
 import { EventTime } from './event-time'
 import { PersonAvatar } from './person-avatar'
@@ -77,8 +79,49 @@ export function SpaceChip({ space, className = '' }: { space: EventSpace; classN
   )
 }
 
+/**
+ * Follow a space (the `follow-space` preview, ADR 0075): new stories there reach Following and lift in For you. Shown
+ * only to readers with the preview on, for spaces they read.
+ */
+export function FollowSpaceButton({ space }: { space: Pick<Space, 'id' | 'name' | 'followed'> }) {
+  const [followed, setFollowed] = useState(space.followed),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('')
+  return (
+    <span className="space-follow">
+      <Button
+        size="sm"
+        variant={followed ? 'outline' : 'solid'}
+        aria-pressed={followed}
+        aria-label={`${followed ? 'Following' : 'Follow'} ${space.name}`}
+        loading={busy}
+        onClick={async () => {
+          setBusy(true)
+          setError('')
+          try {
+            setFollowed((await clientApi<Space>(`spaces/${space.id}/follow`, 'PUT', { followed: !followed })).followed)
+            recordPreviewUse('follow-space')
+          } catch (cause) {
+            setError(cause instanceof Error ? cause.message : 'Could not change following. Try again.')
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        {followed && <Check size={14} aria-hidden="true" />}
+        {followed ? 'Following' : 'Follow'}
+      </Button>
+      {error && (
+        <span className="form-error" role="alert">
+          {error}
+        </span>
+      )}
+    </span>
+  )
+}
+
 /** A space page's heading: what the space is for, who reads it and how much lives there. */
-export function SpaceHeader({ space }: { space: Space }) {
+export function SpaceHeader({ space, actions }: { space: Space; actions?: ReactNode }) {
   return (
     <header className="space-header">
       <SpaceMark space={space} large />
@@ -101,6 +144,7 @@ export function SpaceHeader({ space }: { space: Space }) {
           <a href={routes.view('spaces')}>All spaces</a>
         </span>
       </div>
+      {actions && <div className="space-header-actions">{actions}</div>}
     </header>
   )
 }
@@ -311,6 +355,8 @@ export function SpacesPage({ principal, spaces }: { principal: Principal; spaces
   // People arrange spaces; agents name one when they start a story.
   const canCreate =
     principal.actor.kind === 'human' && principal.actor.role !== 'reader' && credentialAllows(principal, 'participate')
+  const canFollow =
+    featurePreviewState(principal.featurePreviews)['follow-space'] && credentialAllows(principal, 'participate')
   return (
     <div className="directory-page">
       <div className="directory-toolbar">
@@ -354,6 +400,7 @@ export function SpacesPage({ principal, spaces }: { principal: Principal; spaces
                   </>
                 )}
               </span>
+              {canFollow && readable(space) && <FollowSpaceButton space={space} />}
             </div>
           </Card>
         ))}

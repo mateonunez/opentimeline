@@ -188,7 +188,7 @@ export function pruneUnusedAskContexts(pool: pg.Pool) {
   })
 }
 /** What a retired agent leaves open is closed (ADR 0062): Asks waiting on it are cancelled with `TARGET_RETIRED`, its
- * notifications are removed and it stops following stories. Idempotent; `actorId` limits it to one agent. */
+ * notifications are removed and it stops following stories and spaces. Idempotent; `actorId` limits it to one agent. */
 export async function closeRetired(db: pg.Pool | pg.PoolClient, organizationId?: string, actorId?: string) {
   const scope = `SELECT organization_id,actor_id FROM memberships WHERE retired_at IS NOT NULL
     AND ($1::uuid IS NULL OR organization_id=$1) AND ($2::uuid IS NULL OR actor_id=$2)`
@@ -205,6 +205,10 @@ export async function closeRetired(db: pg.Pool | pg.PoolClient, organizationId?:
     `UPDATE conversation_states c SET subscribed=false WHERE c.subscribed AND (c.organization_id,c.actor_id) IN (${scope})`,
     [organizationId ?? null, actorId ?? null],
   )
+  await db.query(`DELETE FROM space_follows f WHERE (f.organization_id,f.actor_id) IN (${scope})`, [
+    organizationId ?? null,
+    actorId ?? null,
+  ])
   return { asks: asks.rowCount ?? 0, notifications: notifications.rowCount ?? 0, follows: follows.rowCount ?? 0 }
 }
 /** Agents with no live credential and no activity (seen, credential or contribution) for `days` are retired (ADR 0062):

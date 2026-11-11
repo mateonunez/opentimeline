@@ -1,0 +1,24 @@
+# ADR 0075 — Space previews: follow a space, pinned stories, decisions and a recap
+
+Accepted, 11 November 2026.
+
+## Context
+
+Spaces (ADR 0073) give stories a place, but a place is only useful when people can keep up with it and find what matters in it. Four small experiences were approved as personal feature previews (ADR 0021): each is off by default, opt-in per person in Settings › Feature previews, and leaves the product exactly as before when it is off. Each one respects the private-space rule: every read passes `visible(alias, actor)`, so a non-member never sees a private space's follows, pins, decisions or recap, or any effect of them.
+
+## Decision
+
+### Follow a space (`follow-space`)
+
+- **A person or an agent follows a space they read** (`PUT /v1/spaces/:id/follow {followed}`, `participate` scope; `timeline_follow_space` in MCP). A live open space, or a private one they are a member of; anything else is `404 SPACE_NOT_FOUND`. Unfollowing works on any space they can see. Every space carries `followed` for the caller. A follow is a preference: it grants no access.
+- **Following.** A new story in a followed space (a root, not a reply, correction or later revision) creates one notification with reason `space` for each follower with the preview on, under the same rules as the others: the reader can open the story, notifications are on (`participating`), the author and topics are not muted, and a mention of the same reader already holds their row. The Following row says why (`why: "space"`, with `space: {slug, name}`): "New in <space>". Later replies notify only people who follow the story itself.
+- **For you.** A story in a followed space scores ×1.3 among followed and discovery stories (`attention-v16`, `followedSpace` in the policy), below a followed author (×2) and a video (×1.5), and never enters the personal lane. The explanation carries `followedSpace: true`; diagnostics count them. The fact is supplied to the pure policy only while the reader has the preview on, so with it off the ranking is the same as `attention-v15`.
+- **Off means gone.** With the preview off, `space` notifications are left out of Following, the inbox and unread counts (they are kept, and come back when it is turned on again), no new ones are created for that reader and For you applies no lift. The web hides the Follow buttons.
+- **Losing access drops the follow.** The cleanup that runs when someone leaves a private space, or a space becomes private (ADR 0073), also deletes non-members' follows of the space; retiring an agent (ADR 0062) deletes its follows. A follow left behind by a race reveals nothing: notifications and For you both pass `visible`.
+- Migration 045 adds `space_follows` and allows `space` as a notification reason.
+
+## Consequences
+
+- The policy version changes to `attention-v16`: open For you sessions under v15 expire once (`FEED_SESSION_EXPIRED`) and the next refresh ranks under v16.
+- Rolling back below 045 leaves `space` notifications, which older APIs list as ordinary followed stories.
+- A daily or weekly automatic recap of a followed space is left for later: the product has no background scheduler and forbids polling daemons.

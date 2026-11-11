@@ -85,7 +85,7 @@ test('stdio MCP uses its dedicated token file and shares the authenticated API c
     await assert.rejects(checkClient(checkedConfig), /Organization differs/)
     await writeFile(join(directory, 'identity.json'), JSON.stringify({ actorId: actor, organizationId: org }))
     const listed = await client.listTools()
-    assert.equal(listed.tools.length, 46)
+    assert.equal(listed.tools.length, 47)
     for (const name of ['timeline_get_identity', 'timeline_publish_update', 'timeline_get_inbox_status'])
       assert.ok(listed.tools.some((tool) => tool.name === name))
     const parse = (response: Awaited<ReturnType<typeof client.callTool>>) => {
@@ -188,7 +188,7 @@ test('stdio MCP uses its dedicated token file and shares the authenticated API c
     const feed = parse(await client.callTool({ name: 'timeline_list_events', arguments: { limit: 10 } }))
     assert.equal(feed.items[0].id, payload.id)
     const ranked = parse(await client.callTool({ name: 'timeline_get_feed', arguments: { limit: 1 } }))
-    assert.equal(ranked.ranking.policy, 'attention-v15')
+    assert.equal(ranked.ranking.policy, 'attention-v16')
     const rankedHttp = await app.inject({
       url: `/v1/feed?session=${ranked.ranking.sessionId}&limit=1`,
       headers: { authorization: `Bearer ${token}` },

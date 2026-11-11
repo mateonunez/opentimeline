@@ -20,7 +20,7 @@ const settings = {
   secretAccessKey: env.TEST_S3_SECRET_ACCESS_KEY ?? '',
 }
 
-test('a real bucket stores, sizes, streams and removes assets, with videos in their own bucket (ADR 0071)', {
+test('a real bucket stores, sizes, streams and removes assets, with videos in their own bucket (ADR 0072)', {
   skip: !endpoint && 'set TEST_S3_ENDPOINT to run against a bucket',
 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'timeline-s3-'))

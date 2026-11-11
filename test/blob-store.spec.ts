@@ -137,7 +137,7 @@ test('the S3 store reads a video size with HEAD and its ranges with an unsigned 
   assert.doesNotMatch(calls[1].signed, /range/)
 })
 
-test('a routed store sends video keys to the video store and every other key to the asset store (ADR 0071)', async () => {
+test('a routed store sends video keys to the video store and every other key to the asset store (ADR 0072)', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'timeline-routes-'))
   try {
     const assets = fileStore(join(dir, 'assets')),

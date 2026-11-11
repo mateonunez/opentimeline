@@ -196,7 +196,7 @@ export function s3Store(config: S3Config, request: typeof fetch = fetch): BlobSt
   }
 }
 
-/** The store for each asset class (ADR 0071): videos may live apart from images and artifacts, in their own bucket. */
+/** The store for each asset class (ADR 0072): videos may live apart from images and artifacts, in their own bucket. */
 export interface AssetStores {
   assets: BlobStore
   videos: BlobStore

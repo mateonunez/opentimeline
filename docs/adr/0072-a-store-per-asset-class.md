@@ -1,4 +1,4 @@
-# ADR 0071 — A store per asset class: videos may have their own bucket
+# ADR 0072 — A store per asset class: videos may have their own bucket
 
 Accepted locally, 11 November 2026.
 

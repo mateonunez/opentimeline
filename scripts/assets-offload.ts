@@ -17,7 +17,7 @@ import pg from 'pg'
  * Moves image and artifact bytes written before ADR 0066 from PostgreSQL to the asset store, a batch at a time. Each
  * object is read back and compared by checksum before its row lets go of the bytes, so an interrupted run loses
  * nothing and a second run continues where it stopped. With a remote store, videos move too (ADR 0068): from the
- * media directory to the store, checked by size, then removed locally. With a separate video store (ADR 0071), that
+ * media directory to the store, checked by size, then removed locally. With a separate video store (ADR 0072), that
  * store decides: videos kept in the media directory stay put.
  */
 export async function offloadAssets(

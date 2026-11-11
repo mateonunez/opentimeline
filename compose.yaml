@@ -13,7 +13,7 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
-  # Optional S3-compatible storage for trying the s3 asset store (ADR 0071): `docker compose --profile minio up -d minio minio-init`.
+  # Optional S3-compatible storage for trying the s3 asset store (ADR 0072): `docker compose --profile minio up -d minio minio-init`.
   # MinIO no longer publishes its own images; this is the community build of the same server, which includes `mc`.
   minio:
     image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z

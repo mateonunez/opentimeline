@@ -11,7 +11,7 @@ import type {
 } from '@opentimeline/events'
 import { credentialAllows, featurePreviewState } from '@opentimeline/events'
 import { ArrowUpRight, Bookmark, Heart, MessageCircle, RefreshCw, Search, Trash2, VolumeX, X } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Button, ButtonGroup } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { includeAskAnswers, refreshAskReplies } from '@/lib/ask-replies'
@@ -146,10 +146,13 @@ export function LiveTimeline({
   const view = initialView
   const feedView = ['home', 'latest', 'following', 'saved', 'space'].includes(initialView)
   // A space's page (ADR 0073) is its Latest, with the space's heading and a composer that starts stories there.
-  const listedSpace = view === 'space' ? initialSpaces.find((s) => s.slug === initialSearchFilters.space) : undefined
-  // Stories the viewer starts here count at once, without a reload.
+  // Edits, member changes and stories the viewer starts here show at once, without a reload.
+  const [listedSpace, setListedSpace] = useState(() =>
+    view === 'space' ? initialSpaces.find((s) => s.slug === initialSearchFilters.space) : undefined,
+  )
   const [ownStories, setOwnStories] = useState(0)
   const space = listedSpace && { ...listedSpace, stories: listedSpace.stories + ownStories }
+  const countSpaceMembers = useCallback((members: number) => setListedSpace((s) => s && { ...s, members }), [])
   // Only spaces whose stories the viewer reads are offered for posting and filtering (ADR 0073).
   const readableSpaces = initialSpaces.filter(readable)
   // An administrator outside a private space sees its members, never a feed for it.
@@ -733,7 +736,7 @@ export function LiveTimeline({
       <AppSidebar
         principal={principal}
         active={active}
-        spaces={initialSpaces}
+        spaces={initialSpaces.map((s) => (s.id === listedSpace?.id ? listedSpace : s))}
         activeSpace={space?.slug}
         onError={setError}
         onCompose={(e) => {
@@ -803,8 +806,23 @@ export function LiveTimeline({
                         credentialAllows(principal, 'participate') &&
                         !locked && <FollowSpaceButton space={space} />
                       }
+                      editable={space.manageable && credentialAllows(principal, 'participate')}
+                      archivable={
+                        principal.actor.kind === 'human' &&
+                        ['owner', 'admin'].includes(principal.actor.role) &&
+                        credentialAllows(principal, 'participate')
+                      }
+                      onSaved={(saved) => {
+                        // An administrator who opened a private space they did not read now reads its stories.
+                        if (locked && readable(saved)) return location.reload()
+                        // The saved space counts every story, the viewer's new ones included.
+                        setListedSpace(saved)
+                        setOwnStories(0)
+                      }}
                     />
-                    {space.visibility === 'private' && <SpaceMembers space={space} people={people} />}
+                    {space.visibility === 'private' && (
+                      <SpaceMembers space={space} people={people} onCount={countSpaceMembers} />
+                    )}
                     {locked && (
                       <p className="space-locked">
                         Only members read this private space’s stories. Add yourself to read them.

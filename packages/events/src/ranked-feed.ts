@@ -253,8 +253,8 @@ export function createRankedFeed(
             throw new TimelineError('INVALID_FEED_CURSOR', 'Use the ordinal returned by this session.')
         } else {
           const boundary = await db.query(
-            'SELECT COALESCE(max(sequence),0)::text AS cutoff FROM events WHERE organization_id=$1',
-            [p.organization.id],
+            `SELECT COALESCE(max(e.sequence),0)::text AS cutoff FROM events e WHERE e.organization_id=$1 AND ${visible('e', '$2')}`,
+            [p.organization.id, p.actor.id],
           )
           const cutoff = boundary.rows[0].cutoff as string
           const since = new Date(Date.now() - policy.windowDays * 86400000).toISOString()

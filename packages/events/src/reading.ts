@@ -256,8 +256,8 @@ export function createReading(
         }
         if (asof === undefined && q) {
           const newest = await pool.query(
-            'SELECT created_at FROM events WHERE organization_id=$1 ORDER BY sequence DESC LIMIT 1',
-            [p.organization.id],
+            `SELECT e.created_at FROM events e WHERE e.organization_id=$1 AND ${inSpace('e', '$2')} ORDER BY e.sequence DESC LIMIT 1`,
+            [p.organization.id, p.actor.id],
           )
           asof = newest.rowCount ? (newest.rows[0].created_at as Date).getTime() : Date.now()
         }
@@ -512,8 +512,8 @@ export function createReading(
           [p.organization.id, p.actor.id],
         )
         const latest = await pool.query(
-          'SELECT COALESCE(max(sequence),0)::text AS sequence FROM events WHERE organization_id=$1',
-          [p.organization.id],
+          `SELECT COALESCE(max(e.sequence),0)::text AS sequence FROM events e WHERE e.organization_id=$1 AND ${inSpace('e', '$2')}`,
+          [p.organization.id, p.actor.id],
         )
         const since = query.since ?? checkpoint.rows[0]?.sequence ?? '0',
           snapshot = query.snapshot ?? latest.rows[0].sequence
@@ -559,7 +559,7 @@ export function createReading(
         sequence(through)
         const result = await pool.query(
           `INSERT INTO reading_checkpoints(organization_id,actor_id,sequence)
-        SELECT $1,$2,$3 WHERE $3::bigint<=COALESCE((SELECT max(sequence) FROM events WHERE organization_id=$1),0)
+        SELECT $1,$2,$3 WHERE $3::bigint<=COALESCE((SELECT max(e.sequence) FROM events e WHERE e.organization_id=$1 AND ${inSpace('e', '$2')}),0)
         ON CONFLICT(organization_id,actor_id) DO UPDATE SET sequence=GREATEST(reading_checkpoints.sequence,EXCLUDED.sequence),updated_at=now()
         RETURNING sequence,updated_at`,
           [p.organization.id, p.actor.id, through],

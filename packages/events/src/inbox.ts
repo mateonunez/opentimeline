@@ -14,6 +14,9 @@ import {
 } from './schema.ts'
 import { type Core, event, followingWindow, select, visible } from './service-core.ts'
 
+/** SQL over a notification `n` for reader `$2`: its event is one they can read (ADR 0073), so counts match the lists. */
+const readable = `EXISTS(SELECT 1 FROM events ve WHERE ve.organization_id=n.organization_id AND ve.id=n.event_id AND ${visible('ve', '$2')})`
+
 export function createInbox({ pool, getRaw }: Core) {
   return {
     conversation: (p: Principal, id: string) =>
@@ -99,7 +102,7 @@ export function createInbox({ pool, getRaw }: Core) {
       attempt(async (): Promise<InboxStatus> => {
         const digest = await readerDigest(pool, p)
         const unread = (held: boolean) =>
-          `SELECT count(*) FROM (SELECT 1 FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${held ? 'NOT ' : ''}${delivered('$3')} LIMIT 100) r`
+          `SELECT count(*) FROM (SELECT 1 FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable} AND ${held ? 'NOT ' : ''}${delivered('$3')} LIMIT 100) r`
         const r = await pool.query(
           `SELECT (${unread(false)})::int AS unread${digest ? `,(${unread(true)})::int AS waiting` : ''}`,
           [p.organization.id, p.actor.id, digest?.last ?? null],
@@ -125,7 +128,7 @@ export function createInbox({ pool, getRaw }: Core) {
           [p.organization.id, p.actor.id, cursor ?? '9223372036854775807'],
         )
         const count = await pool.query(
-          'SELECT count(*)::int AS n FROM notifications WHERE organization_id=$1 AND actor_id=$2 AND read_at IS NULL',
+          `SELECT count(*)::int AS n FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable}`,
           [p.organization.id, p.actor.id],
         )
         const items = r.rows.slice(0, 25).map((row) => ({
@@ -232,7 +235,7 @@ export function createInbox({ pool, getRaw }: Core) {
           pool.query(
             `SELECT count(*) FILTER (WHERE ${delivered('$3')})::int AS unread,
               count(DISTINCT n.conversation_id) FILTER (WHERE n.created_at>=$4::timestamptz AND n.created_at<$3::timestamptz)::int AS arrived
-            FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL`,
+            FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable}`,
             [p.organization.id, p.actor.id, digest?.last ?? null, digest?.previous ?? null],
           ),
         ])

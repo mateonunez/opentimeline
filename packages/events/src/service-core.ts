@@ -75,10 +75,13 @@ export function person(row: pg.QueryResultRow): Person {
     ...(typeof row.followed === 'boolean' ? { followed: row.followed } : {}),
   }
 }
-export const askColumn = `(SELECT jsonb_build_object('id',q.id,'targetActorId',q.target_actor_id,'requesterActorId',q.requester_actor_id,
+/** An event's Ask as `actor` sees it: selected sources it cannot read are left out (ADR 0073). */
+export function askColumn(actor: string) {
+  return `(SELECT jsonb_build_object('id',q.id,'targetActorId',q.target_actor_id,'requesterActorId',q.requester_actor_id,
  'state',CASE WHEN q.state IN ('queued','claimed') AND q.expires_at<=now() THEN 'failed' ELSE q.state END,
  'responseId',CASE WHEN q.state='answered' THEN q.reply_id ELSE NULL END,
- 'errorCode',CASE WHEN q.state IN ('queued','claimed') AND q.expires_at<=now() THEN 'ASK_EXPIRED' ELSE q.error_code END) || CASE WHEN cardinality(q.source_event_ids)>0 THEN jsonb_build_object('sourceEventIds',q.source_event_ids) ELSE '{}'::jsonb END
+ 'errorCode',CASE WHEN q.state IN ('queued','claimed') AND q.expires_at<=now() THEN 'ASK_EXPIRED' ELSE q.error_code END) || COALESCE((SELECT jsonb_build_object('sourceEventIds',array_agg(s)) FROM unnest(q.source_event_ids) s
+   WHERE EXISTS(SELECT 1 FROM events se WHERE se.organization_id=q.organization_id AND se.id=s AND ${visible('se', actor)}) HAVING count(*)>0),'{}'::jsonb)
  || CASE WHEN q.job IS NOT NULL THEN jsonb_build_object('job',q.job) ELSE '{}'::jsonb END
  || CASE WHEN q.state='claimed' AND q.progress IS NOT NULL THEN jsonb_build_object('progress',q.progress) ELSE '{}'::jsonb END
  || CASE WHEN cardinality(q.options)>0 THEN jsonb_build_object('options',q.options) ELSE '{}'::jsonb END
@@ -93,6 +96,7 @@ export const askColumn = `(SELECT jsonb_build_object('id',q.id,'targetActorId',q
    WHERE pq.organization_id=q.organization_id AND pe.parent_id=q.question_id AND pq.requester_actor_id=q.target_actor_id
      AND cardinality(pq.options)>0 HAVING count(*)>0),'{}'::jsonb)
  FROM ask_requests q WHERE q.organization_id=e.organization_id AND q.question_id=e.id) AS ask`
+}
 /**
  * Private spaces (ADR 0073, phase 2): the one rule every read applies. An event is visible to an actor when it lives in
  * no space, in an open space, or in a private space that actor is a member of; otherwise it does not exist for them,
@@ -108,7 +112,7 @@ export const visible = (alias: string, actor: string) =>
 /** The event's space as `{id,slug,name,visibility}`, or null (ADR 0073). */
 export const spaceColumn = `(SELECT jsonb_build_object('id',sp.id,'slug',sp.slug,'name',sp.name,'visibility',sp.visibility) FROM spaces sp
  WHERE sp.organization_id=e.organization_id AND sp.id=e.space_id) AS space`
-export const select = `SELECT e.*, ${identityColumns}, ${askColumn},
+export const select = `SELECT e.*, ${identityColumns}, ${askColumn('$2')},
  (SELECT jsonb_build_object('content',r.content,'editor',r.editor,'time',r.created_at)
   FROM event_reading_editions r WHERE r.organization_id=e.organization_id AND r.event_id=e.id AND e.deleted_at IS NULL) AS reading_edition,
  (SELECT context_receipt_id FROM ask_requests q WHERE q.organization_id=e.organization_id AND q.reply_id=e.id AND q.state='answered') AS answer_context_id,

@@ -361,9 +361,9 @@ export function createService(
           throw new TimelineError('INVALID_CURSOR', 'The export window is outside this conversation.')
         // Each page is bounded and uses the existing organization/conversation/sequence index.
         const rows = await pool.query(
-          `SELECT e.*, ${identityColumns}, ${askColumn} FROM events e JOIN memberships m ON m.actor_id=e.actor_id AND m.organization_id=e.organization_id ${identityJoins}
+          `SELECT e.*, ${identityColumns}, ${askColumn('$5')} FROM events e JOIN memberships m ON m.actor_id=e.actor_id AND m.organization_id=e.organization_id ${identityJoins}
            WHERE e.organization_id=$1 AND e.conversation_id=$2 AND e.sequence>$3 AND e.sequence<=$4 ORDER BY e.sequence ASC LIMIT 26`,
-          [p.organization.id, conversationId, query.cursor ?? '0', snapshot],
+          [p.organization.id, conversationId, query.cursor ?? '0', snapshot, p.actor.id],
         )
         const events = rows.rows
           .slice(0, 25)
@@ -521,10 +521,12 @@ export function createService(
             ])
           // Serialize the same client id before checking its hash, including concurrent retries.
           await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`${p.organization.id}:${input.id}`])
-          const prior = await db.query('SELECT actor_id,request_hash FROM events WHERE organization_id=$1 AND id=$2', [
-            p.organization.id,
-            input.id,
-          ])
+          const prior = await db.query(
+            `SELECT e.actor_id,e.request_hash,${visible('e', '$3')} AS visible FROM events e WHERE e.organization_id=$1 AND e.id=$2`,
+            [p.organization.id, input.id, p.actor.id],
+          )
+          // An id taken in a private space the caller cannot read is not found, never a conflict: no existence oracle.
+          if (prior.rowCount && !prior.rows[0].visible) throw new TimelineError('NOT_FOUND', 'Event not found.', 404)
           if (prior.rowCount) {
             if (prior.rows[0].actor_id !== p.actor.id || prior.rows[0].request_hash !== hash)
               throw new TimelineError('ID_CONFLICT', 'This event id already identifies different content.', 409)
@@ -685,9 +687,12 @@ export function createService(
           const selectedAskIds = [...new Set((input.ask?.sourceEventIds ?? []).map((id) => id.toLowerCase()))]
           if (selectedAskIds.length) {
             const support = await db.query(
+              // A private space's source may only be selected by a question in that same space (ADR 0073): its id then
+              // never reaches readers of another story.
               `SELECT e.id FROM events e WHERE e.organization_id=$1 AND e.id=ANY($2::uuid[]) AND e.deleted_at IS NULL
-               AND ${visible('e', '$3')} AND ${visible('e', '$4')} ORDER BY e.id FOR SHARE`,
-              [p.organization.id, selectedAskIds, p.actor.id, input.ask?.targetActorId],
+               AND ${visible('e', '$3')} AND ${visible('e', '$4')}
+               AND (${visible('e', 'NULL::uuid')} OR e.space_id IS NOT DISTINCT FROM $5::uuid) ORDER BY e.id FOR SHARE`,
+              [p.organization.id, selectedAskIds, p.actor.id, input.ask?.targetActorId, spaceId],
             )
             if (support.rowCount !== selectedAskIds.length)
               throw new TimelineError('INVALID_ASK_SOURCE', 'Choose live original contributions in this organization.')

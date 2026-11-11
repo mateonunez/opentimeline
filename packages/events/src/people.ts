@@ -1,5 +1,4 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { isTimeZone } from './digest.ts'
 import { attempt, TimelineError } from './result.ts'
 import {
   deploymentTier,
@@ -326,11 +325,6 @@ export function createPeople({ pool, transaction, audit, getPerson, updateIdenti
         )
         if (actors.rowCount !== input.mutedActors.length || input.mutedTopics.some((t) => !t.trim()))
           throw new TimelineError('INVALID_PREFERENCES', 'Choose organization contributors and meaningful topics.')
-        if (
-          (input.timeZone !== undefined && !isTimeZone(input.timeZone)) ||
-          (input.notificationDelivery === 'digest' && !input.timeZone)
-        )
-          throw new TimelineError('INVALID_PREFERENCES', 'The digest needs an IANA time zone, such as Europe/Rome.')
         const normalized = {
           ...input,
           mutedActors: [...new Set(input.mutedActors.map((id) => id.toLowerCase()))],
@@ -346,7 +340,7 @@ export function createPeople({ pool, transaction, audit, getPerson, updateIdenti
           return db.query(
             `WITH updated AS (
             UPDATE memberships SET preferences=jsonb_strip_nulls(jsonb_build_object('readingSignals',preferences->'readingSignals',
-              'notificationDelivery',preferences->'notificationDelivery','timeZone',preferences->'timeZone','keyboardLayout',preferences->'keyboardLayout'))||$3::jsonb
+              'keyboardLayout',preferences->'keyboardLayout'))||$3::jsonb
             WHERE organization_id=$1 AND actor_id=$2 RETURNING preferences
           ), stories AS (
             DELETE FROM reading_engagement WHERE organization_id=$1 AND actor_id=$2

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { featurePreviewState, type Role } from '@opentimeline/events'
+import type { Role } from '@opentimeline/events'
 import { migrate } from '@opentimeline/events/database'
 import { retireIdleAgents } from '@opentimeline/events/service'
 import pg from 'pg'
@@ -617,7 +617,7 @@ test('agent identity is administrator-managed, tenant-scoped and captured immuta
   await pool.query('UPDATE events SET provenance=NULL WHERE organization_id=$1 AND id=$2', [owner.org, payload.id])
   assert.equal((await app.inject({ url: `/v1/events/${payload.id}`, headers })).json().provenance, null)
   await migrate(pool)
-  assert.equal((await pool.query('SELECT version FROM schema_migrations ORDER BY version')).rows.length, 43)
+  assert.equal((await pool.query('SELECT version FROM schema_migrations ORDER BY version')).rows.length, 44)
 })
 
 test('verified external sign-ins bind only invited human accounts and keep membership roles authoritative', async () => {
@@ -1207,35 +1207,11 @@ test('explicit mentions, read positions and acknowledgements retain separate sem
     400,
   )
 })
-test('the preview catalog lists only current previews, rejects other keys and counts use of an enabled one', async () => {
-  const owner = await identity(),
-    peer = await identity('member', owner.org)
-  const off = featurePreviewState()
-  assert.deepEqual((await app.inject({ url: '/v1/feature-previews', headers: owner.headers })).json(), off)
-  assert.deepEqual((await app.inject({ url: '/v1/me', headers: owner.headers })).json().featurePreviews, off)
-  const on = await app.inject({
-    method: 'PUT',
-    url: '/v1/feature-previews',
-    headers: owner.headers,
-    payload: { key: 'digest', enabled: true },
-  })
-  assert.equal(on.statusCode, 200)
-  assert.equal(on.json().digest, true)
-  assert.equal((await app.inject({ url: '/v1/me', headers: owner.headers })).json().featurePreviews.digest, true)
-  assert.equal(
-    (await app.inject({ url: '/v1/me', headers: peer.headers })).json().featurePreviews.digest,
-    false,
-    'a preview is one actor’s choice',
-  )
-  const frame = await app.inject({
-    method: 'PUT',
-    url: '/v1/feature-previews',
-    headers: owner.headers,
-    payload: { key: 'story-in-feed', enabled: true },
-  })
-  assert.equal(frame.statusCode, 200)
-  assert.deepEqual(frame.json(), { ...off, digest: true, 'story-in-feed': true }, 'one key changes, the others stay')
-  // Graduated previews (ADR 0045, ADR 0058) are unknown keys now, like any other.
+test('between trials the preview catalog is empty and every key is unknown', async () => {
+  const owner = await identity()
+  assert.deepEqual((await app.inject({ url: '/v1/feature-previews', headers: owner.headers })).json(), {})
+  assert.deepEqual((await app.inject({ url: '/v1/me', headers: owner.headers })).json().featurePreviews, {})
+  // Graduated and removed previews (ADR 0045, ADR 0058, ADR 0074) are unknown keys now, like any other.
   for (const key of [
     'unknown',
     'reading-editions',
@@ -1244,6 +1220,9 @@ test('the preview catalog lists only current previews, rejects other keys and co
     'keyboard-triage',
     'ask-anywhere',
     'leaderboard',
+    'digest',
+    'reading-lab',
+    'story-in-feed',
   ]) {
     for (const [url, payload] of [
       ['/v1/feature-previews', { key, enabled: true }],
@@ -1259,31 +1238,25 @@ test('the preview catalog lists only current previews, rejects other keys and co
       assert.equal(response.json().error.code, 'INVALID_INPUT')
     }
   }
-  const use = (who: typeof owner) =>
-    app.inject({
-      method: 'POST',
-      url: '/v1/feature-previews/usage',
-      headers: who.headers,
-      payload: { key: 'reading-lab' },
-    })
-  const uses = async () =>
-    (
-      await pool.query('SELECT actor_id,uses FROM feature_preview_usage WHERE organization_id=$1 ORDER BY actor_id', [
-        owner.org,
-      ])
-    ).rows
-  assert.equal((await use(owner)).statusCode, 200)
-  assert.deepEqual(await uses(), [], 'a preview that is off records nothing')
-  await app.inject({
-    method: 'PUT',
-    url: '/v1/feature-previews',
-    headers: owner.headers,
-    payload: { key: 'reading-lab', enabled: true },
-  })
-  await use(owner)
-  await use(owner)
-  await use(peer)
-  assert.deepEqual(await uses(), [{ actor_id: owner.id, uses: 2 }], 'only the reader who turned it on is counted')
+})
+test('the removed digest leaves no delivery preference behind (ADR 0074)', async () => {
+  const owner = await identity()
+  const put = (payload: object) =>
+    app.inject({ method: 'PUT', url: '/v1/preferences', headers: owner.headers, payload })
+  const prefs = { notifications: 'participating', mutedActors: [], mutedTopics: [] }
+  assert.equal((await put({ ...prefs, notificationDelivery: 'digest', timeZone: 'Europe/Rome' })).statusCode, 400)
+  // A reader who chose the digest before its removal: migration 044 forgets the choice and keeps the rest.
+  await pool.query(
+    `UPDATE memberships SET preferences=preferences||'{"notificationDelivery":"digest","timeZone":"Europe/Rome","keyboardLayout":"colemak"}' WHERE actor_id=$1`,
+    [owner.id],
+  )
+  await pool.query(
+    await readFile(new URL('../packages/events/migrations/044-drop-digest-preferences.sql', import.meta.url), 'utf8'),
+  )
+  const stored = (await app.inject({ url: '/v1/preferences', headers: owner.headers })).json()
+  assert.equal('notificationDelivery' in stored || 'timeZone' in stored, false)
+  assert.equal(stored.keyboardLayout, 'colemak')
+  assert.equal((await put(stored)).statusCode, 200, 'a client that echoes its preferences back can still save')
 })
 test('personal mutes affect the feed and future inbox, never direct access or saved posts', async () => {
   const owner = await identity(),

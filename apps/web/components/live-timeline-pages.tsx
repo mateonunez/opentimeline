@@ -130,7 +130,6 @@ export function SettingsPage({
           people={people}
           actorId={principal.actor.id}
           canEdit={credentialAllows(principal, 'participate')}
-          digest={Boolean(principal.featurePreviews?.digest)}
           keyboardTriage
         />
       )}

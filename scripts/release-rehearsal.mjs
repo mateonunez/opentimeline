@@ -535,11 +535,7 @@ try {
     404,
   )
   console.log('Compiled HTTP/MCP attribution, exact retry, reader/admin/tenant guards, images and video passed.')
-  assert.deepEqual(await mcp(readers[0], 'timeline_get_feature_previews'), {
-    'grouped-replies': false,
-    digest: false,
-    'keyboard-triage': false,
-  })
+  assert.deepEqual(await mcp(readers[0], 'timeline_get_feature_previews'), {})
   const selectedEvidence = (
     await api(
       ownerToken,

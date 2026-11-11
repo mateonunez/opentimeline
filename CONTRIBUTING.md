@@ -32,7 +32,7 @@ Some changes need more than `pnpm verify`. The commands, their scope and cleanup
 | Feed queries or self-deployment | `pnpm rehearsal` against loopback PostgreSQL; keep its receipts ignored under `.local`, never benchmark production data |
 | Queries that grow with data (records, search, lists, For you) | `pnpm scale:measure` against a disposable database, before and after ([Measure data growth](docs/release-rehearsal.md#measure-data-growth)) |
 | Pages, before a release | `pnpm ui:check` against a copy of the database |
-| Stylesheets that should not change what renders (moving or regrouping rules) | `pnpm style:snapshot <origin> --out before.json.gz --clock <ISO time>` on a build of main, the same on your build, then `pnpm style:snapshot --diff before.json.gz after.json.gz`: computed styles of every element at 1440 and 390px in both themes must match (against a copy of the database, reset between runs so For you ranks the same) |
+| Stylesheets that should not change what renders (moving or regrouping rules) | `pnpm style:snapshot <origin> --out before.json.gz --clock <ISO time>` on a build of main, the same on your build, then `pnpm style:snapshot --diff before.json.gz after.json.gz`: computed styles of every element at 1440 and 390px in both themes must match (against a copy of the database; For you is left out because it ranks differently on every load) |
 | Compiled images | the container build and `pnpm smoke` |
 
 ## Clean up after yourself

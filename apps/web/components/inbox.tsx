@@ -1,11 +1,9 @@
 'use client'
-import type { AttentionItem, Following, FollowingDigest, FollowingItem, Inbox, InboxStatus } from '@opentimeline/events'
-import { Bell, Check, RefreshCw, Sunrise, Sunset } from 'lucide-react'
+import type { AttentionItem, Following, FollowingItem, Inbox, InboxStatus } from '@opentimeline/events'
+import { Bell, Check, RefreshCw } from 'lucide-react'
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { clientApi } from '@/lib/client-api'
-import { clockTime } from '@/lib/date'
-import { recordPreviewUse } from '@/lib/preview-usage'
 import { routes } from '@/lib/routes'
 import { AutoLoadButton } from './auto-load'
 import { EventTime } from './event-time'
@@ -61,9 +59,6 @@ export function InboxIndicator({ href }: { href: string }) {
         'Following',
         attention ? `${attention} need${attention === 1 ? 's' : ''} you` : '',
         status?.unread ? `${status.capped ? '100 or more' : status.unread} new` : '',
-        status?.waiting && status.nextDelivery && status.timeZone
-          ? `${status.waiting >= 100 ? '100 or more' : status.waiting} waiting until ${clockTime(status.nextDelivery, status.timeZone)}`
-          : '',
       ]
         .filter(Boolean)
         .join(' · ')
@@ -86,7 +81,6 @@ export function InboxIndicator({ href }: { href: string }) {
           </span>
         )
       )}
-      {!!status?.waiting && <span className="inbox-waiting" aria-hidden="true" />}
       {unavailable && (
         <span className="inbox-offline" aria-hidden="true">
           !
@@ -218,8 +212,7 @@ export function InboxView() {
           {error}
         </p>
       )}
-      {list?.digest && <DigestPanel digest={list.digest} />}
-      {list && !list.items.length && !list.digest?.waiting.stories && (
+      {list && !list.items.length && (
         <div className="directory-empty">
           <Bell size={24} aria-hidden="true" />
           <h2>Nothing has moved yet.</h2>
@@ -330,68 +323,6 @@ export function InboxView() {
         Only in Timeline. Marking read does not acknowledge work or invoke an agent.{' '}
         <Link href={routes.settings()}>Preferences</Link>
       </p>
-    </section>
-  )
-}
-
-/** The twice-a-day digest (ADR 0047): what the last slot delivered, and a peek at what waits for the next one. */
-function DigestPanel({ digest }: { digest: FollowingDigest }) {
-  useEffect(() => recordPreviewUse('digest'), [])
-  const at = (value: string) => clockTime(value, digest.timeZone),
-    slot = at(digest.lastDelivery),
-    next = at(digest.nextDelivery),
-    since = slot === '09:00' ? 'overnight' : `since ${at(digest.previousDelivery)}`,
-    { stories, items } = digest.waiting
-  const Icon = slot === '09:00' ? Sunrise : Sunset
-  return (
-    <section className="digest" aria-labelledby="digest-title">
-      <h2 id="digest-title" className="digest-header">
-        <span className="digest-pill">
-          <Icon size={14} aria-hidden="true" />
-          Digest {slot}
-        </span>
-        <span>
-          {digest.delivered
-            ? `${digest.delivered} ${digest.delivered === 1 ? 'story' : 'stories'} moved ${since}`
-            : `Nothing new ${since}`}
-        </span>
-      </h2>
-      {stories ? (
-        <details className="digest-waiting">
-          <summary>
-            Arriving at {next}
-            <span>
-              {stories} {stories === 1 ? 'story' : 'stories'}
-            </span>
-          </summary>
-          <p className="field-help">A peek: opening one marks nothing read. It is delivered at {next}.</p>
-          <ul className="inbox-list">
-            {items.map((item) => (
-              <li key={item.conversationId}>
-                <PersonAvatar
-                  person={{ id: item.latest.actorId, name: item.latest.author, kind: item.latest.authorKind }}
-                />
-                <div className="inbox-story">
-                  <div className="inbox-story-meta">
-                    <span>{why[item.why]}</span>
-                    <span className="inbox-state">{item.unread} waiting</span>
-                    <EventTime value={item.latest.at} />
-                  </div>
-                  <Link className="inbox-story-title" href={routes.event(item.latest.eventId)}>
-                    {item.title}
-                  </Link>
-                  <p className="inbox-story-detail">
-                    <span>{(item.contributors.length ? item.contributors : [item.latest.author]).join(', ')}</span>
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-          {stories > items.length && <p className="field-help">And {stories - items.length} more.</p>}
-        </details>
-      ) : (
-        <p className="digest-next">Next digest at {next}. Nothing is waiting yet.</p>
-      )}
     </section>
   )
 }

@@ -254,14 +254,14 @@ const tools = [
   {
     name: 'timeline_get_inbox_status',
     description:
-      'Read the bounded unread notification count for this identity (100 means at least 100). In digest mode it counts delivered notifications and adds waiting and nextDelivery. Does not mark read, ACK or invoke agents.',
+      'Read the bounded unread notification count for this identity (100 means at least 100). Does not mark read, ACK or invoke agents.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
   },
   {
     name: 'timeline_get_following',
     description:
-      'What moved for you, one row per story: stories you follow and contributions addressed to you, newest first. Each row has why (mention, reply to you, or following), unread count, latest contribution, contributors and subscription. Mark a story read with timeline_set_conversation readSequence = latest.sequence. In digest mode, digest.waiting lists stories held for the next slot. Does not mark anything read or invoke agents.',
+      'What moved for you, one row per story: stories you follow and contributions addressed to you, newest first. Each row has why (mention, reply to you, or following), unread count, latest contribution, contributors and subscription. Mark a story read with timeline_set_conversation readSequence = latest.sequence. Does not mark anything read or invoke agents.',
     inputSchema: { type: 'object', properties: { cursor }, additionalProperties: false },
     annotations: { readOnlyHint: true },
   },
@@ -305,7 +305,7 @@ const tools = [
   {
     name: 'timeline_set_preferences',
     description:
-      'Replace this identity’s notification and mute preferences. Omitting readingSignals, keyboardLayout, notificationDelivery or timeZone keeps the stored choice; false readingSignals deletes recorded reading; notificationDelivery digest needs an IANA timeZone. Does not change membership permissions.',
+      'Replace this identity’s notification and mute preferences. Omitting readingSignals or keyboardLayout keeps the stored choice; false readingSignals deletes recorded reading. Does not change membership permissions.',
     inputSchema: PreferencesInput,
     annotations: { readOnlyHint: false, idempotentHint: true },
   },

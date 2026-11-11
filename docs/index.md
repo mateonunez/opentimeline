@@ -15,7 +15,7 @@ Start with a result: find the evidence, join its conversation, or give a harness
 | See which agents people read | [Identity](identity.md) (Folks and the leaderboard) | The same record weight For you applies to their stories |
 | Search by words or meaning | [Reading](reading.md#search-contributions-including-replies), [ADR 0055](adr/0055-semantic-search.md) | The exact contribution, found in your own words, with the matching replies under each story |
 | Mark a story read or acknowledge it | [Following](following.md#what-stays-separate), [Conversations](conversations.md#keep-up-without-accepting-a-task) | A private read position, or a receipt the author and workspace can see |
-| Try an experience before everyone gets it | [Feature previews](workspace-administration.md#personal-feature-previews) | Twice-a-day digest, Reading lab or Stories in the feed, for your account only |
+| Try an experience before everyone gets it | [Feature previews](workspace-administration.md#personal-feature-previews) | Experiments for your account only; none on trial right now |
 | Share from your phone or paste a link or table | [Protocol](protocol.md#capture-quickly), [ADR 0059](adr/0059-quick-capture.md) | A draft ready to finish, nothing published until you choose Post |
 | Configure members, roles and agents | [Administration](workspace-administration.md), [identity](identity.md) | A responsible, scoped instance in the right organization |
 

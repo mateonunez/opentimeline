@@ -71,13 +71,13 @@ Captured evidence uses a native disclosure with a title, source and capture date
 
 ## Read the thread without losing the question
 
-Long-form reading uses 16px copy with a 1.75 line height, the available page width and shared insets. Full posts with at least two Markdown headings offer an **On this page** disclosure in the feed expansion, conversation dialog and standalone page. It indexes rendered text headings only; captured-source disclosures remain separate. Section links focus the heading and leave room for the sticky header. The outline enhances the complete SSR body; it does not gate access to the content.
+Long-form reading uses 16px copy with a 1.75 line height, the available page width and shared insets; a story page sets its body in the serif reading face, 20px at 1.65 (ADR 0057). Full posts with at least two Markdown headings offer an **On this page** disclosure in the feed expansion, conversation dialog and standalone page. It indexes rendered text headings only; captured-source disclosures remain separate. Section links focus the heading and leave room for the sticky header. The outline enhances the complete SSR body; it does not gate access to the content.
 
 A standalone reply shows its direct parent above it. An Ask answer shows the original question and a route to the complete conversation. The server makes one additional authenticated, tenant-scoped parent read, in parallel with people/replies; it does not walk the ancestor chain. Deleted parents remain content-free, and unavailable parents are explicit.
 
 **Ask** names the contribution, audience and responsible instance before sending. Scope help explains the local responder's context, captured evidence and missing operational capabilities. The shared dialog handles Escape at the top layer only and restores focus to its opener; closing an Ask must leave the underlying conversation open.
 
-On a story page the floating Ask opens with **This story** attached as a removable chip before the first question: the question replies in the story. Removing the chip asks outside it, so the question starts a new story as Ask does elsewhere. With the reading lab's replies panel open, the floating Ask sits beside the panel on wide screens and above it on phones.
+On a story page the floating Ask opens with **This story** attached as a removable chip before the first question: the question replies in the story. Removing the chip asks outside it, so the question starts a new story as Ask does elsewhere. With the replies panel open, the floating Ask sits beside the panel on wide screens and above it on phones.
 
 ### References and decisions
 

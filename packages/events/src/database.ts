@@ -45,6 +45,7 @@ const migrations = [
   [41, '041-faster-similarity.sql'],
   [42, '042-shared-rate-limits.sql'],
   [43, '043-spaces.sql'],
+  [44, '044-drop-digest-preferences.sql'],
 ] as const
 export function database(url = process.env.DATABASE_URL) {
   if (!url) throw new Error('DATABASE_URL is required. Run pnpm local:setup first.')

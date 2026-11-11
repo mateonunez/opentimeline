@@ -352,7 +352,7 @@
 .ask-fab-notice:empty {
   display: none;
 }
-/* Reading lab's replies panel (ADR 0057): Ask moves beside it on wide screens and stays above it on phones. */
+/* The story's replies panel (ADR 0057): Ask moves beside it on wide screens and stays above it on phones. */
 .reading-lab[data-replies="open"] :is(.ask-fab, .ask-fab-notice) {
   z-index: 41;
 }

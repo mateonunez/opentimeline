@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { sidebarSpacesOpen, visibilityChange } from '../apps/web/lib/spaces.ts'
+import { sidebarSpacesOpen, sidebarSpacesSetCookie, visibilityChange } from '../apps/web/lib/spaces.ts'
 
-test('the sidebar spaces list is open on a space page, and elsewhere as last left', () => {
-  assert.equal(sidebarSpacesOpen(null, false), true)
-  assert.equal(sidebarSpacesOpen('expanded', false), true)
-  assert.equal(sidebarSpacesOpen('collapsed', false), false)
-  assert.equal(sidebarSpacesOpen('collapsed', true), true)
+test('the sidebar spaces list stays as the viewer left it, open by default', () => {
+  assert.equal(sidebarSpacesOpen(undefined), true)
+  assert.equal(sidebarSpacesOpen(null), true)
+  assert.equal(sidebarSpacesOpen('expanded'), true)
+  assert.equal(sidebarSpacesOpen('collapsed'), false)
+  assert.equal(sidebarSpacesOpen('anything'), true)
+})
+
+test('the sidebar remembers its spaces list in a site-wide cookie the server reads', () => {
+  assert.equal(
+    sidebarSpacesSetCookie(false),
+    'timeline_sidebar_spaces=collapsed; Path=/; Max-Age=31536000; SameSite=Lax',
+  )
+  assert.match(sidebarSpacesSetCookie(true), /^timeline_sidebar_spaces=expanded;/)
 })
 
 test('switching visibility says who keeps access before it happens', () => {

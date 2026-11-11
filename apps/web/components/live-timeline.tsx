@@ -75,6 +75,7 @@ export function LiveTimeline({
   initialSpaces,
   initialView,
   initialTheme,
+  initialSpacesOpen,
   initialQuery,
   initialPeopleFilter,
   initialProfileId,
@@ -88,6 +89,8 @@ export function LiveTimeline({
   initialSpaces: Space[]
   initialView: string
   initialTheme: 'light' | 'dark'
+  /** Whether the sidebar's spaces list is open, from the viewer's cookie. */
+  initialSpacesOpen: boolean
   initialQuery: string
   initialSearchFilters: {
     authorId: string
@@ -806,6 +809,7 @@ export function LiveTimeline({
         active={active}
         spaces={initialSpaces.map((s) => (s.id === listedSpace?.id ? listedSpace : s))}
         activeSpace={space?.slug}
+        initialSpacesOpen={initialSpacesOpen}
         onError={setError}
         onCompose={(e) => {
           const composer = document.getElementById('compose-home')

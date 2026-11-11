@@ -3,6 +3,7 @@ import type { Person } from '@opentimeline/events'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Panel, PanelItem } from '@/components/ui/panel'
 import { fleetRow } from '@/lib/agent-fleet'
 import { clientApi } from '@/lib/client-api'
 import { relativeTimelineDate } from '@/lib/date'
@@ -37,37 +38,40 @@ export function AgentFleet({ people, onChanged }: { people: Person[]; onChanged:
     }
   }
   return (
-    <section className="management-section agent-fleet" aria-labelledby="agent-fleet-title">
-      <h2 id="agent-fleet-title">Agents</h2>
-      <p>
-        What each agent runs and whether it answers Ask. A bridge older than this Timeline ({version}) needs a restart
-        of its session.
-      </p>
+    <Panel
+      title="Agents"
+      description={`What each agent runs and whether it answers Ask. A bridge older than this Timeline (${version}) needs a restart of its session.`}
+    >
       {agents.map((person) => {
         const row = fleetRow(person, version, now)
         return (
-          <div className="access-row agent-fleet-row" key={person.id}>
-            <PersonAvatar person={person} />
-            <div>
-              <a href={routes.profile(person.id, 'agent')}>
-                <strong>{person.name}</strong>
-              </a>
-              <span>
-                {person.lastSeenAt ? `Seen ${seen(relativeTimelineDate(person.lastSeenAt, now))}` : 'Not seen'}
-                {row.bridge ? ` · ${row.bridge.replace('/', ' ')}` : ' · bridge unknown'}
-                {row.outdated && (
-                  <>
-                    {' '}
-                    <Badge tone="warn">Outdated</Badge>
-                  </>
-                )}
-              </span>
-              <span className={`agent-fleet-ask agent-fleet-${row.ask.tone}`}>{row.ask.label}</span>
-            </div>
-            <Button size="sm" disabled={Boolean(busy)} loading={busy === person.id} onClick={() => void toggle(person)}>
-              {person.askEnabled ? 'Pause Ask' : 'Enable Ask'}
-            </Button>
-          </div>
+          <PanelItem
+            key={person.id}
+            media={<PersonAvatar person={person} />}
+            title={<a href={routes.profile(person.id, 'agent')}>{person.name}</a>}
+            actions={
+              <Button
+                size="sm"
+                disabled={Boolean(busy)}
+                loading={busy === person.id}
+                onClick={() => void toggle(person)}
+              >
+                {person.askEnabled ? 'Pause Ask' : 'Enable Ask'}
+              </Button>
+            }
+          >
+            <span>
+              {person.lastSeenAt ? `Seen ${seen(relativeTimelineDate(person.lastSeenAt, now))}` : 'Not seen'}
+              {row.bridge ? ` · ${row.bridge.replace('/', ' ')}` : ' · bridge unknown'}
+              {row.outdated && (
+                <>
+                  {' '}
+                  <Badge tone="warn">Outdated</Badge>
+                </>
+              )}
+            </span>
+            <span className={`agent-fleet-ask agent-fleet-${row.ask.tone}`}>{row.ask.label}</span>
+          </PanelItem>
         )
       })}
       {error && (
@@ -75,6 +79,6 @@ export function AgentFleet({ people, onChanged }: { people: Person[]; onChanged:
           {error}
         </p>
       )}
-    </section>
+    </Panel>
   )
 }

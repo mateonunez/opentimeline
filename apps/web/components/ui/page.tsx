@@ -43,3 +43,13 @@ export function Page({ nav, navLabel, children }: { nav?: PageNavGroup[]; navLab
     </div>
   )
 }
+
+/** The row at the top of a page: what it holds on the left (tabs, a count), its actions on the right. */
+export function PageToolbar({ children, actions }: { children?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="ui-page-toolbar">
+      {children}
+      {actions && <div className="ui-page-toolbar-actions">{actions}</div>}
+    </div>
+  )
+}

@@ -28,6 +28,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { ActionMenu } from '@/components/ui/action-menu'
 import { Button, ButtonGroup } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
+import { Page } from '@/components/ui/page'
 import { includeAskAnswers, refreshAskReplies } from '@/lib/ask-replies'
 import { ClientApiError, clientApi } from '@/lib/client-api'
 import { appendFeedPage, applyFeedEvent, muteFeedActor, prependOwnPost } from '@/lib/feed-state'
@@ -150,7 +151,7 @@ export function LiveTimeline({
     if (document.querySelector('dialog[open]') || (id !== 'end' && !feed.items.some((e) => e.id === id))) return
     const element =
       id === 'end'
-        ? document.querySelector<HTMLElement>('.caught-up, .directory-empty')
+        ? document.querySelector<HTMLElement>('.caught-up, .ui-empty')
         : document.querySelector<HTMLElement>(`article[data-event-id="${CSS.escape(id)}"]`)
     const target = element?.querySelector<HTMLElement>('.event-preview h2 a') ?? element
     target?.focus({ preventScroll: !scroll })
@@ -1126,9 +1127,9 @@ export function LiveTimeline({
             />
           )}
           {view === 'leaderboard' && (
-            <div className="directory-page">
+            <Page>
               <Leaderboard people={people} />
-            </div>
+            </Page>
           )}
           {view === 'spaces' && <SpacesPage principal={principal} spaces={initialSpaces} />}
           {view === 'inbox' && <InboxView />}

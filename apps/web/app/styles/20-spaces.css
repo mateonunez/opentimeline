@@ -219,18 +219,6 @@
   padding: 0;
   list-style: none;
 }
-.space-members li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 36px;
-  font-size: var(--text-sm);
-}
-.space-members li > span:nth-child(2) {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
 .space-members .live-avatar {
   width: 28px;
   height: 28px;
@@ -420,9 +408,6 @@
   justify-self: stretch;
 }
 /* Archived spaces, shown to administrators under the live ones. */
-.spaces-archived-toggle {
-  margin-left: auto;
-}
 .spaces-archived {
   display: grid;
   gap: var(--space-3);

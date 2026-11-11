@@ -1,12 +1,13 @@
 'use client'
 import type { Person, Principal } from '@opentimeline/events'
 import { credentialAllows } from '@opentimeline/events'
-import { Check, Trophy } from 'lucide-react'
+import { Check, Trophy, Users } from 'lucide-react'
 import type { Dispatch, SetStateAction } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Page } from '@/components/ui/page'
+import { Page, PageToolbar } from '@/components/ui/page'
+import { EmptyState } from '@/components/ui/panel'
 import { routes } from '@/lib/routes'
 import type { settingsNavigation } from '@/lib/settings-navigation'
 import { roleLabel } from '@/lib/utils'
@@ -35,8 +36,20 @@ export function PeopleDirectory({
   follow: (person: Person) => Promise<void>
 }) {
   return (
-    <div className="directory-page">
-      <div className="directory-toolbar">
+    <Page>
+      <PageToolbar
+        actions={
+          <>
+            <a className="directory-leaderboard" href={routes.leaderboard()}>
+              <Trophy size={16} aria-hidden="true" />
+              Leaderboard
+            </a>
+            <span className="result-count" role="status">
+              {matched.length} {matched.length === 1 ? 'contributor' : 'contributors'}
+            </span>
+          </>
+        }
+      >
         <fieldset className="page-tabs" aria-label="Contributor type">
           {[
             ['all', 'Everyone'],
@@ -59,14 +72,7 @@ export function PeopleDirectory({
             </button>
           ))}
         </fieldset>
-        <a className="directory-leaderboard" href={routes.leaderboard()}>
-          <Trophy size={16} aria-hidden="true" />
-          Leaderboard
-        </a>
-        <span className="result-count" role="status">
-          {matched.length} {matched.length === 1 ? 'contributor' : 'contributors'}
-        </span>
-      </div>
+      </PageToolbar>
       <div className="directory-grid">
         {matched.map((person) => (
           <Card className="profile-card live-profile" key={person.id}>
@@ -94,12 +100,11 @@ export function PeopleDirectory({
         ))}
       </div>
       {!matched.length && (
-        <div className="directory-empty">
-          <h2>No contributors found.</h2>
-          <p>Try another name or filter.</p>
-        </div>
+        <EmptyState icon={<Users size={24} aria-hidden="true" />} title="No contributors found.">
+          Try another name or filter.
+        </EmptyState>
       )}
-    </div>
+    </Page>
   )
 }
 

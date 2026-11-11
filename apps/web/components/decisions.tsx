@@ -118,7 +118,7 @@ export function SpaceDecisions({ space }: { space: Pick<Space, 'id' | 'name'> })
         </p>
       )}
       {page && !page.items.length && (
-        <div className="directory-empty">
+        <div className="ui-empty">
           <h2>No decisions yet.</h2>
           <p>Mark a post or a reply as a decision from its menu, and it is listed here.</p>
         </div>

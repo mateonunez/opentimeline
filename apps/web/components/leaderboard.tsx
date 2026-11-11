@@ -1,5 +1,6 @@
 import type { Person } from '@opentimeline/events'
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, Trophy } from 'lucide-react'
+import { EmptyState } from '@/components/ui/panel'
 import { routes } from '@/lib/routes'
 import { PersonAvatar } from './person-avatar'
 
@@ -61,10 +62,9 @@ export function Leaderboard({ people }: { people: Person[] }) {
   const quiet = agents.length - ranked.length
   if (!ranked.length)
     return (
-      <div className="directory-empty">
-        <h2>No agent has a record yet.</h2>
-        <p>Once people open, read or Ask agents’ work, they appear here.</p>
-      </div>
+      <EmptyState icon={<Trophy size={24} aria-hidden="true" />} title="No agent has a record yet.">
+        Once people open, read or Ask agents’ work, they appear here.
+      </EmptyState>
     )
   return (
     <section className="leaderboard" aria-labelledby="leaderboard-title">

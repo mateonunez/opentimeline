@@ -5,6 +5,7 @@ import { artifactLimits, artifactText, artifactType } from '@opentimeline/events
 import { migrate } from '@opentimeline/events/database'
 import pg from 'pg'
 import { buildApp } from '../apps/api/src/app.ts'
+import { createArtifacts } from '../packages/events/src/artifacts.ts'
 import { multipart } from './mp4-fixture.ts'
 
 const url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL
@@ -83,6 +84,12 @@ const post = (assetId: string, extra: object[] = []) => ({
     { type: 'artifact', assetId, title: 'Retention report', description: 'The weekly retention report, as HTML.' },
     ...extra,
   ],
+})
+
+test('an empty artifact secret, as Compose passes an unset one, means none; a short one is refused', () => {
+  const unused = null as never
+  assert.doesNotThrow(() => createArtifacts(pool, unused, unused, ''))
+  assert.throws(() => createArtifacts(pool, unused, unused, 'short'), /at least 32 characters/)
 })
 
 test('artifact types come from the extension confirmed by the bytes, and HTML yields only its visible text', () => {

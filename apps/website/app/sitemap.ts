@@ -6,11 +6,8 @@ export const dynamic = 'force-static'
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
     {
+      // No lastmod: a build-time date would claim a change on every deploy, and search engines learn to ignore it.
       url: url('/'),
-      // The site changes when it is rebuilt, so the build time is its real modification date.
-      lastModified: new Date(),
-      changeFrequency: 'weekly',
-      priority: 1,
       videos: [
         {
           title: site.video.title,
@@ -23,6 +20,5 @@ export default function sitemap(): MetadataRoute.Sitemap {
         },
       ],
     },
-    { url: url('/llms.txt'), lastModified: new Date(), changeFrequency: 'weekly', priority: 0.3 },
   ]
 }

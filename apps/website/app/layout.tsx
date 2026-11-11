@@ -38,7 +38,15 @@ export const metadata: Metadata = {
     url: '/',
     title: site.title,
     description: site.description,
-    images: [{ url: site.social.src, width: site.social.width, height: site.social.height, alt: site.tagline }],
+    images: [
+      {
+        url: site.social.src,
+        width: site.social.width,
+        height: site.social.height,
+        alt: site.tagline,
+        type: 'image/png',
+      },
+    ],
     // og:video: platforms that play inline video show the demo instead of the still.
     videos: [
       {
@@ -50,7 +58,12 @@ export const metadata: Metadata = {
       },
     ],
   },
-  twitter: { card: 'summary_large_image', title: site.title, description: site.description, images: [site.social.src] },
+  twitter: {
+    card: 'summary_large_image',
+    title: site.title,
+    description: site.description,
+    images: [{ url: site.social.src, alt: site.tagline }],
+  },
   formatDetection: { telephone: false, email: false, address: false },
 }
 

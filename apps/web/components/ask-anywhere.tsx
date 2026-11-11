@@ -33,6 +33,7 @@ import { highlightPreview } from '@/lib/feed-state'
 import { routes } from '@/lib/routes'
 import { AgentAvailability } from './agent-availability'
 import { AskStatus, useAskRefresh } from './ask'
+import { AskJobHint } from './event-composer-footer'
 import { EventContent } from './event-content'
 import { PersonAvatar } from './person-avatar'
 import { ActionMenu } from './ui/action-menu'
@@ -490,6 +491,7 @@ function AskChat({ principal, people, story }: { principal: Principal; people: P
               ))}
             </fieldset>
           )}
+          {target && <AskJobHint who={target.name} text={text} jobs={jobs} chosen={chosenJob} choose={setJob} />}
           {(basket.length > 0 || (anchor && !thread.length)) && (
             <ul className="ask-chips" aria-label="Attached sources">
               {/* Before the first question only: afterwards the chat already lives in its story. */}

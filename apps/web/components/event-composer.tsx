@@ -1124,6 +1124,7 @@ export function EventComposer({
       )}
       {!panel && asked && (expanded || hasDraft) && (
         <ComposerAskNote
+          text={text}
           asked={asked}
           askJobs={askJobs}
           askedJob={askedJob}

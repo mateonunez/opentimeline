@@ -95,14 +95,16 @@
 .live-app .side-nav {
   gap: 4px;
 }
-.live-app .side-nav > a {
+.live-app .side-nav > a,
+.live-app .side-nav-row > a {
   min-height: 44px;
   padding: 8px 12px;
   gap: 12px;
   font-size: var(--text-body);
   font-weight: 450;
 }
-.live-app .side-nav > a.active {
+.live-app .side-nav > a.active,
+.live-app .side-nav-row > a.active {
   font-weight: 600;
   color: var(--brand-text);
 }

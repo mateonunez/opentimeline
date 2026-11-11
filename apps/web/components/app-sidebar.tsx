@@ -1,9 +1,10 @@
 'use client'
 
 import { credentialAllows, type Principal, type Space } from '@opentimeline/events'
-import { Bell, Bookmark, House, Layers3, Plus, Settings2, Users } from 'lucide-react'
-import type { MouseEvent } from 'react'
+import { Bell, Bookmark, ChevronRight, House, Layers3, Plus, Settings2, Users } from 'lucide-react'
+import { type MouseEvent, useEffect, useId, useState } from 'react'
 import { routes } from '@/lib/routes'
+import { sidebarSpacesKey, sidebarSpacesOpen } from '@/lib/spaces'
 import { Brand } from './brand'
 import { NavUser } from './nav-user'
 import { readable, SpaceMark } from './spaces'
@@ -42,45 +43,92 @@ export function AppSidebar({
   const link = routes.view
   const canWrite = principal.actor.role !== 'reader' && credentialAllows(principal, 'publish')
   const shown = spaces.filter(readable)
+  const listId = useId()
+  // Server and first client render agree on open; the remembered choice applies once mounted. `animate` keeps that
+  // first adjustment instant, so only the viewer's own toggles slide.
+  const [open, setOpen] = useState(true),
+    [animate, setAnimate] = useState(false)
+  useEffect(() => {
+    let stored: string | null = null
+    try {
+      stored = localStorage.getItem(sidebarSpacesKey)
+    } catch {
+      // Blocked storage only means the list starts open.
+    }
+    setOpen(sidebarSpacesOpen(stored, Boolean(activeSpace)))
+  }, [activeSpace])
+  const toggle = () => {
+    setAnimate(true)
+    setOpen(!open)
+    try {
+      localStorage.setItem(sidebarSpacesKey, open ? 'collapsed' : 'expanded')
+    } catch {
+      // The choice still holds for this page.
+    }
+  }
   return (
     <aside className="sidebar" aria-label="Workspace navigation">
       <Brand href={link('home')} />
       <div className="workspace-label">{principal.organization.name}</div>
       <nav className="side-nav" aria-label="Main navigation">
-        {navigation.flatMap((n) => [
-          <a
-            key={n.id}
-            href={link(n.id)}
-            className={active === n.id ? 'active' : ''}
-            aria-current={active === n.id ? 'page' : undefined}
-          >
-            <n.icon size={18} />
-            {n.label}
-          </a>,
-          n.id === 'spaces' && shown.length > 0 && (
-            <ul key="spaces-list" className="side-spaces" aria-label="Your spaces">
-              {shown.slice(0, sidebarSpaces).map((s) => (
-                <li key={s.id}>
-                  <a
-                    href={routes.space(s.slug)}
-                    className={`side-space${activeSpace === s.slug ? ' active' : ''}`}
-                    aria-current={activeSpace === s.slug ? 'page' : undefined}
-                  >
-                    <SpaceMark space={s} />
-                    <span>{s.name}</span>
-                  </a>
-                </li>
-              ))}
-              {shown.length > sidebarSpaces && (
-                <li>
-                  <a href={link('spaces')} className="side-space side-spaces-all">
-                    All spaces
-                  </a>
-                </li>
-              )}
-            </ul>
-          ),
-        ])}
+        {navigation.flatMap((n) => {
+          const item = (
+            <a
+              key={n.id}
+              href={link(n.id)}
+              className={active === n.id ? 'active' : ''}
+              aria-current={active === n.id ? 'page' : undefined}
+            >
+              <n.icon size={18} />
+              {n.label}
+            </a>
+          )
+          if (n.id !== 'spaces' || !shown.length) return [item]
+          return [
+            <div key={n.id} className="side-nav-row">
+              {item}
+              <button
+                type="button"
+                className="side-nav-toggle"
+                aria-expanded={open}
+                aria-controls={listId}
+                aria-label="Your spaces"
+                onClick={toggle}
+              >
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            </div>,
+            <div
+              key="spaces-list"
+              id={listId}
+              className={`side-spaces-panel${animate ? ' side-spaces-animate' : ''}`}
+              data-open={open}
+              inert={!open}
+            >
+              <ul className="side-spaces" aria-label="Your spaces">
+                {shown.slice(0, sidebarSpaces).map((s) => (
+                  <li key={s.id}>
+                    <a
+                      href={routes.space(s.slug)}
+                      className={`side-space${activeSpace === s.slug ? ' active' : ''}`}
+                      aria-current={activeSpace === s.slug ? 'page' : undefined}
+                    >
+                      <SpaceMark space={s} />
+                      <span>{s.name}</span>
+                    </a>
+                  </li>
+                ))}
+                {shown.length > sidebarSpaces && (
+                  <li>
+                    <a href={link('spaces')} className="side-space side-spaces-all">
+                      All spaces
+                    </a>
+                  </li>
+                )}
+              </ul>
+            </div>,
+          ]
+        })}
       </nav>
       {canWrite && (
         <a

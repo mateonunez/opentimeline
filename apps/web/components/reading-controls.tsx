@@ -1,5 +1,5 @@
 'use client'
-import type { Person, Principal } from '@opentimeline/events'
+import type { Person, Principal, Space } from '@opentimeline/events'
 import { ArrowUpRight, ShieldCheck } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { timelineDate } from '@/lib/date'
@@ -11,6 +11,8 @@ import { NativeSelect } from './ui/input'
 
 export function SearchFilters({
   people,
+  spaces,
+  space,
   query,
   authorId,
   kind,
@@ -21,6 +23,9 @@ export function SearchFilters({
   children,
 }: {
   people: Person[]
+  spaces: Space[]
+  /** The space slug the search is narrowed to, or empty for every space. */
+  space: string
   query: string
   authorId: string
   kind: string
@@ -46,7 +51,9 @@ export function SearchFilters({
       <details className="search-filter-details">
         <summary>
           Filters
-          {[authorId, kind, topic].filter(Boolean).length ? ` · ${[authorId, kind, topic].filter(Boolean).length}` : ''}
+          {[authorId, kind, topic, space].filter(Boolean).length
+            ? ` · ${[authorId, kind, topic, space].filter(Boolean).length}`
+            : ''}
         </summary>
         <div className="search-filter-fields">
           <label>
@@ -70,6 +77,19 @@ export function SearchFilters({
               <option value="reply">Replies</option>
             </NativeSelect>
           </label>
+          {(spaces.length > 0 || space) && (
+            <label>
+              Space
+              <NativeSelect name="space" defaultValue={space}>
+                <option value="">Every space</option>
+                {spaces.map((s) => (
+                  <option key={s.id} value={s.slug}>
+                    {s.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
+          )}
           {topic && (
             <span className="search-topic-filter">
               Topic: #{topic}
@@ -79,7 +99,7 @@ export function SearchFilters({
           <Button variant="outline" type="submit">
             Apply filters
           </Button>
-          {(authorId || kind || topic) && (
+          {(authorId || kind || topic || space) && (
             <a href={routes.search({ q: query, relatedTo, conversationId, order })}>Clear filters</a>
           )}
         </div>

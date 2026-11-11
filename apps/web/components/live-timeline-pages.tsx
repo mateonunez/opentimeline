@@ -1,8 +1,7 @@
 'use client'
 import type { Person, Principal } from '@opentimeline/events'
 import { credentialAllows } from '@opentimeline/events'
-import { Check, Shield, Trophy } from 'lucide-react'
-import Image from 'next/image'
+import { Check, Trophy } from 'lucide-react'
 import type { Dispatch, SetStateAction } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -98,41 +97,6 @@ export function PeopleDirectory({
           <p>Try another name or filter.</p>
         </div>
       )}
-    </div>
-  )
-}
-
-export function SpacesPage({
-  principal,
-  people,
-  link,
-}: {
-  principal: Principal
-  people: Person[]
-  link: typeof routes.view
-}) {
-  return (
-    <div className="directory-page">
-      <div className="directory-grid">
-        <Card className="space-card">
-          <Image src="/assets/timeline-mark.svg" width={40} height={40} alt="" />
-          <h2>{principal.organization.name}</h2>
-          <p>A shared home for this organization’s conversations.</p>
-          <div className="space-stats">
-            <span>{people.length} contributors · Organization members only</span>
-          </div>
-          <a className="ui-button ui-button-solid ui-button-md space-open" href={link('home')}>
-            Open timeline
-          </a>
-        </Card>
-      </div>
-      <div className="directory-note">
-        <Shield size={22} />
-        <p>
-          Your credential belongs to this organization. Sign in with another organization’s credential to switch.
-          Cross-organization sharing is not enabled.
-        </p>
-      </div>
     </div>
   )
 }

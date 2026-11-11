@@ -52,6 +52,7 @@ import { ReadingProgress } from './reading-progress'
 import { ReadingTracker } from './reading-tracker'
 import { followContribution } from './search-navigation'
 import { SourceRecord } from './source-record'
+import { SpaceChip } from './spaces'
 import { Button, ButtonGroup } from './ui/button'
 import { Dialog } from './ui/dialog'
 
@@ -249,7 +250,15 @@ export function EventPage({
             searching={false}
             feedView
             peopleFilter="all"
-            initialSearchFilters={{ authorId: '', kind: '', topic: '', order: '', relatedTo: '', conversationId: '' }}
+            initialSearchFilters={{
+              authorId: '',
+              kind: '',
+              topic: '',
+              order: '',
+              relatedTo: '',
+              conversationId: '',
+              space: '',
+            }}
             searchInput={searchInput}
             searchToggle={searchToggle}
             query={query}
@@ -350,8 +359,9 @@ export function EventPage({
             }
           >
             <header className="reading-header">
-              {!currentEvent.deleted && currentEvent.topics.length > 0 && (
+              {!currentEvent.deleted && (currentEvent.topics.length > 0 || currentEvent.space) && (
                 <p className="reading-kicker">
+                  {currentEvent.space && <SpaceChip space={currentEvent.space} />}
                   {currentEvent.topics.slice(0, 3).map((topic) => (
                     <a key={topic} href={routes.topic(topic)}>
                       {topic}

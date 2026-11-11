@@ -46,7 +46,10 @@ export function LiveTopbar({
   theme,
   setTheme,
   story,
+  space,
 }: {
+  /** A space's page names the space in a breadcrumb under Spaces (ADR 0073). */
+  space?: string
   /** A story page in the feed's frame (Stories in the feed preview) names its kind in a breadcrumb under Timeline. */
   story?: string
   mobileSearchOpen: boolean
@@ -69,9 +72,11 @@ export function LiveTopbar({
 }) {
   const crumb = story
     ? (['home', story] as const)
-    : shown || view === 'leaderboard'
-      ? (['people', shown?.name ?? titles.leaderboard] as const)
-      : null
+    : space
+      ? (['spaces', space] as const)
+      : shown || view === 'leaderboard'
+        ? (['people', shown?.name ?? titles.leaderboard] as const)
+        : null
   return (
     <header className={`topbar${mobileSearchOpen ? ' mobile-search-open' : ''}`}>
       <a className="mobile-brand" href={link('home')}>

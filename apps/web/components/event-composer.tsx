@@ -1,10 +1,10 @@
 'use client'
-import type { Asset, ContentBlock, Leak, Person, Publish, TimelineEvent } from '@opentimeline/events'
+import type { Asset, ContentBlock, Leak, Person, Publish, Space, TimelineEvent } from '@opentimeline/events'
 import { artifactLimits, findLeaks, publicationLength, publicationTexts, videoLimits } from '@opentimeline/events'
 import { ArrowLeft, AtSign, Eye, LockKeyhole, Pencil, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Input, NativeSelect } from '@/components/ui/input'
 import { quoteMarkdown } from '@/lib/ask-basket'
 import { ClientApiError, clientApi } from '@/lib/client-api'
 import {
@@ -67,6 +67,8 @@ export function EventComposer({
   actorKind = 'human',
   parentId,
   people = [],
+  spaces = [],
+  defaultSpace,
   askTargets = [],
   defaultAskId,
   replyToSession = false,
@@ -79,6 +81,10 @@ export function EventComposer({
   actorKind?: Person['kind']
   parentId?: string
   people?: Person[]
+  /** Live spaces a new story can start in (ADR 0073); empty hides the picker. */
+  spaces?: Space[]
+  /** The space page's slug: its stories start there unless the writer picks another. */
+  defaultSpace?: string
   /** Agents the member may ask; empty hides the Ask toggle. */
   askTargets?: Person[]
   defaultAskId?: string
@@ -102,7 +108,8 @@ export function EventComposer({
   const [text, setText] = useState(''),
     [kind, setKind] = useState<'post' | 'question'>('post'),
     [blocks, setBlocks] = useState<ContentBlock[]>([]),
-    [topics, setTopics] = useState('')
+    [topics, setTopics] = useState(''),
+    [space, setSpace] = useState(defaultSpace ?? '')
   const [mode, setMode] = useState<'text' | 'markdown' | 'prompt' | 'code'>('markdown'),
     [panel, setPanel] = useState<
       ComposeTool | 'settings' | 'people' | 'image' | 'video' | 'artifact' | 'snippet' | null
@@ -135,7 +142,7 @@ export function EventComposer({
     textRef = useRef<HTMLTextAreaElement>(null),
     reasonRef = useRef<HTMLInputElement>(null),
     editorRef = useRef<HTMLElement>(null)
-  const key = `timeline:draft:${organization.id}:${actorId}:${correctionOf ? `correction-${correctionOf.id}` : (parentId ?? 'home')}`
+  const key = `timeline:draft:${organization.id}:${actorId}:${correctionOf ? `correction-${correctionOf.id}` : (parentId ?? (defaultSpace ? `space-${defaultSpace}` : 'home'))}`
   const asked = parentId ? askTargets.find((p) => p.id === askId) : undefined,
     suggested = askTargets.find((p) => p.id === defaultAskId),
     askJobs = asked?.askJobs?.filter((j) => j.enabled) ?? [],
@@ -244,6 +251,8 @@ export function EventComposer({
         if (typeof draft.askJob === 'string') setAskJob(draft.askJob)
         setKind(draft.kind === 'question' ? 'question' : 'post')
         setTopics(typeof draft.topics === 'string' ? draft.topics : '')
+        // A space archived since the draft was saved is refused at publication with its own message.
+        if (typeof draft.space === 'string' && /^[a-z0-9-]{0,48}$/.test(draft.space)) setSpace(draft.space)
         if (!parentId && Array.isArray(draft.related))
           setRelated(
             draft.related
@@ -275,6 +284,7 @@ export function EventComposer({
           text,
           kind,
           topics,
+          space,
           mode,
           blocks,
           postTitle,
@@ -303,6 +313,7 @@ export function EventComposer({
     text,
     kind,
     topics,
+    space,
     mode,
     blocks,
     postTitle,
@@ -558,6 +569,8 @@ export function EventComposer({
           }
         : {}),
       ...(correctionOf ? { supersedesId: correctionOf.id, correctionReason: reason.trim() } : {}),
+      // A new story names its space, or none; replies and corrections stay in their story's.
+      ...(!parentId && !correctionOf && spaces.length ? { space: space || null } : {}),
       topics: [
         ...new Set(
           topics
@@ -618,6 +631,7 @@ export function EventComposer({
           text,
           kind,
           topics,
+          space,
           mode,
           blocks,
           postTitle,
@@ -660,6 +674,7 @@ export function EventComposer({
     }
   }
   function clearDraft() {
+    setSpace(defaultSpace ?? '')
     setAskId(defaultAskId ?? '')
     setAskJob('')
     setAskSources([])
@@ -829,6 +844,25 @@ export function EventComposer({
             <span>
               <LockKeyhole size={12} aria-hidden="true" />
               {organization.name} · Members only
+              {!parentId && !correctionOf && spaces.length > 0 && (
+                <>
+                  {' · '}
+                  <NativeSelect
+                    className="compose-space"
+                    aria-label="Space"
+                    value={space}
+                    disabled={busy || uncertain}
+                    onChange={(e) => setSpace(e.target.value)}
+                  >
+                    <option value="">No space</option>
+                    {spaces.map((s) => (
+                      <option key={s.id} value={s.slug}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </>
+              )}
             </span>
           </div>
           {kind === 'question' && !parentId && <span className="compose-kind">Question</span>}

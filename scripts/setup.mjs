@@ -14,4 +14,6 @@ function run(command, args) {
 run('docker', ['compose', 'up', '-d', '--wait', 'db'])
 run('pnpm', ['db:migrate'])
 run('pnpm', ['bootstrap'])
-console.log('Ready. Run pnpm dev, then open http://127.0.0.1:4430. Paste the owner token on the sign-in page.')
+console.log(
+  `Ready. Run pnpm dev, then open ${process.env.WEB_ORIGIN ?? 'http://127.0.0.1:4430'}. Paste the owner token on the sign-in page.`,
+)

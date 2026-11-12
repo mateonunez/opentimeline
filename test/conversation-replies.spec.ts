@@ -14,7 +14,7 @@ const root = item('root', 1, null)
 test('an Ask question precedes its attributed answer regardless of newest-first transport order', () => {
   const ask: AskState = {
     id: 'request',
-    targetActorId: 'zero',
+    targetActorId: 'builder',
     requesterActorId: 'person',
     state: 'answered',
     responseId: 'answer',

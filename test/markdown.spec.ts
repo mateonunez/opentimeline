@@ -41,7 +41,7 @@ test('untrusted Markdown cannot execute HTML, load images or create unsafe links
 })
 test('a mention links to one exact local contributor without loading a remote URL', () => {
   const id = '12345678-1234-1234-1234-123456789abc'
-  const html = render(`[@Zero](timeline://people/${id}) [bad](timeline://people/${id}/other)`)
+  const html = render(`[@Builder](timeline://people/${id}) [bad](timeline://people/${id}/other)`)
   assert.ok(html.includes(`href="/folks/${id}"`))
   assert.ok(html.includes('inline-mention'))
   assert.ok(!html.includes('href="timeline:'))

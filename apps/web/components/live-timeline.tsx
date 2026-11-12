@@ -1089,7 +1089,8 @@ export function LiveTimeline({
                     profileNoun={profileNoun}
                     searching={searching}
                     initialSearchFilters={initialSearchFilters}
-                    forYou={forYou}
+                    // Alone in a new organization there is nobody to follow: invite the first post instead.
+                    forYou={forYou && people.some((p) => p.id !== principal.actor.id)}
                     view={view}
                     initialQuery={initialQuery}
                     link={link}

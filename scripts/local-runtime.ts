@@ -93,12 +93,38 @@ export async function inspectResponder(entry: RuntimeConfig['responders'][number
     }
   }
 }
-export async function inspectRuntime(config: RuntimeConfig) {
-  const [api, web, space] = await Promise.all([
+/**
+ * Another checkout's app can answer on the same ports. When this checkout has an owner credential, the API counts as
+ * its own only if it accepts that credential. shortcut: without a credential (setup not run yet) nothing is compared.
+ */
+export async function ownApi(origin: string, directory = root) {
+  const slug = process.env.TIMELINE_ORG_SLUG ?? 'opentimeline'
+  let token: string
+  try {
+    token = (
+      await readFile(resolve(directory, process.env.TIMELINE_TOKEN_FILE ?? `.local/${slug}-owner.token`), 'utf8')
+    ).trim()
+  } catch {
+    return true
+  }
+  try {
+    const response = await fetch(`${localOrigin(origin)}/v1/me`, {
+      headers: { authorization: `Bearer ${token}` },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(3000),
+    })
+    return response.status !== 401
+  } catch {
+    return false
+  }
+}
+export async function inspectRuntime(config: RuntimeConfig, directory = root) {
+  const [ready, web, space] = await Promise.all([
     health(config.apiOrigin, '/health/ready'),
     health(config.webOrigin, '/'),
     statfs(root),
   ])
+  const api = ready === 'ready' && !(await ownApi(config.apiOrigin, directory)) ? 'another-checkout' : ready
   // A responder check needs the API; without it every responder would look blocked.
   const responders: Awaited<ReturnType<typeof inspectResponder>>[] =
     api === 'ready'
@@ -192,7 +218,7 @@ export async function startRuntime(config: RuntimeConfig, directory = root) {
       }),
       { mode: 0o600, flag: 'wx' },
     )
-    let status = await inspectRuntime(config)
+    let status = await inspectRuntime(config, directory)
     printStatus(status)
     if (status.api.state === 'unreachable' && status.web.state === 'unreachable') {
       if (status.disk.availableBytes < 1024 ** 3)
@@ -201,12 +227,13 @@ export async function startRuntime(config: RuntimeConfig, directory = root) {
         )
       await unusedPort(config.apiOrigin)
       await unusedPort(config.webOrigin)
-      if (config.apiOrigin !== 'http://127.0.0.1:4431' || config.webOrigin !== 'http://127.0.0.1:4430')
+      const api = new URL(config.apiOrigin)
+      if (api.protocol !== 'http:' || api.hostname !== '127.0.0.1' || new URL(config.webOrigin).protocol !== 'http:')
         throw new Error('Custom origins need an explicitly managed app. Start it, then rerun local:start.')
       launch(['--conditions=development', '--env-file-if-exists=.env', 'scripts/dev.mjs'], {
         ...process.env,
         API_HOST: '127.0.0.1',
-        API_PORT: '4431',
+        API_PORT: api.port || '80',
         TIMELINE_API_URL: config.apiOrigin,
         WEB_ORIGIN: config.webOrigin,
       })
@@ -218,9 +245,13 @@ export async function startRuntime(config: RuntimeConfig, directory = root) {
           break
         await delay(500)
       }
-      status = await inspectRuntime(config)
+      status = await inspectRuntime(config, directory)
     }
     if (stopping) return
+    if (status.api.state === 'another-checkout')
+      throw new Error(
+        `ANOTHER_CHECKOUT: ${config.apiOrigin} rejects this checkout's owner credential: another checkout's app, or an expired credential. Set TIMELINE_API_URL, API_PORT and WEB_ORIGIN in .env to free ports.`,
+      )
     if (status.api.state !== 'ready' || status.web.state !== 'ready')
       throw new Error('APP_NOT_READY: inspect local:status and pnpm local:setup. Existing processes were preserved.')
     const blocked = status.responders.find((responder) => responder.state === 'blocked')
@@ -279,7 +310,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       config = await runtimeConfig(resolve(values.config ?? '.local/runtime.json'))
     } catch (cause) {
       if (values.config || (cause as NodeJS.ErrnoException).code !== 'ENOENT') throw cause
-      config = { apiOrigin: 'http://127.0.0.1:4431', webOrigin: 'http://127.0.0.1:4430', responders: [] }
+      config = {
+        apiOrigin: localOrigin(process.env.TIMELINE_API_URL ?? 'http://127.0.0.1:4431'),
+        webOrigin: localOrigin(process.env.WEB_ORIGIN ?? 'http://127.0.0.1:4430'),
+        responders: [],
+      }
     }
     if (action === 'start') await startRuntime(config)
     else {

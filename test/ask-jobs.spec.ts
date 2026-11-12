@@ -213,17 +213,17 @@ test('a job that declares a long run keeps its Ask open for that run plus two mi
   const org = randomUUID()
   await pool.query('INSERT INTO organizations(id,slug,name) VALUES($1,$2,$3)', [org, org, 'Synthetic'])
   const maya = await member(org, 'Maya'),
-    zero = await member(org, 'Zero', { agentOf: maya.id, scopes: ['read', 'respond'] })
-  assert.equal((await call('PUT', `people/${zero.id}/ask`, maya, { active: true })).statusCode, 200)
-  const fix = { name: 'fix', title: 'Fix it', description: 'Zero makes the change in its sandbox.' }
+    builder = await member(org, 'Builder', { agentOf: maya.id, scopes: ['read', 'respond'] })
+  assert.equal((await call('PUT', `people/${builder.id}/ask`, maya, { active: true })).statusCode, 200)
+  const fix = { name: 'fix', title: 'Fix it', description: 'Builder makes the change in its sandbox.' }
   assert.equal(
-    (await call('PUT', 'asks/jobs', zero, { jobs: [{ ...fix, timeoutSeconds: 1801 }] })).statusCode,
+    (await call('PUT', 'asks/jobs', builder, { jobs: [{ ...fix, timeoutSeconds: 1801 }] })).statusCode,
     400,
     'at most 30 minutes',
   )
-  const declared = await call('PUT', 'asks/jobs', zero, { jobs: [{ ...fix, timeoutSeconds: 1500 }] })
+  const declared = await call('PUT', 'asks/jobs', builder, { jobs: [{ ...fix, timeoutSeconds: 1500 }] })
   assert.deepEqual(declared.json().askJobs, [{ ...fix, timeoutSeconds: 1500, enabled: false }])
-  await call('PUT', `people/${zero.id}/ask/jobs/fix`, maya, { active: true })
+  await call('PUT', `people/${builder.id}/ask/jobs/fix`, maya, { active: true })
   const root = randomUUID()
   await call('POST', 'events', maya, {
     id: root,
@@ -234,7 +234,7 @@ test('a job that declares a long run keeps its Ask open for that run plus two mi
     id: randomUUID(),
     kind: 'reply',
     parentId: root,
-    ask: { targetActorId: zero.id, job: 'fix' },
+    ask: { targetActorId: builder.id, job: 'fix' },
     content: [{ type: 'text', text: 'Fix it in your sandbox.' }],
   })
   assert.equal(asked.statusCode, 201, asked.body)

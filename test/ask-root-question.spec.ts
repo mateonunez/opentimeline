@@ -66,12 +66,12 @@ const question = (ask: object, extra: object = {}) => ({
 test('a root question asks an agent, starts a story and gets its answer as a reply', async () => {
   const org = randomUUID()
   const maya = await member(org, 'Maya', { role: 'owner' }),
-    zero = await member(org, 'Zero', { agentOf: maya.id, scopes: ['read', 'respond'] })
-  assert.equal((await call('PUT', `people/${zero.id}/ask`, maya, { active: true })).statusCode, 200)
+    builder = await member(org, 'Builder', { agentOf: maya.id, scopes: ['read', 'respond'] })
+  assert.equal((await call('PUT', `people/${builder.id}/ask`, maya, { active: true })).statusCode, 200)
   const source = randomUUID()
   await call('POST', 'events', maya, { id: source, kind: 'post', content: text('Build 214 failed QA on Android.') })
 
-  const asked = question({ targetActorId: zero.id, sourceEventIds: [source] })
+  const asked = question({ targetActorId: builder.id, sourceEventIds: [source] })
   const published = await call('POST', 'events', maya, asked)
   assert.equal(published.statusCode, 201, published.body)
   const root = published.json().event
@@ -85,16 +85,16 @@ test('a root question asks an agent, starts a story and gets its answer as a rep
   assert.equal(requests.rows[0].n, 1)
 
   // The worker captures the story without a parent, then answers under the question.
-  const { delivery } = (await call('POST', 'asks/claim', zero, {})).json()
+  const { delivery } = (await call('POST', 'asks/claim', builder, {})).json()
   assert.equal(delivery.questionId, asked.id)
   assert.equal(delivery.conversationId, asked.id)
-  const capture = await call('POST', `asks/${delivery.id}/context`, zero, { lease: delivery.lease })
+  const capture = await call('POST', `asks/${delivery.id}/context`, builder, { lease: delivery.lease })
   assert.equal(capture.statusCode, 200, capture.body)
   const { receipt, markdown } = capture.json()
   assert.ok(markdown.includes('Which builds failed QA'))
   assert.ok(markdown.includes('Build 214 failed QA'), 'the selected source travels with the question')
   assert.deepEqual(receipt.selectedEventIds, [source])
-  const answered = await call('POST', `asks/${delivery.id}/answer`, zero, {
+  const answered = await call('POST', `asks/${delivery.id}/answer`, builder, {
     lease: delivery.lease,
     text: 'Build 214 failed on Android, per the selected post.',
     contextReceiptId: receipt.id,
@@ -123,12 +123,12 @@ test('a root question asks an agent, starts a story and gets its answer as a rep
     kind: 'reply',
     parentId: answer.id,
     content: text('Which device?'),
-    ask: { targetActorId: zero.id, sourceEventIds: [asked.id] },
+    ask: { targetActorId: builder.id, sourceEventIds: [asked.id] },
   })
   assert.equal(followUp.statusCode, 201, followUp.body)
   assert.equal(followUp.json().event.conversationId, asked.id)
-  const next = (await call('POST', 'asks/claim', zero, {})).json().delivery
-  const followUpContext = await call('POST', `asks/${next.id}/context`, zero, { lease: next.lease })
+  const next = (await call('POST', 'asks/claim', builder, {})).json().delivery
+  const followUpContext = await call('POST', `asks/${next.id}/context`, builder, { lease: next.lease })
   assert.equal(followUpContext.statusCode, 200, followUpContext.body)
   assert.equal(
     followUpContext.json().markdown.split('Which builds failed QA').length,
@@ -162,11 +162,11 @@ test('a root Ask keeps the reply rules: shape, roles, scopes, tenants and budget
   const maya = await member(org, 'Maya', { role: 'owner' }),
     reader = await member(org, 'Reader', { role: 'reader' }),
     scoped = await member(org, 'Scoped', { scopes: ['read', 'publish'] }),
-    zero = await member(org, 'Zero', { agentOf: maya.id, scopes: ['read', 'respond'] }),
+    builder = await member(org, 'Builder', { agentOf: maya.id, scopes: ['read', 'respond'] }),
     paused = await member(org, 'Paused', { agentOf: maya.id, scopes: ['read', 'respond'] }),
     foreignOwner = await member(other, 'Foreign', { role: 'owner' }),
     foreignAgent = await member(other, 'Elsewhere', { agentOf: foreignOwner.id, scopes: ['read', 'respond'] })
-  assert.equal((await call('PUT', `people/${zero.id}/ask`, maya, { active: true })).statusCode, 200)
+  assert.equal((await call('PUT', `people/${builder.id}/ask`, maya, { active: true })).statusCode, 200)
   assert.equal((await call('PUT', `people/${foreignAgent.id}/ask`, foreignOwner, { active: true })).statusCode, 200)
   const foreignPost = randomUUID()
   await call('POST', 'events', foreignOwner, {
@@ -177,21 +177,21 @@ test('a root Ask keeps the reply rules: shape, roles, scopes, tenants and budget
   const code = async (who: Who, payload: object) => (await call('POST', 'events', who, payload)).json().error?.code
 
   // Only a reply or a root question carries an Ask.
-  assert.equal(await code(maya, { ...question({ targetActorId: zero.id }), kind: 'post' }), 'INVALID_ASK')
+  assert.equal(await code(maya, { ...question({ targetActorId: builder.id }), kind: 'post' }), 'INVALID_ASK')
   assert.equal(
-    await code(maya, question({ targetActorId: zero.id }, { parentId: randomUUID() })),
+    await code(maya, question({ targetActorId: builder.id }, { parentId: randomUUID() })),
     'INVALID_ASK',
     'a question with a parent is not a root question',
   )
   assert.equal(
-    await code(maya, question({ targetActorId: zero.id }, { supersedesId: randomUUID(), correctionReason: 'x' })),
+    await code(maya, question({ targetActorId: builder.id }, { supersedesId: randomUUID(), correctionReason: 'x' })),
     'INVALID_ASK',
   )
   // The same target, role and scope rules as a reply.
   assert.equal(await code(maya, question({ targetActorId: paused.id })), 'ASK_UNAVAILABLE')
-  assert.equal(await code(maya, question({ targetActorId: zero.id, options: ['A', 'B'] })), 'INVALID_ASK')
-  assert.equal((await call('POST', 'events', reader, question({ targetActorId: zero.id }))).statusCode, 403)
-  assert.equal(await code(scoped, question({ targetActorId: zero.id })), 'CREDENTIAL_SCOPE')
+  assert.equal(await code(maya, question({ targetActorId: builder.id, options: ['A', 'B'] })), 'INVALID_ASK')
+  assert.equal((await call('POST', 'events', reader, question({ targetActorId: builder.id }))).statusCode, 403)
+  assert.equal(await code(scoped, question({ targetActorId: builder.id })), 'CREDENTIAL_SCOPE')
   // Another organization's agent or source is out of reach, and nothing is queued.
   assert.equal(
     (await call('POST', 'events', maya, question({ targetActorId: foreignAgent.id }))).statusCode,
@@ -199,7 +199,7 @@ test('a root Ask keeps the reply rules: shape, roles, scopes, tenants and budget
     'a foreign agent is not found',
   )
   assert.equal(
-    await code(maya, question({ targetActorId: zero.id, sourceEventIds: [foreignPost] })),
+    await code(maya, question({ targetActorId: builder.id, sourceEventIds: [foreignPost] })),
     'INVALID_ASK_SOURCE',
   )
   assert.equal((await call('POST', 'asks/claim', foreignAgent, {})).json().delivery, null)
@@ -207,8 +207,8 @@ test('a root Ask keeps the reply rules: shape, roles, scopes, tenants and budget
   assert.equal(queued.rows[0].n, 0)
   // Each agent waits on at most two open Asks from one person, roots included.
   for (let i = 0; i < 2; i++)
-    assert.equal((await call('POST', 'events', maya, question({ targetActorId: zero.id }))).statusCode, 201)
-  const full = await call('POST', 'events', maya, question({ targetActorId: zero.id }))
+    assert.equal((await call('POST', 'events', maya, question({ targetActorId: builder.id }))).statusCode, 201)
+  const full = await call('POST', 'events', maya, question({ targetActorId: builder.id }))
   assert.equal(full.statusCode, 429)
   assert.equal(full.json().error.code, 'ASK_LIMIT')
 })

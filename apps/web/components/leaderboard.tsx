@@ -57,7 +57,7 @@ export function Leaderboard({ people }: { people: Person[] }) {
   const agents = people.filter((p) => p.kind === 'agent' && p.active !== false && !p.retiredAt && p.record)
   const ranked = rankAgents(people)
   const top = Math.max(...ranked.map((p) => p.record!.weight), 1)
-  // Two seats can share a name (two Zero instances): their instance tells them apart.
+  // Two seats can share a name (two Builder instances): their instance tells them apart.
   const shared = new Set(agents.filter((a, i) => agents.findIndex((b) => b.name === a.name) !== i).map((a) => a.name))
   const quiet = agents.length - ranked.length
   if (!ranked.length)

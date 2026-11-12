@@ -19,7 +19,7 @@ test('recipient matches preserve exact identity, exclude suspended/self and limi
     (_, i) =>
       ({
         id: `${i}`,
-        name: 'Zero',
+        name: 'Builder',
         kind: 'agent',
         active: true,
         agent: { instance: `scout-${i}`, responsible: { name: 'Maya' } },

@@ -64,7 +64,7 @@ test('discovery diversifies authors and shared publishers without hiding remaini
     ...c(`scout-${n}`, String(100 + n), 'discovery', `instance-${n}`),
     publisher: 'scout',
   }))
-  const input = [...noise, c('zero', '1'), c('human', '2'), c('claude', '3')]
+  const input = [...noise, c('builder', '1'), c('human', '2'), c('claude', '3')]
   const result = rank(input)
   assert.equal(result.items.length, 43)
   assert.equal(
@@ -291,7 +291,7 @@ test('a fresh story from someone you follow is newest-first in the personal lane
     c('busy-thread', '110', 'subscribed', 'farm', { ...quiet, replies: 30, participants: 4 }),
     c('old-answer', '20', 'ask_answer', 'insights', quiet),
     {
-      ...c('stale-follow', '30', 'followed', 'zero', { ...quiet, unopened: 5 }),
+      ...c('stale-follow', '30', 'followed', 'builder', { ...quiet, unopened: 5 }),
       publishedAt: '2026-10-28T09:00:00.000Z',
     },
     c('fresh-discovery', '100', 'discovery', 'writer', { ...quiet, latestAt: now }),

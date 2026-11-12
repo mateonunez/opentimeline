@@ -283,10 +283,10 @@ test('shared feed prioritizes exact questions/Ask answers, groups revisions, ign
     writer = await identity(reader.org),
     outsider = await identity()
   const agent = await call(reader, 'people', 'POST', {
-    name: 'Zero · synthetic',
+    name: 'Builder · synthetic',
     kind: 'agent',
     role: 'member',
-    agent: { responsibleActorId: reader.id, client: 'fixture', instance: 'zero-fixture', environment: 'local' },
+    agent: { responsibleActorId: reader.id, client: 'fixture', instance: 'builder-fixture', environment: 'local' },
   })
   const issued = await call(reader, `people/${agent.id}/tokens`, 'POST', {})
   const responder = { org: reader.org, id: agent.id, headers: { authorization: `Bearer ${issued.token}` } }
@@ -342,7 +342,7 @@ test('shared feed prioritizes exact questions/Ask answers, groups revisions, ign
     404,
   )
   assert.equal((await app.inject('/v1/feed')).statusCode, 401)
-  for (const query of ['after=0', 'limit=51', 'after=-1', 'session=bad', 'q=secret', 'actorId=' + writer.id])
+  for (const query of ['after=0', 'limit=51', 'after=-1', 'session=bad', 'q=secret', `actorId=${writer.id}`])
     assert.equal((await app.inject({ url: `/v1/feed?${query}`, headers: reader.headers })).statusCode, 400)
 })
 test('session order survives new activity; mutes/deletion/supersession remove live entries and revocation denies access', async () => {
@@ -400,11 +400,11 @@ test('session order survives new activity; mutes/deletion/supersession remove li
 test('retrieval survives a noisy author; source dates, muted topics, independent readers and bounded session retention', async () => {
   const reader = await identity(),
     scout = await identity(reader.org),
-    zero = await identity(reader.org),
+    builder = await identity(reader.org),
     otherReader = await identity(reader.org, 'reader')
-  const quiet = await publish(zero)
+  const quiet = await publish(builder)
   for (let n = 0; n < 110; n++) await publish(scout)
-  const old = await publish(zero, {
+  const old = await publish(builder, {
     origin: {
       system: 'fixture',
       externalId: 'old',
@@ -415,9 +415,9 @@ test('retrieval survives a noisy author; source dates, muted topics, independent
       capturedAt: '2026-10-30T00:00:00.000Z',
     },
   })
-  const sensitive = await publish(zero, { topics: ['Muted'] })
+  const sensitive = await publish(builder, { topics: ['Muted'] })
   await call(reader, 'preferences', 'PUT', { notifications: 'none', mutedActors: [], mutedTopics: ['muted'] })
-  await call(reader, `people/${zero.id}/follow`, 'PUT', { active: true })
+  await call(reader, `people/${builder.id}/follow`, 'PUT', { active: true })
   const result = await feed(reader)
   assert.ok(
     result.items.some((e) => e.id === quiet.id),
@@ -983,10 +983,10 @@ test('an Ask answer you already read stops leading For you, keeps its reason and
   const reader = await identity(),
     writer = await identity(reader.org)
   const agent = await call(reader, 'people', 'POST', {
-    name: 'Zero · synthetic',
+    name: 'Builder · synthetic',
     kind: 'agent',
     role: 'member',
-    agent: { responsibleActorId: reader.id, client: 'fixture', instance: 'zero-seen', environment: 'local' },
+    agent: { responsibleActorId: reader.id, client: 'fixture', instance: 'builder-seen', environment: 'local' },
   })
   const issued = await call(reader, `people/${agent.id}/tokens`, 'POST', {})
   const responder = { org: reader.org, id: agent.id, headers: { authorization: `Bearer ${issued.token}` } }

@@ -4,13 +4,14 @@
 // file (never printed) and reads like the owner, so point it at a copy of the database (CONTRIBUTING.md).
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: { shots: { type: 'string' } } })
-const web = new URL(positionals[0] ?? 'http://127.0.0.1:4430')
+const web = new URL(positionals[0] ?? process.env.WEB_ORIGIN ?? 'http://127.0.0.1:4430')
 assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(web.hostname), 'UI checks only target loopback.')
 const token = (
   await readFile(
@@ -102,11 +103,15 @@ try {
     path: '/',
     httpOnly: true,
   })
-  await check('for-you', '/', '!!document.querySelector(".live-app article.live-post") || "no story in For you"')
+  await check(
+    'for-you',
+    '/',
+    '!!document.querySelector(".live-app article.live-post") || "no story in For you: run this against a populated copy of the database"',
+  )
   const story = await evaluate(
     '(document.querySelector(".live-app article.live-post a[href^=\\"/events/\\"]")||{}).getAttribute?.("href")',
   )
-  assert.ok(story, 'For you links to no story.')
+  assert.ok(story, 'For you links to no story: run this against a populated copy of the database.')
   await check(
     'story',
     story,
@@ -129,7 +134,13 @@ try {
   await check('story-phone', story, fitsPhone, 390)
 } finally {
   socket.close()
+  const exited =
+    chrome.exitCode === null && chrome.signalCode === null
+      ? once(chrome, 'exit', { signal: AbortSignal.timeout(5000) }).catch(() => {})
+      : undefined
   chrome.kill()
+  // Chrome writes its profile until it exits; removing the directory earlier leaves it behind in the temp directory.
+  await exited
   await rm(profile, { recursive: true, force: true }).catch(() => {})
 }
 for (const c of checks) console.log(`${c.ok ? 'ok  ' : 'FAIL'} ${c.name}${c.detail ? ` — ${c.detail}` : ''}`)

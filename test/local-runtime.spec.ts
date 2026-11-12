@@ -15,7 +15,7 @@ test('runtime manifests refuse remote origins, duplicates and relative responder
     valid = {
       apiOrigin: 'http://127.0.0.1:4431',
       webOrigin: 'http://127.0.0.1:4430',
-      responders: [{ name: 'zero', config: join(dir, 'worker.json') }],
+      responders: [{ name: 'builder', config: join(dir, 'worker.json') }],
     }
   await writeFile(path, JSON.stringify(valid))
   assert.deepEqual(await runtimeConfig(path), valid)
@@ -23,7 +23,7 @@ test('runtime manifests refuse remote origins, duplicates and relative responder
     { ...valid, apiOrigin: 'https://example.com' },
     { ...valid, webOrigin: 'http://user:secret@localhost' },
     { ...valid, responders: [...valid.responders, ...valid.responders] },
-    { ...valid, responders: [{ name: 'zero', config: './worker.json' }] },
+    { ...valid, responders: [{ name: 'builder', config: './worker.json' }] },
   ]) {
     await writeFile(path, JSON.stringify(bad))
     await assert.rejects(runtimeConfig(path))
@@ -167,4 +167,30 @@ test('a signed-out web page that redirects to /login counts as up, and the probe
   assert.equal(await health(origin, '/'), 'ready')
   assert.equal(await health(origin, '/broken'), 'unavailable')
   assert.deepEqual(requests, ['/', '/broken'])
+})
+test('an API that rejects this checkout’s owner credential is another checkout’s, not ready', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'timeline-own-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const token = `tln_${randomBytes(32).toString('base64url')}`
+  await writeFile(join(dir, 'owner.token'), `${token}\n`, { mode: 0o600 })
+  const previous = process.env.TIMELINE_TOKEN_FILE
+  process.env.TIMELINE_TOKEN_FILE = join(dir, 'owner.token')
+  t.after(() => {
+    if (previous === undefined) delete process.env.TIMELINE_TOKEN_FILE
+    else process.env.TIMELINE_TOKEN_FILE = previous
+  })
+  let accepted = token
+  const server = createServer((req, res) => {
+    if (req.url === '/health/ready') return res.end(JSON.stringify({ status: 'ready' }))
+    res.writeHead(req.headers.authorization === `Bearer ${accepted}` ? 200 : 401).end('{}')
+  })
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  t.after(() => new Promise<void>((done) => server.close(() => done())))
+  const address = server.address()
+  assert.ok(address && typeof address !== 'string')
+  const origin = `http://127.0.0.1:${address.port}`
+  const config = { apiOrigin: origin, webOrigin: origin, responders: [] }
+  assert.equal((await inspectRuntime(config, dir)).api.state, 'ready')
+  accepted = 'another'
+  assert.equal((await inspectRuntime(config, dir)).api.state, 'another-checkout')
 })

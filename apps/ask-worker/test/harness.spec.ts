@@ -64,11 +64,11 @@ test('native harness receives literal stdin without shell expansion or ambient s
         cwd: directory,
         args: [
           '-e',
-          `let input='';process.stdin.on('data',b=>input+=b);process.stdin.on('end',()=>{if(process.env.TIMELINE_TOKEN)process.exit(7);process.stdout.write(input.includes('$(never-execute)') && input.includes('You are Zero') ? 'Literal captured evidence' : 'bad')})`,
+          `let input='';process.stdin.on('data',b=>input+=b);process.stdin.on('end',()=>{if(process.env.TIMELINE_TOKEN)process.exit(7);process.stdout.write(input.includes('$(never-execute)') && input.includes('You are Builder') ? 'Literal captured evidence' : 'bad')})`,
         ],
         output: 'text',
       },
-      'Zero',
+      'Builder',
       'Local voice only',
     )
     assert.equal(await generate('$(never-execute)', 'What changed?'), 'Literal captured evidence')

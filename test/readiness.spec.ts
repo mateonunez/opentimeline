@@ -17,7 +17,8 @@ test('readiness requires every current migration, including gaps below the lates
     await admin.query(`CREATE SCHEMA ${schema}`)
     assert.equal((await app.inject('/health/live')).statusCode, 200)
     assert.equal((await app.inject('/health/ready')).statusCode, 503)
-    await migrate(pool)
+    assert.ok((await migrate(pool)) > 0)
+    assert.equal(await migrate(pool), 0, 'A second run applies nothing')
     assert.equal((await app.inject('/health/ready')).statusCode, 200)
     const versions = await pool.query<{ version: number; applied_at: Date }>(
       'SELECT version,applied_at FROM schema_migrations ORDER BY version',

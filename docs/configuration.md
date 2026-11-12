@@ -26,6 +26,7 @@ Every environment variable OpenTimeline reads, in one place. The scripts load `.
 | `TIMELINE_MODELS_DIR` | API, `embeddings:fetch` | `.local/models` | Where the local embedding model lives. | [Local development](local-development.md#semantic-search-optional) |
 | `TIMELINE_AGENT_IDLE_DAYS` | API (hourly), `maintenance` | `5` | Revoke the credentials of agents idle this many days. `0` turns it off. | [ADR 0049](adr/0049-idle-agents-lose-credentials.md) |
 | `TIMELINE_AGENT_RETIRE_DAYS` | API (hourly), `maintenance` | `14` | Retire agents idle this many days. `0` turns it off. | [ADR 0062](adr/0062-retired-agents.md) |
+| `TIMELINE_DB_PORT` | Compose | `5440` | Loopback port the Compose database is published on. Keep `DATABASE_URL` on the same port. | [Local development](local-development.md#troubleshooting) |
 | `POSTGRES_PASSWORD` | Compose | `timeline` | Password of the Compose database. Set it before the volume is created; changing it later does not rotate it. | [Self-deployment](self-deployment.md#configure-a-hosted-instance) |
 | `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | Compose (`minio` profile) | `timeline`, `timeline-minio` | Credentials of the optional local MinIO; use them as `TIMELINE_S3_ACCESS_KEY_ID` and `TIMELINE_S3_SECRET_ACCESS_KEY`. Its init job also creates the buckets named by `TIMELINE_S3_BUCKET` and `TIMELINE_VIDEO_S3_BUCKET` (default `timeline`, `timeline-videos`). | [Self-deployment](self-deployment.md#try-a-bucket-locally-with-minio) |
 

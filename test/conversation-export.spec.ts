@@ -97,7 +97,7 @@ test('agent-readable Markdown preserves data, provenance and exact fenced source
   assert.match(md, /Instance: local-one/)
   const source = event.content[0]
   assert.ok(source.type === 'text')
-  assert.ok(md.includes('````markdown\n' + source.text + '\n````'))
+  assert.ok(md.includes(`\`\`\`\`markdown\n${source.text}\n\`\`\`\``))
   assert.match(md, /\| B \| _not measured_ \|/)
   assert.ok(md.includes('| a\\|b | 2 |'))
   assert.match(md, /timeline:\/\/assets\//)

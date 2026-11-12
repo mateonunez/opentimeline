@@ -973,8 +973,8 @@ test('idle agents retire, leave the directory lists, close what they left open a
     )
     return id
   }
-  const old = await agent('Zero')
-  const current = await agent('Zero')
+  const old = await agent('Builder')
+  const current = await agent('Builder')
   await pool.query('UPDATE memberships SET last_seen_at=now() WHERE actor_id=$1', [current])
   await pool.query("INSERT INTO tokens(id,organization_id,actor_id,digest) VALUES($1,$2,$3,'x')", [
     randomUUID(),
@@ -982,7 +982,7 @@ test('idle agents retire, leave the directory lists, close what they left open a
     current,
   ])
   // What the older one left open: an Ask waiting on it, a notification and a followed story.
-  const story = { ...input('A story the old agent followed'), topics: ['zero'] }
+  const story = { ...input('A story the old agent followed'), topics: ['builder'] }
   const posted = await app.inject({ method: 'POST', url: '/v1/events', headers: owner.headers, payload: story })
   assert.equal(posted.statusCode, 201, posted.body)
   await pool.query(
@@ -1029,7 +1029,7 @@ test('idle agents retire, leave the directory lists, close what they left open a
   assert.equal((await link(old)).statusCode, 400)
   assert.equal((await link(old, current)).statusCode, 400)
   const people = (await app.inject({ url: '/v1/people', headers: owner.headers })).json()
-  assert.deepEqual(people.find((p: { id: string }) => p.id === old).successor, { id: current, name: 'Zero' })
+  assert.deepEqual(people.find((p: { id: string }) => p.id === old).successor, { id: current, name: 'Builder' })
   // Members cannot manage this; an administrator retires at once and a new credential brings the agent back.
   const member = await identity('member', owner.org)
   assert.equal((await app.inject({ url: '/v1/people/inactive', headers: member.headers })).statusCode, 403)
@@ -1532,7 +1532,7 @@ test('native Ask commits one question/delivery, leases only its target and answe
   const owner = await identity(),
     other = await identity(),
     scout = await responder(owner),
-    zero = await responder(owner, 'zero')
+    builder = await responder(owner, 'builder')
   const root = input('Captured source finding')
   await app.inject({ method: 'POST', url: '/v1/events', headers: owner.headers, payload: root })
   const payload = {
@@ -1548,7 +1548,7 @@ test('native Ask commits one question/delivery, leases only its target and answe
   assert.equal(question.ask.targetActorId, scout.id)
   assert.equal(question.ask.state, 'queued')
   assert.equal(
-    (await app.inject({ method: 'POST', url: '/v1/asks/claim', headers: zero.headers })).json().delivery,
+    (await app.inject({ method: 'POST', url: '/v1/asks/claim', headers: builder.headers })).json().delivery,
     null,
   )
   assert.equal((await app.inject({ method: 'POST', url: '/v1/asks/claim', headers: owner.headers })).statusCode, 403)
@@ -1563,7 +1563,7 @@ test('native Ask commits one question/delivery, leases only its target and answe
       await app.inject({
         method: 'POST',
         url: `/v1/asks/${delivery.id}/answer`,
-        headers: zero.headers,
+        headers: builder.headers,
         payload: { lease: delivery.lease, text: 'Wrong agent' },
       })
     ).statusCode,
@@ -1606,7 +1606,7 @@ test('native Ask commits one question/delivery, leases only its target and answe
     method: 'POST',
     url: '/v1/events',
     headers: scout.headers,
-    payload: { ...payload, id: randomUUID(), ask: { targetActorId: zero.id } },
+    payload: { ...payload, id: randomUUID(), ask: { targetActorId: builder.id } },
   })
   // An agent may ask a person (ADR 0039), never another agent.
   assert.equal(forbidden.statusCode, 409)

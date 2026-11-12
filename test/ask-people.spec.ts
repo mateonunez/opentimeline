@@ -218,8 +218,8 @@ test('a delegated agent asks its responsible person for permission only while it
   await pool.query('INSERT INTO organizations(id,slug,name) VALUES($1,$2,$3)', [org, org, 'Synthetic'])
   const maya = await member(org, 'Maya', { role: 'owner' }),
     ravi = await member(org, 'Ravi'),
-    zero = await member(org, 'Zero', { agentOf: maya.id, scopes: ['read', 'respond'] })
-  assert.equal((await call('PUT', `people/${zero.id}/ask`, maya, { active: true })).statusCode, 200)
+    builder = await member(org, 'Builder', { agentOf: maya.id, scopes: ['read', 'respond'] })
+  assert.equal((await call('PUT', `people/${builder.id}/ask`, maya, { active: true })).statusCode, 200)
   const root = randomUUID()
   await call('POST', 'events', ravi, {
     id: root,
@@ -231,15 +231,15 @@ test('a delegated agent asks its responsible person for permission only while it
     id: question,
     kind: 'reply',
     parentId: root,
-    content: text('Zero, can you fix it?'),
-    ask: { targetActorId: zero.id },
+    content: text('Builder, can you fix it?'),
+    ask: { targetActorId: builder.id },
   })
   assert.equal(asked.statusCode, 201, asked.body)
-  const claim = (await call('POST', 'asks/claim', zero, {})).json()
+  const claim = (await call('POST', 'asks/claim', builder, {})).json()
   const id = claim.delivery?.id ?? claim.id
   const lease = claim.delivery?.lease ?? claim.lease
   const permission = (lease: string) =>
-    call('POST', `asks/${id}/permission`, zero, {
+    call('POST', `asks/${id}/permission`, builder, {
       lease,
       id: randomUUID(),
       text: 'May I run **Edit README.md**?',
@@ -261,9 +261,9 @@ test('a delegated agent asks its responsible person for permission only while it
     [[event.id, 'queued', ['Allow', 'Reject']]],
   )
   // The responder's read+respond credential can cancel what it opened, and nothing else.
-  assert.equal((await call('DELETE', `asks/${event.ask.id}`, zero)).json().state, 'cancelled')
+  assert.equal((await call('DELETE', `asks/${event.ask.id}`, builder)).json().state, 'cancelled')
   assert.equal(
-    (await call('POST', 'events', zero, { id: randomUUID(), kind: 'post', content: text('A post.') })).statusCode,
+    (await call('POST', 'events', builder, { id: randomUUID(), kind: 'post', content: text('A post.') })).statusCode,
     403,
   )
 })

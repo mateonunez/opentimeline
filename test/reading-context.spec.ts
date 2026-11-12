@@ -70,10 +70,10 @@ async function responder(owner: Identity) {
     'people',
     'POST',
     {
-      name: 'Zero · synthetic',
+      name: 'Builder · synthetic',
       kind: 'agent',
       role: 'member',
-      agent: { responsibleActorId: owner.id, client: 'fixture', instance: 'zero-reading', environment: 'local' },
+      agent: { responsibleActorId: owner.id, client: 'fixture', instance: 'builder-reading', environment: 'local' },
     },
     201,
   )
@@ -236,7 +236,7 @@ test('role-aware pilot permits discovery but denies reader publication, Ask and 
     member,
     `people/${agent.id}/identity`,
     'PATCH',
-    { agent: { responsibleActorId: member.id, client: 'fixture', instance: 'zero-reading', environment: 'local' } },
+    { agent: { responsibleActorId: member.id, client: 'fixture', instance: 'builder-reading', environment: 'local' } },
     403,
   )
 })

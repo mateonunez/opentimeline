@@ -93,7 +93,7 @@ test('local deletion removes a ranked root or answer preview while chronological
   )
 })
 test('change previews respect explicit Markdown and never truncate a link or reinterpret a plain summary', () => {
-  const long = 'An observation ' + 'a'.repeat(490) + ' [the source](https://example.com/the/complete/path)'
+  const long = `An observation ${'a'.repeat(490)} [the source](https://example.com/the/complete/path)`
   assert.deepEqual(
     highlightPreview({ ...event('answer'), content: [{ type: 'text', text: long, format: 'markdown' }] }),
     { text: long, markdown: true },

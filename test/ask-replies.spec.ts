@@ -114,7 +114,7 @@ test('direct-reply pages hydrate an exact Ask answer, preserving cursor and fail
   assert.equal(result.nextCursor, '2')
   await includeAskAnswers(result, read)
   assert.equal(reads, 1)
-  for (const wrong of [{ parentId: 'other' }, { conversationId: 'other' }, { actor: { id: 'zero' } }]) {
+  for (const wrong of [{ parentId: 'other' }, { conversationId: 'other' }, { actor: { id: 'builder' } }]) {
     const fenced = await includeAskAnswers(
       { items: [question], nextCursor: null },
       async <T>() => ({ items: [{ ...answer, ...wrong }] }) as T,

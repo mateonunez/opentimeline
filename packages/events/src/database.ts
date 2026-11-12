@@ -76,8 +76,10 @@ export async function schemaReady(pool: pg.Pool): Promise<boolean> {
   ])
   return result.rowCount === migrations.length
 }
+/** Applies pending migrations in one transaction and returns how many it applied. */
 export async function migrate(pool: pg.Pool) {
   const client = await pool.connect()
+  let applied = 0
   try {
     await client.query('BEGIN')
     await client.query('SELECT pg_advisory_xact_lock(77432001)')
@@ -89,9 +91,11 @@ export async function migrate(pool: pg.Pool) {
       if (!found.rowCount) {
         await client.query(await readFile(new URL(`../migrations/${file}`, import.meta.url), 'utf8'))
         await client.query('INSERT INTO schema_migrations(version) VALUES($1)', [version])
+        applied++
       }
     }
     await client.query('COMMIT')
+    return applied
   } catch (error) {
     await client.query('ROLLBACK')
     throw error

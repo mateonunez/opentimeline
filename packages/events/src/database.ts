@@ -50,6 +50,7 @@ const migrations = [
   [46, '046-space-pins.sql'],
   [47, '047-decisions.sql'],
   [48, '048-ask-source-limit.sql'],
+  [49, '049-card-stats.sql'],
 ] as const
 export function database(url = process.env.DATABASE_URL) {
   if (!url) throw new Error('DATABASE_URL is required. Run pnpm local:setup first.')

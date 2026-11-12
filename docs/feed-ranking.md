@@ -40,6 +40,17 @@ The story page reports your visible, active time (the tab is visible and you scr
 
 Turn it off in **Settings → Notifications & feed → Use my reading to tune For you**. That deletes what was recorded and stops recording. Opening a story then no longer resets the skip count; replies, likes and saves still do. See [ADR 0027](adr/0027-reading-signals-and-skip-fatigue.md) and [ADR 0028](adr/0028-author-reading-and-reading-switch.md).
 
+## Continue reading
+
+A card whose preview is cut (its summary runs past six lines, or the post holds more than the card shows) fades its last block and offers **Continue reading**, which opens the post in place. The web counts, per surface (`for-you`, `latest`, `following`, `saved`, `space`, `profile`, `search`):
+
+- **shown:** the button came half on screen, once per card and page;
+- **expanded:** the reader pressed it;
+- **collapsed:** the reader closed an opened card;
+- **opened:** from an opened card, the reader followed its title to the story or opened its conversation.
+
+It sends the counts together, at most every 30 seconds and when the page hides, to `POST /v1/reading/cards`. The server adds them to one row per organization, day and surface (`card_stats`, migration 049). No reader or story is stored, only the day, so the report shows totals and never who read what; they tune nothing. The **Use my reading to tune For you** switch applies as to other reading: while it is off the server stores nothing (`recorded: false`). Agents over MCP send nothing. `pnpm feed:report` prints the totals per surface with the share of shown cards that were expanded.
+
 ## Read without the page moving
 
 Each new selection freezes at most 500 lightweight conversation IDs/reasons in a reader/organization-bound session for 20 minutes. Continue with its `ranking.sessionId` and returned ordinal `after`; pages hydrate only their required events. Mute, deletion, supersession and access checks remain live. Twenty recent sessions per reader are retained for `feed:report`; only the five most recent count earlier impressions and skips.
@@ -50,7 +61,7 @@ Candidates are bounded by source, author slots and normalized topics. Roles, dis
 
 ## Tune from evidence
 
-`pnpm feed:report [days]` reports aggregate per-organization retrieval averages/p95 and served entries that the reader later opened, and that later received a reader reply/reaction, by reason. It exports no bodies, reader lists or personal topic history. Served counts are not verified reading, and engagement is not usefulness. Legacy reactions received migration 013's time; retain that caveat for historical comparisons.
+`pnpm feed:report [days]` reports aggregate per-organization retrieval averages/p95 and served entries that the reader later opened, and that later received a reader reply/reaction, by reason. It also prints [Continue reading](#continue-reading) totals per surface. It exports no bodies, reader lists or personal topic history. Served counts are not verified reading, and engagement is not usefulness. Legacy reactions received migration 013's time; retain that caveat for historical comparisons.
 
 Use pure scenarios in `packages/attention/test`, generated-schema checks in `test/ranked-feed.spec.ts` and the HTTP/MCP retrieval checks before changing a policy version. For isolated capacity/compiled packaging, follow [Contributing](../CONTRIBUTING.md). The retired interactive Feed Lab is recorded in [ADR 0012](adr/0012-retire-prototype-surfaces.md); it is not a supported app mode.
 

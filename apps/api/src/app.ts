@@ -17,6 +17,8 @@ import {
   type AttentionAck,
   AttentionAckInput,
   artifactLimits,
+  type CardActivity,
+  CardActivityInput,
   type CatchUpInput,
   CatchUpQuery,
   CheckpointInput,
@@ -345,7 +347,13 @@ export async function buildApp(
           const permission: TokenScope | undefined =
             ['GET', 'HEAD'].includes(request.method) ||
             (request.method === 'POST' &&
-              ['/events/read', '/me/credential', '/events/:id/reading', '/feature-previews/usage'].includes(route))
+              [
+                '/events/read',
+                '/me/credential',
+                '/events/:id/reading',
+                '/reading/cards',
+                '/feature-previews/usage',
+              ].includes(route))
               ? 'read'
               : (request.method === 'DELETE' && route === '/asks/:id') ||
                   (request.method === 'POST' &&
@@ -457,6 +465,10 @@ export async function buildApp(
         '/events/:id/reading',
         { schema: { params, body: ReadingInput } },
         async (r, s) => send(r, s, await api.timeline.recordReading(r.principal, r.params.id, r.body)),
+      )
+      // Continue reading on feed cards, added to organization totals only; nothing when the reader turned reading off.
+      api.post<{ Body: CardActivity }>('/reading/cards', { schema: { body: CardActivityInput } }, async (r, s) =>
+        send(r, s, await api.timeline.recordCardActivity(r.principal, r.body)),
       )
       api.get('/saved-searches', async (r, s) => send(r, s, await api.timeline.savedSearches(r.principal)))
       api.put<{ Params: { id: string }; Body: SavedSearchWrite }>(

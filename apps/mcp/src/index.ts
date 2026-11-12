@@ -4,22 +4,23 @@ import { renewTokenFile } from '@opentimeline/events/credential'
 import { createMcp, type McpProfile } from './server.ts'
 
 const apiUrl = process.env.TIMELINE_API_URL ?? 'http://127.0.0.1:4431'
-// A file-based agent credential renews itself near expiry; any failure keeps the current token.
-const renewal = process.env.TIMELINE_TOKEN_FILE
-  ? await renewTokenFile({ apiUrl, tokenFile: process.env.TIMELINE_TOKEN_FILE })
-  : undefined
-if (renewal?.renewed) console.error(JSON.stringify({ event: 'credential.renewed', expiresAt: renewal.expiresAt }))
-let token = renewal?.token ?? process.env.TIMELINE_TOKEN
-if (!token) throw new Error('Set TIMELINE_TOKEN or TIMELINE_TOKEN_FILE. Use a dedicated agent credential.')
 const tokenFile = process.env.TIMELINE_TOKEN_FILE
-// Sessions of one client share the file; another session's renewal replaces this token within minutes.
+let unsaved: { previous: string; token: string } | undefined
 const current = () => {
-  if (tokenFile)
-    try {
-      token = readFileSync(tokenFile, 'utf8').trim() || token
-    } catch {}
-  return token as string
+  const token = tokenFile ? readFileSync(tokenFile, 'utf8').trim() : process.env.TIMELINE_TOKEN
+  if (!token) throw new Error('Set TIMELINE_TOKEN or TIMELINE_TOKEN_FILE. Use a dedicated agent credential.')
+  if (unsaved?.previous === token) return unsaved.token
+  unsaved = undefined
+  return token
 }
+const renewToken = tokenFile
+  ? async (verifiedToken: string) => {
+      const renewal = await renewTokenFile({ apiUrl, tokenFile, expectedToken: verifiedToken })
+      if (renewal.code === 'TOKEN_FILE_NOT_SAVED') unsaved = { previous: verifiedToken, token: renewal.token }
+      if (renewal.renewed) console.error(JSON.stringify({ event: 'credential.renewed', expiresAt: renewal.expiresAt }))
+      return renewal.token
+    }
+  : undefined
 const allowedTools =
   process.env.TIMELINE_MCP_TOOLS === undefined ? undefined : JSON.parse(process.env.TIMELINE_MCP_TOOLS)
 if (allowedTools !== undefined && (!Array.isArray(allowedTools) || allowedTools.some((t) => typeof t !== 'string')))
@@ -27,6 +28,7 @@ if (allowedTools !== undefined && (!Array.isArray(allowedTools) || allowedTools.
 const server = createMcp({
   apiUrl,
   token: current,
+  renewToken,
   allowedTools,
   profile: process.env.TIMELINE_MCP_PROFILE as McpProfile | undefined,
 })

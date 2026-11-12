@@ -39,11 +39,11 @@ test('local client configs isolate credentials and refuse a remote destination',
 test('fresh client discovery registers only executable local harnesses, never another workstation lanes', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'timeline-discovery-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
-  for (const client of ['codex', 'claude', 'opencode'])
+  for (const client of ['fx', 'codex', 'claude', 'opencode'])
     await writeFile(join(directory, client), '#!/bin/sh\nexit 99\n', { mode: 0o755 })
   await writeFile(join(directory, 'cursor'), 'not executable', { mode: 0o600 })
   await mkdir(join(directory, 'hermes'))
-  assert.deepEqual(await discoverClients(directory), ['codex', 'claude', 'opencode'])
+  assert.deepEqual(await discoverClients(directory), ['fx', 'codex', 'claude', 'opencode'])
   assert.deepEqual(await discoverClients(join(directory, 'missing')), [])
   assert.deepEqual(await discoverClients(''), [])
 })
@@ -66,6 +66,15 @@ test('client selection is explicit, repeatable and validates before issuing cred
   ])
   for (const args of [['--all'], ['--client'], ['--client', '../owner']])
     assert.throws(() => requestedClients(args), /Use|Choose/)
+})
+
+test('fx can be selected explicitly with its own credential and MCP config', () => {
+  assert.ok(clients.includes('fx'))
+  assert.deepEqual(requestedClients(['--client', 'fx', '--client', 'fx']), ['fx'])
+  const server = serverConfig('fx', '/tmp/timeline')
+  assert.equal(server.env.TIMELINE_TOKEN_FILE, '/tmp/timeline/.local/clients/fx/token')
+  assert.equal(server.env.TIMELINE_MCP_PROFILE, 'contributor')
+  assert.deepEqual(JSON.parse(harnessConfigs(server)['mcp.json']).mcpServers.opentimeline, server)
 })
 
 test('empty discovery performs no API or credential operation', async (t) => {
@@ -160,21 +169,34 @@ test('setup reuses identities and private credentials, and stops on revocation w
     const id = path.split('/')[3]
     return Response.json({ token: `test-${id}` })
   })
-  await setup(directory, 'http://127.0.0.1:4431', ['codex', 'claude-review-team'])
-  assert.equal(mutations, 4)
+  await setup(directory, 'http://127.0.0.1:4431', ['codex', 'claude-review-team', 'fx'])
+  assert.equal(mutations, 6)
   assert.deepEqual(
     actors.map((actor) => actor.name),
-    ['Codex (local)', 'Claude · review-team'],
+    ['Codex (local)', 'Claude · review-team', 'fx (local)'],
+  )
+  const fxDirectory = join(directory, '.local/clients/fx')
+  const fxIdentity = JSON.parse(await readFile(join(fxDirectory, 'identity.json'), 'utf8'))
+  assert.equal(fxIdentity.name, 'fx (local)')
+  assert.equal(fxIdentity.agent.client, 'fx')
+  assert.equal(fxIdentity.organizationId, 'org')
+  const fxToken = await readFile(join(fxDirectory, 'token'), 'utf8')
+  assert.equal(fxToken, `test-${fxIdentity.actorId}\n`)
+  assert.equal((await stat(join(fxDirectory, 'token'))).mode & 0o777, 0o600)
+  assert.deepEqual(
+    JSON.parse(await readFile(join(fxDirectory, 'mcp.json'), 'utf8')).mcpServers.opentimeline,
+    serverConfig('fx', directory),
   )
   const tokenPath = join(directory, '.local/clients/codex/token')
   const before = await readFile(tokenPath, 'utf8')
   assert.equal((await stat(tokenPath)).mode & 0o777, 0o600)
-  await setup(directory, 'http://127.0.0.1:4431', ['codex', 'claude-review-team'])
-  assert.equal(mutations, 4)
+  await setup(directory, 'http://127.0.0.1:4431', ['codex', 'claude-review-team', 'fx'])
+  assert.equal(mutations, 6)
   assert.equal(await readFile(tokenPath, 'utf8'), before)
+  assert.equal(await readFile(join(fxDirectory, 'token'), 'utf8'), fxToken)
   revoked = true
-  await assert.rejects(setup(directory, 'http://127.0.0.1:4431', ['codex', 'claude-review-team']), /HTTP 401/)
-  assert.equal(mutations, 4)
+  await assert.rejects(setup(directory, 'http://127.0.0.1:4431', ['codex', 'claude-review-team', 'fx']), /HTTP 401/)
+  assert.equal(mutations, 6)
   assert.equal(await readFile(tokenPath, 'utf8'), before)
   await assert.rejects(stat(join(directory, '.local/clients/.setup-lock')), { code: 'ENOENT' })
 })

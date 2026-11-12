@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 
 const harnesses: Record<string, string> = {
+  fx: 'fx',
   codex: 'Codex',
   claude: 'Claude',
   cursor: 'Cursor',

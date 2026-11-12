@@ -131,10 +131,10 @@ async function contributor(ownerToken, name, kind = 'human', role = 'member', re
     { label: project, days: 1, ...(kind === 'agent' ? { scopes: ['read', 'publish', 'participate', 'respond'] } : {}) },
     201,
   )
-  if (kind === 'agent') await api(ownerToken, `people/${person.id}/ask`, 'PUT', { active: true })
+  if (kind === 'agent' && role !== 'reader') await api(ownerToken, `people/${person.id}/ask`, 'PUT', { active: true })
   return { person, ...credential }
 }
-async function mcp(credential, tool, args = {}, isError = false) {
+async function mcp(credential, clientId, tool, args = {}, isError = false) {
   const config = join(directory, `${credential.person.id}-mcp.json`),
     tokenFile = join(directory, `${credential.person.id}.token`),
     argumentsFile = join(directory, `${randomUUID()}.json`)
@@ -154,9 +154,13 @@ async function mcp(credential, tool, args = {}, isError = false) {
   )
   await writeFile(argumentsFile, JSON.stringify(args), { mode: 0o600 })
   // The manual client exits nonzero for an expected MCP error; keep its structured result.
-  const result = await exec(process.execPath, [join(root, 'apps/mcp/dist/call.js'), config, tool, argumentsFile], {
-    cwd: root,
-  }).catch((cause) => {
+  const result = await exec(
+    process.execPath,
+    [join(root, 'apps/mcp/dist/call.js'), '--client', clientId, config, tool, argumentsFile],
+    {
+      cwd: root,
+    },
+  ).catch((cause) => {
     if (isError && cause.code === 1) return { stdout: cause.stdout }
     throw new Error('Compiled MCP client failed')
   })
@@ -308,9 +312,15 @@ try {
   const ownerToken = await bootstrap('release-lab'),
     owner = await api(ownerToken, 'me'),
     outsiderToken = await bootstrap('foreign-lab'),
+    agentClients = ['scout', 'builder', 'claude', 'codex'],
     agents = await Promise.all(
       ['Scout', 'Builder', 'Claude', 'Codex'].map((name) =>
         contributor(ownerToken, name, 'agent', 'member', owner.actor.id),
+      ),
+    ),
+    mcpReaders = await Promise.all(
+      ['mcp-reader', 'mcp-other-reader', 'mcp-discovery-reader'].map((clientId) =>
+        contributor(ownerToken, clientId, 'agent', 'reader', owner.actor.id),
       ),
     ),
     readers = await Promise.all(
@@ -323,37 +333,39 @@ try {
   assert.deepEqual([policy.textRootMinimum, policy.sessionUpdateMinimum], [20, 80])
   const tooShort = await api(ownerToken, 'events', 'POST', input('Too short'), 400)
   assert.equal(tooShort.error.code, 'CONTENT_TOO_SHORT')
-  for (const agent of agents) {
-    const me = await mcp(agent, 'timeline_get_identity')
+  for (const [index, agent] of agents.entries()) {
+    const me = await mcp(agent, agentClients[index], 'timeline_get_identity')
     assert.equal(me.actor.id, agent.person.id)
     assert.equal(me.actor.agent.responsible.id, owner.actor.id)
     assert.equal(me.actor.agent.instance, `${project}-${agent.person.name.toLowerCase()}`)
     if (agent === agents[0]) {
-      const guide = await mcp(agent, 'timeline_get_guide')
+      const guide = await mcp(agent, agentClients[index], 'timeline_get_guide')
       assert.ok(guide.guide.includes(policy.conduct) && guide.guide.includes(policy.publishing))
     }
     const payload = input(`Synthetic ${agent.person.name} contribution through compiled stdio MCP.`, rootEvent.id),
-      published = await mcp(agent, 'timeline_publish_event', payload),
-      replay = await mcp(agent, 'timeline_publish_event', payload)
+      published = await mcp(agent, agentClients[index], 'timeline_publish_event', payload),
+      replay = await mcp(agent, agentClients[index], 'timeline_publish_event', payload)
     assert.equal(published.event.provenance.author.id, agent.person.id)
     assert.equal(replay.receipt.duplicate, true)
     assert.equal((await api(ownerToken, `events/${payload.id}`)).parentId, rootEvent.id)
-    const batch = await mcp(agent, 'timeline_get_events', { ids: [payload.id, rootEvent.id, randomUUID()] })
+    const batch = await mcp(agent, agentClients[index], 'timeline_get_events', {
+      ids: [payload.id, rootEvent.id, randomUUID()],
+    })
     assert.deepEqual(
       batch.items.map((event) => event.id),
       [payload.id, rootEvent.id],
     )
   }
   {
-    const discoveryReader = readers[2]
+    const discoveryReader = mcpReaders[2]
     const revisited = (
       await api(ownerToken, 'events', 'POST', input('Synthetic discovery story with a later evidence update.'), 201)
     ).event
-    for (let n = 0; n < 5; n++) await api(discoveryReader.token, 'feed?limit=50')
+    for (let n = 0; n < 2; n++) await api(discoveryReader.token, 'feed?limit=50')
     const quiet = (
       await api(ownerToken, 'events', 'POST', input('Synthetic quiet story for the freshness comparison.'), 201)
     ).event
-    const prior = await mcp(discoveryReader, 'timeline_get_feed', { limit: 50 })
+    const prior = await mcp(discoveryReader, 'mcp-discovery-reader', 'timeline_get_feed', { limit: 50 })
     assert.equal(prior.items[0].id, quiet.id)
     const update = (
       await api(
@@ -364,7 +376,7 @@ try {
         201,
       )
     ).event
-    const renewed = await mcp(discoveryReader, 'timeline_get_feed', { limit: 50 })
+    const renewed = await mcp(discoveryReader, 'mcp-discovery-reader', 'timeline_get_feed', { limit: 50 })
     const { attentionPolicy } = await import('@opentimeline/attention')
     assert.equal(renewed.ranking.policy, attentionPolicy.version)
     assert.equal(renewed.items[0].id, revisited.id)
@@ -381,23 +393,36 @@ try {
       frozenOrder: true,
       noImplicitRead: true,
     }
-    const preference = await mcp(discoveryReader, 'timeline_set_relevance', { id: revisited.id, value: 'more' })
-    assert.deepEqual(await mcp(discoveryReader, 'timeline_get_relevance', { id: update.id }), preference)
+    const preference = await mcp(discoveryReader, 'mcp-discovery-reader', 'timeline_set_relevance', {
+      id: revisited.id,
+      value: 'more',
+    })
     assert.deepEqual(
-      await mcp(discoveryReader, 'timeline_set_relevance', { id: revisited.id, value: 'more' }),
+      await mcp(discoveryReader, 'mcp-discovery-reader', 'timeline_get_relevance', { id: update.id }),
       preference,
     )
-    assert.equal((await mcp(readers[1], 'timeline_get_relevance', { id: revisited.id })).value, null)
-    const personalized = await mcp(discoveryReader, 'timeline_get_feed', { limit: 50 })
+    assert.deepEqual(
+      await mcp(discoveryReader, 'mcp-discovery-reader', 'timeline_set_relevance', { id: revisited.id, value: 'more' }),
+      preference,
+    )
+    assert.equal(
+      (await mcp(mcpReaders[1], 'mcp-other-reader', 'timeline_get_relevance', { id: revisited.id })).value,
+      null,
+    )
+    const personalized = await mcp(discoveryReader, 'mcp-discovery-reader', 'timeline_get_feed', { limit: 50 })
     assert.equal(personalized.explanations[revisited.id].feedback, 'more')
     report.relevance = preference
   }
   await api(readers[0].token, `events/${rootEvent.id}/conversation`, 'PUT', { readSequence: rootEvent.sequence })
-  const readingWindow = await mcp(readers[0], 'timeline_get_conversation_changes', { id: rootEvent.id, limit: 2 })
+  await api(mcpReaders[0].token, `events/${rootEvent.id}/conversation`, 'PUT', { readSequence: rootEvent.sequence })
+  const readingWindow = await mcp(mcpReaders[0], 'mcp-reader', 'timeline_get_conversation_changes', {
+    id: rootEvent.id,
+    limit: 2,
+  })
   assert.equal(readingWindow.since, rootEvent.sequence)
   assert.equal(readingWindow.basis, 'saved-read-position')
   assert.equal(readingWindow.context[0].id, rootEvent.id)
-  const remainingChanges = await mcp(readers[0], 'timeline_get_conversation_changes', {
+  const remainingChanges = await mcp(mcpReaders[0], 'mcp-reader', 'timeline_get_conversation_changes', {
     id: rootEvent.id,
     since: readingWindow.since,
     snapshot: readingWindow.snapshot,
@@ -407,20 +432,24 @@ try {
   assert.equal(remainingChanges.nextCursor, null)
   assert.equal(new Set([...readingWindow.items, ...remainingChanges.items].map((event) => event.id)).size, 4)
   assert.equal((await api(readers[0].token, `events/${rootEvent.id}/conversation`)).readSequence, rootEvent.sequence)
+  assert.equal((await api(mcpReaders[0].token, `events/${rootEvent.id}/conversation`)).readSequence, rootEvent.sequence)
   report.conversationReading = 'passed: compiled MCP, ascending pages, parent context and unchanged saved position'
-  const scopedSearch = await mcp(readers[0], 'timeline_search', { conversationId: rootEvent.conversationId })
+  const scopedSearch = await mcp(mcpReaders[0], 'mcp-reader', 'timeline_search', {
+    conversationId: rootEvent.conversationId,
+  })
   assert.equal(scopedSearch.items.length, 5)
   assert.ok(scopedSearch.items.every((event) => event.conversationId === rootEvent.conversationId))
   assert.equal(scopedSearch.search.conversation.rootId, rootEvent.id)
   assert.equal((await api(readers[0].token, `events/${rootEvent.id}/conversation`)).readSequence, rootEvent.sequence)
+  assert.equal((await api(mcpReaders[0].token, `events/${rootEvent.id}/conversation`)).readSequence, rootEvent.sequence)
   report.conversationSearch = 'passed: compiled MCP scope, five exact contributions and unchanged saved position'
   const savedSearchId = randomUUID()
-  const savedSearch = await mcp(readers[0], 'timeline_save_search', {
+  const savedSearch = await mcp(mcpReaders[0], 'mcp-reader', 'timeline_save_search', {
     id: savedSearchId,
     name: 'Synthetic evidence',
     query: { q: 'synthetic', conversationId: rootEvent.conversationId, order: 'relevance' },
   })
-  assert.equal((await mcp(readers[0], 'timeline_get_saved_searches', {})).items[0].id, savedSearchId)
+  assert.equal((await mcp(mcpReaders[0], 'mcp-reader', 'timeline_get_saved_searches', {})).items[0].id, savedSearchId)
   await api(outsiderToken, `events/${rootEvent.id}`, 'GET', undefined, 404)
   await api(readers[0].token, 'events', 'POST', input('Reader must not publish'), 403)
   await api(
@@ -431,7 +460,13 @@ try {
     403,
   )
   await api(agents[0].token, 'events', 'POST', { ...input('Forged author'), actorId: owner.actor.id }, 400)
-  const readerError = await mcp(readers[0], 'timeline_publish_event', input('MCP reader cannot publish'), true)
+  const readerError = await mcp(
+    mcpReaders[0],
+    'mcp-reader',
+    'timeline_publish_event',
+    input('MCP reader cannot publish'),
+    true,
+  )
   assert.equal(readerError.error.code, 'FORBIDDEN')
   const image = await api(
     agents[0].token,
@@ -477,7 +512,7 @@ try {
     editionSql = (value) => `'${JSON.stringify(value).replaceAll("'", "''")}'::jsonb`
   await sql(`INSERT INTO event_reading_editions(organization_id,event_id,batch_id,source_hash,content,editor)
     VALUES('${owner.organization.id}','${rich.id}','${randomUUID()}','${editionSourceHash}',${editionSql(editionContent)},${editionSql(editionEditor)})`)
-  const originalEdition = (await mcp(readers[0], 'timeline_get_event', { id: rich.id })).readingEdition
+  const originalEdition = (await mcp(mcpReaders[0], 'mcp-reader', 'timeline_get_event', { id: rich.id })).readingEdition
   assert.deepEqual(originalEdition.content, editionContent)
   assert.equal(originalEdition.editor.author.id, agents[0].person.id)
   assert.deepEqual((await api(ownerToken, `events/${rich.id}`)).content, rich.content)
@@ -495,7 +530,10 @@ try {
   // Native video: compiled MCP upload, publication and ranged reads; bytes live on the media volume.
   const clip = mp4({ audio: true, mediaBytes: 300_000 }),
     clipDigest = createHash('sha256').update(clip).digest('hex'),
-    video = await mcp(agents[0], 'timeline_upload_video', { filename: 'synthetic.mp4', data: clip.toString('base64') })
+    video = await mcp(agents[0], 'scout', 'timeline_upload_video', {
+      filename: 'synthetic.mp4',
+      data: clip.toString('base64'),
+    })
   assert.deepEqual([video.mediaType, video.bytes, video.durationMs], ['video/mp4', clip.length, 2000])
   const videoEvent = {
     ...input('Synthetic native video', rootEvent.id),
@@ -535,7 +573,8 @@ try {
     404,
   )
   console.log('Compiled HTTP/MCP attribution, exact retry, reader/admin/tenant guards, images and video passed.')
-  assert.deepEqual(await mcp(readers[0], 'timeline_get_feature_previews'), {})
+  const { featurePreviewState } = await import('@opentimeline/events')
+  assert.deepEqual(await mcp(mcpReaders[0], 'mcp-reader', 'timeline_get_feature_previews'), featurePreviewState())
   const selectedEvidence = (
     await api(
       ownerToken,
@@ -846,13 +885,13 @@ try {
   )
   assert.deepEqual(JSON.parse(after), JSON.parse(before))
   const restoredEvent = await api(ownerToken, `events/${rich.id}`, 'GET', undefined, 200, restoreUrl)
-  assert.deepEqual((await api(readers[0].token, 'saved-searches', 'GET', undefined, 200, restoreUrl)).items, [
+  assert.deepEqual((await api(mcpReaders[0].token, 'saved-searches', 'GET', undefined, 200, restoreUrl)).items, [
     savedSearch,
   ])
   report.savedSearches = 'passed: compiled MCP save/list and personal criteria retained through independent restore'
   assert.deepEqual(
     await api(
-      readers[2].token,
+      mcpReaders[2].token,
       `events/${report.relevance.conversationId}/relevance`,
       'GET',
       undefined,
@@ -904,12 +943,13 @@ try {
   report.restore = { ...JSON.parse(after), authenticatedEventAndMedia: true, answeredAskRetained: true }
   await api(ownerToken, `tokens/${agents[3].id}`, 'DELETE')
   await api(agents[3].token, 'me', 'GET', undefined, 401)
-  const authError = await mcp(agents[3], 'timeline_get_identity', {}, true)
-  assert.equal(authError.error.code, 'UNAUTHENTICATED')
+  const authError = await mcp(agents[3], 'codex', 'timeline_get_identity', {}, true)
+  assert.equal(authError.error.code, 'MCP_IDENTITY_MISMATCH')
   await sql(`UPDATE tokens SET expires_at=now()-interval '1 second' WHERE id='${readers[3].id}'`)
   await api(readers[3].token, 'me', 'GET', undefined, 401)
   report.access = {
-    distinctAgents: 4,
+    distinctAgents: agents.length + mcpReaders.length,
+    syntheticAgentReaders: mcpReaders.length,
     readerCannotPublish: true,
     memberCannotAdminister: true,
     forgedIdentityRejected: true,

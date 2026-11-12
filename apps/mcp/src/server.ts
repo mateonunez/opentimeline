@@ -480,10 +480,29 @@ function failure(code: string, message: string) {
   const error = { error: { code, message } }
   return { content: [{ type: 'text' as const, text: JSON.stringify(error) }], structuredContent: error, isError: true }
 }
+class McpIdentityError extends Error {
+  readonly code = 'MCP_IDENTITY_MISMATCH'
+  constructor() {
+    super(
+      'This MCP host cannot use this credential. Configure your own attributed agent identity; never borrow another client’s token.',
+    )
+  }
+}
+
+const hostClients: Record<string, string> = {
+  'codex-mcp-client': 'codex',
+  'claude-code': 'claude',
+  'hermes-agent': 'hermes',
+  opencode: 'opencode',
+  fx: 'fx',
+}
+const reservedClients = new Set([...Object.values(hostClients), 'cursor'])
+
 export function createMcp(options: {
   apiUrl: string
   /** A function reads the current token for every request, so a renewal by another process applies at once. */
   token: string | (() => string)
+  renewToken?: (verifiedToken: string) => Promise<string>
   allowedTools?: string[]
   profile?: McpProfile
 }) {
@@ -526,12 +545,85 @@ export function createMcp(options: {
   // Timeline shows each agent's bridge version to its operator, so a bridge started before an upgrade is visible.
   const client = `mcp/${version}`,
     capabilities = 'spaces'
+  let binding: string | undefined
+  let renewalChecked = false
+  async function authenticatedToken(path: string) {
+    const host = server.getClientVersion()?.name
+    const diagnostic = host === 'timeline-client-check'
+    const manual = host?.match(/^timeline-local-(?:client|upload):([a-z][a-z0-9-]{0,63})$/)?.[1]
+    const claimed = manual ?? (host && (Object.hasOwn(hostClients, host) ? hostClients[host] : host))
+    if (
+      !claimed ||
+      claimed === 'mcp' ||
+      (!manual && host && reservedClients.has(host) && !Object.hasOwn(hostClients, host)) ||
+      !/^[a-z][a-z0-9-]{0,63}$/.test(claimed) ||
+      (diagnostic && path !== 'me')
+    )
+      throw new McpIdentityError()
+    async function verify(credential: string) {
+      const response = await fetch(new URL('/v1/me', base), {
+        headers: {
+          authorization: `Bearer ${credential}`,
+          'opentimeline-client': client,
+          'opentimeline-capabilities': capabilities,
+        },
+        redirect: 'error',
+        signal: AbortSignal.timeout(15000),
+      })
+      if (!response.ok) throw new McpIdentityError()
+      const principal = await response.json()
+      const actor = principal?.actor
+      const agent = actor?.agent
+      if (
+        !principal?.organization?.id ||
+        !actor?.id ||
+        !actor.active ||
+        actor.kind !== 'agent' ||
+        !agent?.client ||
+        !agent.instance ||
+        !agent.environment ||
+        !agent.responsible?.id ||
+        (!diagnostic && agent.client !== claimed)
+      )
+        throw new McpIdentityError()
+      const identity = JSON.stringify([
+        principal.organization.id,
+        actor.id,
+        agent.client,
+        agent.instance,
+        agent.environment,
+        agent.responsible.id,
+        agent.project ?? null,
+      ])
+      if (binding && binding !== identity) throw new McpIdentityError()
+      binding = identity
+      return principal
+    }
+    let credential = token()
+    let principal = await verify(credential)
+    if (!diagnostic && options.renewToken && !renewalChecked) {
+      renewalChecked = true
+      const renewed = await options.renewToken(credential)
+      if (renewed !== credential) {
+        principal = await verify(renewed)
+        credential = renewed
+      }
+    }
+    return { credential, principal }
+  }
   async function request(path: string, body?: unknown, method = body ? 'POST' : 'GET') {
+    const { credential, principal } = await authenticatedToken(path)
+    if (path === 'me')
+      return {
+        content: [{ type: 'text' as const, text: JSON.stringify(principal) }],
+        structuredContent: principal,
+        isError: false,
+      }
     const form = body instanceof FormData
     const response = await fetch(new URL(`/v1/${path}`, base), {
       method,
       headers: {
-        authorization: `Bearer ${token()}`,
+        authorization: `Bearer ${credential}`,
         'opentimeline-client': client,
         // Contract changes this bridge knows (ADR 0073): it passes `space` through, so the server may require it.
         'opentimeline-capabilities': capabilities,
@@ -737,7 +829,8 @@ export function createMcp(options: {
         default:
           return { content: [{ type: 'text', text: 'Unknown tool.' }], isError: true }
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof McpIdentityError) return failure(error.code, error.message)
       return failure(
         'TIMELINE_UNAVAILABLE',
         'Timeline could not confirm this request. Check the local API connection. For publication, reconcile the event UUID and retry only the same payload.',
@@ -769,9 +862,10 @@ export function createMcp(options: {
       }
     const assetId = r.params.uri.match(/^timeline:\/\/assets\/([0-9a-fA-F-]{36})$/)?.[1]
     if (assetId) {
+      const { credential } = await authenticatedToken(`assets/${assetId}`)
       const response = await fetch(new URL(`/v1/assets/${assetId}`, base), {
         headers: {
-          authorization: `Bearer ${token()}`,
+          authorization: `Bearer ${credential}`,
           'opentimeline-client': client,
           'opentimeline-capabilities': capabilities,
         },

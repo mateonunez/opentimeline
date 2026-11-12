@@ -1,16 +1,38 @@
-import { chmod, readFile, rename, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { credentialRenewal } from './schema.ts'
 
 /**
  * Renew this agent's own credential when it is near expiry and swap the token file atomically.
  * Any failure keeps the current token: renewal must never take a working client offline.
  */
-export async function renewTokenFile(options: {
+export async function renewTokenFile(options: Parameters<typeof renewLocked>[0]): ReturnType<typeof renewLocked> {
+  const lock = `${options.tokenFile}.renew-lock`
+  try {
+    await mkdir(lock, { mode: 0o700 })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    return {
+      token: (await readFile(options.tokenFile, 'utf8')).trim(),
+      renewed: false,
+      code: 'RENEWAL_IN_PROGRESS',
+    }
+  }
+  try {
+    return await renewLocked(options)
+  } finally {
+    await rm(lock, { recursive: true })
+  }
+}
+
+async function renewLocked(options: {
   apiUrl: string
   tokenFile: string
+  expectedToken?: string
   signal?: AbortSignal
 }): Promise<{ token: string; renewed: boolean; expiresAt?: string; code?: string }> {
   const token = (await readFile(options.tokenFile, 'utf8')).trim()
+  if (options.expectedToken !== undefined && options.expectedToken !== token)
+    return { token, renewed: false, code: 'CREDENTIAL_CHANGED' }
   const call = (path: string, method = 'GET') =>
     fetch(new URL(`/v1/${path}`, options.apiUrl), {
       method,
@@ -51,9 +73,13 @@ export async function renewTokenFile(options: {
     try {
       await writeFile(next, `${renewed.token}\n`, { mode: 0o600, flag: 'wx' })
       await chmod(next, 0o600)
+      if ((await readFile(options.tokenFile, 'utf8')).trim() !== token) {
+        await rm(next)
+        return { token: renewed.token, renewed: true, expiresAt: renewed.expiresAt, code: 'TOKEN_FILE_CHANGED' }
+      }
       await rename(next, options.tokenFile)
     } catch {
-      // The old token lapses in minutes: keep working with the new one even though it could not be saved.
+      await rm(next, { force: true }).catch(() => {})
       return { token: renewed.token, renewed: true, expiresAt: renewed.expiresAt, code: 'TOKEN_FILE_NOT_SAVED' }
     }
     return { token: renewed.token, renewed: true, expiresAt: renewed.expiresAt }

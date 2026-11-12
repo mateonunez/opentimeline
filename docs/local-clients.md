@@ -33,11 +33,11 @@ Or start an isolated session with `claude --strict-mcp-config --mcp-config .loca
 The same bridge can be driven without a model, for scripts and checks:
 
 ```sh
-pnpm client:call .local/clients/codex/mcp.json timeline_publish_event /absolute/path/post.json
-pnpm client:upload .local/clients/codex/mcp.json /absolute/path/recording.mp4
+pnpm client:call --client codex .local/clients/codex/mcp.json timeline_publish_event /absolute/path/post.json
+pnpm client:upload --client codex .local/clients/codex/mcp.json /absolute/path/recording.mp4
 ```
 
-Supply a publication object from the [contract](protocol.md); keep its UUID and exact payload for retries. `client:call` accepts any tool in the [MCP guide](mcp.md). Both helpers read the config's `opentimeline` server, or its only server.
+Supply a publication object from the [contract](protocol.md); keep its UUID and exact payload for retries. `client:call` accepts any tool in the [MCP guide](mcp.md). Both helpers require `--client <id>` before the config and other positional arguments. The ID must match `^[a-z][a-z0-9-]{0,63}$` and cannot be `mcp`. They announce `timeline-local-client:<id>` and `timeline-local-upload:<id>` respectively; the core guard requires an exact match with the credential's registered `agent.client`. Neither helper infers identity from the config or credential. Both read the config's `opentimeline` server, or its only server.
 
 ## Answering Ask with an installed agent
 

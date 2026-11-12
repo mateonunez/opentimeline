@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -165,6 +165,200 @@ test('the token-file helper renews when due, swaps the file privately and keeps 
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+for (const expectedToken of ['synthetic-verified-token', '']) {
+  test(`a changed credential rejects ${expectedToken ? 'a stale' : 'an empty'} expected token without fetching`, async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'renewal-guard-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const tokenFile = join(directory, 'token'),
+      replacement = '  synthetic-other-actor-token\n'
+    await writeFile(tokenFile, replacement, { mode: 0o600 })
+    const fetch = t.mock.method(globalThis, 'fetch', async () => {
+      throw new Error('A changed credential must not be sent to the API')
+    })
+    assert.deepEqual(await renewTokenFile({ apiUrl: 'https://renewal.invalid', tokenFile, expectedToken }), {
+      token: replacement.trim(),
+      renewed: false,
+      code: 'CREDENTIAL_CHANGED',
+    })
+    assert.equal(fetch.mock.callCount(), 0)
+    assert.equal(await readFile(tokenFile, 'utf8'), replacement)
+    assert.deepEqual(await readdir(directory), ['token'])
+  })
+}
+
+for (const guarded of [false, true]) {
+  for (const changed of [false, true]) {
+    test(`successful renewal ${changed ? 'preserves a replacement file' : 'saves the rightful token'} ${guarded ? 'with' : 'without'} an expected token`, async (t) => {
+      const directory = await mkdtemp(join(tmpdir(), 'renewal-race-'))
+      t.after(() => rm(directory, { recursive: true, force: true }))
+      const tokenFile = join(directory, 'token'),
+        original = 'synthetic-rightful-token',
+        renewed = 'synthetic-rightful-renewed-token',
+        replacement = '  synthetic-replacement-actor-token\n',
+        expiresAt = '2026-11-19T12:00:00.000Z'
+      await writeFile(tokenFile, `  ${original}\n`, { mode: 0o600 })
+      t.mock.method(Date, 'now', () => Date.parse('2026-11-12T12:00:00.000Z'))
+      const fetch = t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
+        const request = new URL(String(input))
+        assert.equal(request.origin, 'https://renewal.invalid')
+        assert.deepEqual(init?.headers, { authorization: `Bearer ${original}` })
+        if (request.pathname === '/v1/me') {
+          assert.equal(init?.method, 'GET')
+          return Response.json({
+            actor: { kind: 'agent' },
+            credential: { expiresAt: '2026-11-13T12:00:00.000Z', renewAfter: '2026-11-10T12:00:00.000Z' },
+          })
+        }
+        assert.equal(request.pathname, '/v1/me/credential')
+        assert.equal(init?.method, 'POST')
+        const response = Response.json({ token: renewed, expiresAt }, { status: 201 }),
+          json = response.json.bind(response)
+        t.mock.method(response, 'json', async () => {
+          if (changed) await writeFile(tokenFile, replacement, { mode: 0o600 })
+          return json()
+        })
+        return response
+      })
+      assert.deepEqual(
+        await renewTokenFile({
+          apiUrl: 'https://renewal.invalid',
+          tokenFile,
+          ...(guarded ? { expectedToken: original } : {}),
+        }),
+        {
+          token: renewed,
+          renewed: true,
+          expiresAt,
+          ...(changed ? { code: 'TOKEN_FILE_CHANGED' } : {}),
+        },
+      )
+      assert.deepEqual(
+        fetch.mock.calls.map(({ arguments: [input] }) => new URL(String(input)).pathname),
+        ['/v1/me', '/v1/me/credential'],
+      )
+      assert.equal(await readFile(tokenFile, 'utf8'), changed ? replacement : `${renewed}\n`)
+      assert.equal((await stat(tokenFile)).mode & 0o777, 0o600)
+      assert.deepEqual(await readdir(directory), ['token'])
+    })
+  }
+}
+
+function signal() {
+  let resolve!: () => void
+  const promise = new Promise<void>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+test('should hold the lock through GET and POST so only one concurrent helper renews', { timeout: 5000 }, async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'renewal-concurrent-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const tokenFile = join(directory, 'token'),
+    token = 'synthetic-original-token',
+    renewed = 'synthetic-renewed-token',
+    expiresAt = '2026-11-19T12:00:00.000Z',
+    meStarted = signal(),
+    releaseMe = signal(),
+    postStarted = signal(),
+    releasePost = signal()
+  await writeFile(tokenFile, `${token}\n`, { mode: 0o600 })
+  t.mock.method(Date, 'now', () => Date.parse('2026-11-12T12:00:00.000Z'))
+  const fetch = t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
+    assert.deepEqual(init?.headers, { authorization: `Bearer ${token}` })
+    const path = new URL(String(input)).pathname
+    if (path === '/v1/me') {
+      assert.equal(init?.method, 'GET')
+      meStarted.resolve()
+      await releaseMe.promise
+      return Response.json({
+        actor: { kind: 'agent' },
+        credential: { expiresAt: '2026-11-13T12:00:00.000Z', renewAfter: '2026-11-10T12:00:00.000Z' },
+      })
+    }
+    assert.equal(path, '/v1/me/credential')
+    assert.equal(init?.method, 'POST')
+    postStarted.resolve()
+    await releasePost.promise
+    return Response.json({ token: renewed, expiresAt }, { status: 201 })
+  })
+  const options = { apiUrl: 'https://renewal.invalid', tokenFile, expectedToken: token },
+    first = renewTokenFile(options)
+  try {
+    await meStarted.promise
+    assert.equal((await stat(`${tokenFile}.renew-lock`)).mode & 0o777, 0o700)
+    assert.deepEqual(await renewTokenFile(options), { token, renewed: false, code: 'RENEWAL_IN_PROGRESS' })
+    assert.equal(fetch.mock.callCount(), 1)
+    assert.ok((await stat(`${tokenFile}.renew-lock`)).isDirectory())
+    releaseMe.resolve()
+    await postStarted.promise
+    assert.deepEqual(await renewTokenFile(options), { token, renewed: false, code: 'RENEWAL_IN_PROGRESS' })
+    assert.equal(fetch.mock.callCount(), 2)
+    assert.ok((await stat(`${tokenFile}.renew-lock`)).isDirectory())
+  } finally {
+    releaseMe.resolve()
+    releasePost.resolve()
+    await first
+  }
+  assert.deepEqual(await first, { token: renewed, renewed: true, expiresAt })
+  assert.deepEqual(
+    fetch.mock.calls.map(({ arguments: [input] }) => new URL(String(input)).pathname),
+    ['/v1/me', '/v1/me/credential'],
+  )
+  assert.equal(await readFile(tokenFile, 'utf8'), `${renewed}\n`)
+  assert.deepEqual(await readdir(directory), ['token'])
+})
+
+test('a stale renewal lock returns the current token without HTTP or removing another writer lock', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'renewal-stale-lock-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const tokenFile = join(directory, 'token'),
+    lock = `${tokenFile}.renew-lock`,
+    current = '  synthetic-current-token\n'
+  await writeFile(tokenFile, current, { mode: 0o600 })
+  await mkdir(lock, { mode: 0o700 })
+  await writeFile(join(lock, 'owner'), 'synthetic-other-writer\n')
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('A contended renewal must not fetch')
+  })
+  assert.deepEqual(
+    await renewTokenFile({ apiUrl: 'https://renewal.invalid', tokenFile, expectedToken: 'synthetic-old-token' }),
+    { token: current.trim(), renewed: false, code: 'RENEWAL_IN_PROGRESS' },
+  )
+  assert.equal(fetch.mock.callCount(), 0)
+  assert.equal(await readFile(tokenFile, 'utf8'), current)
+  assert.equal(await readFile(join(lock, 'owner'), 'utf8'), 'synthetic-other-writer\n')
+  assert.deepEqual(await readdir(lock), ['owner'])
+  assert.deepEqual(await readdir(directory), ['token', 'token.renew-lock'])
+})
+
+for (const failingPath of ['/v1/me', '/v1/me/credential']) {
+  test(`a network failure at ${failingPath} releases the acquired renewal lock`, async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'renewal-network-lock-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const tokenFile = join(directory, 'token'),
+      token = 'synthetic-working-token'
+    await writeFile(tokenFile, `${token}\n`, { mode: 0o600 })
+    t.mock.method(Date, 'now', () => Date.parse('2026-11-12T12:00:00.000Z'))
+    const fetch = t.mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
+      assert.ok((await stat(`${tokenFile}.renew-lock`)).isDirectory())
+      if (new URL(String(input)).pathname === failingPath) throw new TypeError('Synthetic network failure')
+      return Response.json({
+        actor: { kind: 'agent' },
+        credential: { expiresAt: '2026-11-13T12:00:00.000Z', renewAfter: '2026-11-10T12:00:00.000Z' },
+      })
+    })
+    const options = { apiUrl: 'https://renewal.invalid', tokenFile, expectedToken: token }
+    assert.deepEqual(await renewTokenFile(options), { token, renewed: false, code: 'TypeError' })
+    assert.equal(fetch.mock.callCount(), failingPath === '/v1/me' ? 1 : 2)
+    assert.equal(await readFile(tokenFile, 'utf8'), `${token}\n`)
+    assert.deepEqual(await readdir(directory), ['token'])
+    assert.deepEqual(await renewTokenFile(options), { token, renewed: false, code: 'TypeError' })
+    assert.equal(fetch.mock.callCount(), failingPath === '/v1/me' ? 2 : 4)
+    assert.deepEqual(await readdir(directory), ['token'])
+  })
+}
 
 test('status says whether a credential renews itself, when renewal opens, or that it expired', () => {
   const now = Date.parse('2026-11-03T12:00:00Z')

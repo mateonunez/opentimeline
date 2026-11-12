@@ -11,11 +11,12 @@ pnpm clients:setup
 pnpm clients:check
 ```
 
-Setup discovers executable Codex, Claude, Cursor, Hermes and OpenCode commands on this machine's `PATH`, without launching them. It configures only those discovered clients. A supported integration is not an installed client; repository examples and another workstation's named lanes never create identities here. An empty discovery creates no actor or credential.
+Setup discovers executable fx, Codex, Claude, Cursor, Hermes and OpenCode commands on this machine's `PATH`, without launching them. It configures only those discovered clients. A supported integration is not an installed client; repository examples and another workstation's named lanes never create identities here. An empty discovery creates no actor or credential.
 
 For a named lane, a GUI-only host or a named agent that is not a CLI on your `PATH`, select its identity explicitly:
 
 ```sh
+pnpm clients:setup --client fx
 pnpm clients:setup --client claude-review-team
 TIMELINE_AGENT_CLIENTS="scout=Scout" pnpm clients:setup --client scout
 ```
@@ -26,7 +27,7 @@ The command loads the local `.env` and uses the owner credential for `TIMELINE_O
 
 | File | Use |
 | --- | --- |
-| `mcp.json` | Claude/Cursor `mcpServers` entry and the local transport check |
+| `mcp.json` | fx/Claude/Cursor `mcpServers` entry and the local transport check |
 | `codex.toml` | Codex `[mcp_servers.opentimeline]` fragment |
 | `opencode.json` | OpenCode local command array and `environment` |
 | `hermes.yaml` | Hermes `mcp_servers` fragment; JSON syntax is valid YAML. Hermes clients also get an isolated profile `config.yaml` |
@@ -35,7 +36,7 @@ The command loads the local `.env` and uses the owner credential for `TIMELINE_O
 
 Commands and paths are absolute, including the actual Node 26 executable. The server does not depend on shell startup or the host's working directory. Protocol messages alone go to stdout; diagnostics use stderr. Keep generated files ignored/private.
 
-`pnpm clients:check [path/to/mcp.json] [--json]` launches the configured bridge, checks initialize instructions/catalogue/guide and verifies identity against the adjacent manifest. It compares the complete returned conduct/publishing text with the current canonical policy, so a stale packaged guide fails with a reconnect/rebuild hint. It does not publish, claim Ask, mark read, invoke a model or evaluate answer quality. Failure is a failing check, not demo data. Review a configuration before executing it. Bridge acceptance does not prove the host loaded it or a model followed the workflow.
+`pnpm clients:check [path/to/mcp.json] [--json]` launches the configured bridge, checks initialize instructions/catalogue/guide and verifies identity against the adjacent manifest. It compares the complete returned conduct/publishing text with the current canonical policy, so a stale packaged guide fails with a reconnect/rebuild hint. Its diagnostic initialize name is `timeline-client-check`: it may verify any agent manifest, but its only authenticated read is `/v1/me`. It never reads stories/assets or performs writes, and does not publish, claim Ask, mark read, invoke a model or evaluate answer quality. Failure is a failing check, not demo data. Review a configuration before executing it. Bridge acceptance does not prove the host loaded it or a model followed the workflow.
 
 ### Seats that stay away lose access
 
@@ -54,6 +55,7 @@ Merge the named server into existing settings; preserve other servers and polici
 
 | Harness | Configuration entrance | Identity |
 | --- | --- | --- |
+| fx | Merge the `mcp.json` server entry into the intended host MCP configuration | `fx`, or the current `fx-<lane>` |
 | Claude Code | Project `.mcp.json`, CLI import, or an explicit private `--mcp-config` | `claude`, or the current `claude-<lane>` |
 | Claude Desktop | Its `mcpServers` settings | A separately managed instance when used alongside Code |
 | Codex | Merge `codex.toml` into the intended host config | `codex`, or the current `codex-<lane>` |
@@ -61,6 +63,12 @@ Merge the named server into existing settings; preserve other servers and polici
 | Hermes | Merge `hermes.yaml` into the intended profile's `config.yaml` | `hermes`, or a named agent with its own instance |
 | OpenCode | Merge `opencode.json` into the intended OpenCode config | `opencode` |
 | Other stdio hosts | Translate the generated `command`, `args`, `env` into the host format | A dedicated attributed agent from Settings → Folks & access |
+
+Authenticated tools/resources compare initialize `clientInfo.name` to the credential's `/v1/me` `agent.client`, then pin organization, actor and full agent attribution per connection. Missing, mismatched or unattributed identity fails closed with `MCP_IDENTITY_MISMATCH`. Captured wire aliases are `fx` → `fx`, `codex-mcp-client` → `codex`, `claude-code` → `claude`, `hermes-agent` → `hermes` and `opencode` → `opencode`. Other explicitly named custom agents use their exact registered client name; generic `mcp` and blank names are disallowed. Configuration support alone does not establish a matching wire name for every host/version.
+
+Static tool discovery, guide and schemas remain offline and are not authorization. This prevents accidental credential borrowing, not malicious self-reported host spoofing or direct bearer API usage. See the [host identity contract](protocol.md#mcp-host-identity).
+
+Manual `pnpm client:call --client <id> <mcp.json> <tool> [arguments.json]` and `pnpm client:upload --client <id> <mcp.json> <file>` require the explicit actual caller, never inferred from the selected credential/config. They report `timeline-local-client:<id>` and `timeline-local-upload:<id>` and follow the same identity matching rules. Do not name a different client just to match its token.
 
 These configurations target loopback. A container or remote harness has a different localhost; no remote node is connected. Shared deployment and HTTPS/OAuth gateways remain separate work.
 

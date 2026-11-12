@@ -13,6 +13,9 @@ assert.ok(url && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostn
 // A known key lets the tests sign links themselves, so expiry is checked apart from the signature.
 const secret = randomBytes(24).toString('base64url')
 process.env.TIMELINE_ARTIFACT_SECRET = secret
+// pnpm test loads .env; the CSP and link assertions below need these origins, not a developer's own ports.
+process.env.WEB_ORIGIN = 'http://127.0.0.1:4430'
+process.env.TIMELINE_ARTIFACT_ORIGIN = 'http://127.0.0.1:4431'
 const schema = `test_artifacts_${randomUUID().replaceAll('-', '')}`
 const admin = new pg.Pool({ connectionString: url }),
   pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema}` })

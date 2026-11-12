@@ -8,6 +8,7 @@ coverage/
 !.env.example
 .local/
 .hallmark/
+compose.override.yaml
 *.tsbuildinfo
 next-env.d.ts
 .DS_Store

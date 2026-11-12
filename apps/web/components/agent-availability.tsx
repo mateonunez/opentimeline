@@ -2,7 +2,21 @@
 import type { Person, TrackRecord } from '@opentimeline/events'
 import { agentAvailability } from '@/lib/ask-target'
 import { timelineDate } from '@/lib/date'
+import { routes } from '@/lib/routes'
 import { useTimelineNow } from './event-time'
+
+export function AgentSetupNote({ person }: { person: Person }) {
+  const setup = agentAvailability(person, null).state === 'setup'
+  if (!setup && person.askJobs?.some((job) => job.enabled)) return null
+  return (
+    <p className="field-help" role="status">
+      {setup
+        ? `${person.name} is connected to Timeline, but its Ask responder has not connected yet. Its operator needs to complete onboarding before you can send a question.`
+        : 'Text answers only. This agent has no enabled artifact jobs.'}{' '}
+      <a href={routes.profile(person.id, 'agent')}>View agent setup</a>
+    </p>
+  )
+}
 
 export function AgentAvailability({ person }: { person: Person }) {
   const state = agentAvailability(person, useTimelineNow())

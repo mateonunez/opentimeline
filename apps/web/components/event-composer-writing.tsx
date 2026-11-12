@@ -35,10 +35,12 @@ export function ComposerRelated({
   related,
   replyThere,
   setRelated,
+  draftConflict,
 }: {
   related: { id: string; title: string }[]
   replyThere: (id: string) => void
   setRelated: Dispatch<SetStateAction<{ id: string; title: string }[]>>
+  draftConflict: string
 }) {
   return (
     <div className="compose-related" role="note">
@@ -50,7 +52,7 @@ export function ComposerRelated({
               {story.title}
             </a>
             <Button size="sm" variant="ghost" onClick={() => replyThere(story.id)}>
-              Reply there
+              {draftConflict === story.id ? 'Continue existing draft' : 'Reply there'}
             </Button>
           </li>
         ))}

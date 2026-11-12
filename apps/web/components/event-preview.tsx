@@ -32,12 +32,18 @@ export function EventPreview({
   const ref = useRef<HTMLDivElement>(null)
   const continueRef = useRef<HTMLButtonElement>(null)
   const contentId = useId()
-  const { content, textBlock, title, summary, attachments, visual, long, hidesMore } = previewOf(event, excerpt)
+  const { content, textBlock, title, summary, attachments, visual, long, hidesMore } = previewOf(
+    event,
+    excerpt,
+    surface === 'search',
+  )
   const minutes = readingMinutes(content)
   // The card already shows its visual; the attachments line counts only what else the post holds.
   const shownVisual = !excerpt && (visual?.type === 'image' || visual?.type === 'video' || visual?.type === 'chart')
   const more = clamped || hidesMore
   const listed = !expanded && !excerpt && visual ? attachments.filter((b) => b !== visual) : attachments
+  const files = !expanded ? listed.filter((b) => ['image', 'video', 'artifact'].includes(b.type)) : []
+  const otherAttachments = listed.filter((b) => !['image', 'video', 'artifact'].includes(b.type))
   const measureSummary = useCallback((element: HTMLElement | null) => {
     if (!element) return
     // A focused link unclamps the summary; measuring then would drop the call to action from under the keyboard.
@@ -186,12 +192,21 @@ export function EventPreview({
             )}
           </>
         )}
-        {listed.length > 0 && (
+        {files.length > 0 && (
+          <section className="preview-files" aria-label="Attached files">
+            <EventContent
+              content={files.map((block) =>
+                block.type === 'image' ? { ...block, caption: block.caption || block.alt } : block,
+              )}
+            />
+          </section>
+        )}
+        {otherAttachments.length > 0 && (
           <div className="preview-attachments">
             <span>
-              {[...new Set(listed.map((b) => b.type))]
+              {[...new Set(otherAttachments.map((b) => b.type))]
                 .map((type) => {
-                  const n = listed.filter((b) => b.type === type).length
+                  const n = otherAttachments.filter((b) => b.type === type).length
                   return type === 'evidence'
                     ? `${n} captured ${n === 1 ? 'source' : 'sources'}`
                     : `${n} ${type === 'embed' ? 'video' : type}${n > 1 ? 's' : ''}`

@@ -31,6 +31,7 @@ export function FeedNavigation({
           <a href={link('latest')} aria-current={['latest', 'following'].includes(view) ? 'page' : undefined}>
             Latest
           </a>
+          <a href={routes.search({ media: 'files', order: 'newest' })}>Files</a>
           <span className="feed-audience" role="img" aria-label="Members only" title="Members only">
             <LockKeyhole size={12} aria-hidden="true" />
             <span aria-hidden="true">Members only</span>

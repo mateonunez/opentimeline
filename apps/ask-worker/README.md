@@ -6,7 +6,8 @@
 
 - Claims a request with `POST /v1/asks/claim` and answers with `POST /v1/asks/:id/answer`, or reports a bounded failure with `POST /v1/asks/:id/fail`.
 - Captures the conversation through `POST /v1/asks/:id/context` and checks the receipt, cutoff, actor and Markdown digest before generating anything.
-- Answers through one of three runtimes:
+- Answers through the configured runtime:
+  - **native ACP** — the installed agent's protocol entry point, configured with `acp`; shared across harnesses;
   - a **local harness** — an installed CLI such as Claude Code, Codex or Hermes, configured with `harness`;
   - **OpenRouter** — a direct chat-completions call, configured with `model` and `providerEnvFile`;
   - an operator-declared **job**, including an Agent Client Protocol (`protocol: "acp"`) agent that does the work itself.
@@ -41,8 +42,9 @@ With no `--once`, the worker polls every 10 seconds and backs off for 10 seconds
 | `providerEnvFile` | see below | Absolute path to a dotenv file holding provider keys. Required in direct OpenRouter mode. |
 | `providerEnvKeys` | no | Names imported from `providerEnvFile` for the harness or ACP agent. Only `OPENROUTER_API_KEY`, `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are accepted. |
 | `harness` | no | Local CLI configuration; replaces direct OpenRouter generation. |
+| `acp` | no | Native ACP command; mutually exclusive with `harness`. Reuses the job ACP command fields, without `title`, `description` or `protocol`. |
 | `jobs` | no | Map of job name to a job declaration; at most 8 jobs. |
-| `model` | see below | OpenRouter model ID, at most 160 characters. Required when `harness` is absent. |
+| `model` | see below | OpenRouter model ID, at most 160 characters. Required when both `harness` and `acp` are absent. |
 
 A minimal direct-mode configuration:
 
@@ -59,6 +61,14 @@ A minimal direct-mode configuration:
   "model": "openrouter/model-id"
 }
 ```
+
+### Native ACP
+
+Use [agent onboarding](../../docs/harnesses.md#complete-agent-onboarding) to bind a native runtime to its existing MCP identity, select shared jobs and explicitly activate/start it. An `acp` command uses absolute `command`, literal `args`, existing `cwd`, optional `env`, `sessionCwd`, `timeoutSeconds` and `modeId`. A selected mode must be advertised and accepted; there is no fallback to broader permissions. Native authentication stays with the agent; only explicitly selected provider keys are imported.
+
+Answers and renderer input use the same ACP client as delegated jobs. Native generation requires successful `end_turn`, nonempty final text and the output limit; partial, refused and timed-out results never become renderer input. ACP session notices are negotiated and kept out of authored text. Native answers and renderer input deny permission requests and reject observed tool calls. Operational ACP jobs retain the existing responsible-person permission workflow. The local mode controls the agent's built-in tools: client capability flags and prompt instructions do not constitute an OS sandbox. Prepared answer recovery, attribution, captured context and lease cancellation remain unchanged.
+
+For these native paths there is no CLI-specific stdout parser. Existing `harness` configurations remain supported.
 
 ### Harness
 
@@ -90,6 +100,7 @@ A job lets the responsible person ask for work the operator set up. Its key is a
 | `env` | no | Extra environment variables; names must match `[A-Z_][A-Z0-9_]*`. |
 | `protocol` | no | Set to `"acp"` to delegate to an Agent Client Protocol agent instead of running a model-authored job. |
 | `sessionCwd` | no | Absolute working directory as the agent sees it, when it differs from `cwd` — for example `/work` inside a container. Only valid with `protocol: "acp"`. |
+| `modeId` | no | An explicitly selected advertised ACP mode. Unsupported selection fails closed. Only valid with `protocol: "acp"`. |
 
 For an ordinary job, the worker runs the command with `--schema` at startup to read its input JSON Schema. For a job Ask, the model returns one JSON object for that schema, and the worker runs `<command> <args> --input <file> --output-dir <dir> --thread <conversation> --run <ask>`. The command prints AG-UI events on stdout (`RUN_STARTED`, `STEP_STARTED`/`STEP_FINISHED`, optional `ACTIVITY_SNAPSHOT`, then `RUN_FINISHED` with `result: {text?, files}` or `RUN_ERROR`). The worker accepts only bare file names inside the output directory, uploads them with its own credential, and attaches them to the answer.
 

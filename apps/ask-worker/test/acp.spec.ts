@@ -3,21 +3,33 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { runAcp } from '../src/acp.ts'
+import { acpGenerator, inspectAcp, runAcp } from '../src/acp.ts'
+import type { LoadedJob } from '../src/job.ts'
 import type { WorkerError } from '../src/worker.ts'
 
 // A stand-in ACP agent: one session, one tool call that needs permission, then a reply naming the chosen option.
 const fakeAgent = `import { createInterface } from 'node:readline'
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n')
 const mode = process.argv[2]
-let prompt, cwd
+let prompt, cwd, selectedMode
 console.log('agent log line that is not JSON-RPC')
 for await (const line of createInterface({ input: process.stdin })) {
   const m = JSON.parse(line)
   if (m.method === 'initialize') send({ id: m.id, result: { protocolVersion: 1, agentCapabilities: {} } })
-  else if (m.method === 'session/new') { cwd = m.params.cwd; send({ id: m.id, result: { sessionId: 's1' } }) }
+  else if (m.method === 'session/new') { cwd = m.params.cwd; send({ id: m.id, result: { sessionId: 's1', modes: { currentModeId: 'default', availableModes: [{ id: 'ask', name: 'Ask' }] } } }) }
+  else if (m.method === 'session/set_mode') { selectedMode = m.params.modeId; send({ id: m.id, result: {} }) }
   else if (m.method === 'session/prompt') {
+    if (mode === 'notices') {
+      send({ method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'notice', severity: 'info', title: 'Private runtime diagnostic' } } })
+      send({ method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Clean answer' } } } })
+      send({ id: m.id, result: { stopReason: 'end_turn' } });continue
+    }
     if (mode === 'crash') process.exit(3)
+    if (mode === 'needs-mode') {
+      if (selectedMode !== 'ask') process.exit(9)
+      send({ method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Native answer' } } } })
+      send({ id: m.id, result: { stopReason: 'end_turn' } });continue
+    }
     if (mode === 'narrate') {
       send({ method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Let me look first.' } } } })
       send({ method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'tool_call', toolCallId: 't9', title: 'ls /work', status: 'pending' } } })
@@ -57,6 +69,51 @@ const command = (mode = 'ok') => ({
   args: [agent, mode],
   cwd: directory,
   timeoutSeconds: 20,
+})
+
+test('ACP notices are acknowledged separately from authored answers', async () => {
+  const steps: string[] = []
+  const answer = await runAcp(
+    command('notices'),
+    'Question',
+    { step: (step) => steps.push(step), permission: async () => null },
+    undefined,
+    { strict: true },
+  )
+  assert.equal(answer, 'Clean answer')
+  assert.deepEqual(steps, ['Working', 'Agent notice'])
+})
+
+test('native preflight negotiates the selected mode without sending a model prompt', async () => {
+  // This agent exits with failure if prompted, so successful negotiation proves preflight sent no prompt.
+  await inspectAcp({ ...command('crash'), modeId: 'ask' })
+  await assert.rejects(inspectAcp({ ...command(), modeId: 'unknown' }), { code: 'ACP_MODE_UNAVAILABLE' })
+})
+
+test('native answers negotiate modes and reject observed tool use for both text and renderer input', async () => {
+  const generate = acpGenerator({ ...command('needs-mode'), modeId: 'ask' }, 'Scout', 'Use the captured evidence.')
+  let permissions = 0
+  const run = {
+    step: () => {},
+    permission: async () => {
+      permissions++
+      return 'Allow'
+    },
+    signal: new AbortController().signal,
+  }
+  assert.equal(await generate('Captured context', 'What changed?', undefined, run), 'Native answer')
+  assert.equal(permissions, 0)
+  const job = { title: 'Report', description: 'Report input', schema: {} } as LoadedJob
+  assert.equal(await generate('Captured context', 'Prepare a report', job, run), 'Native answer')
+  assert.equal(permissions, 0, 'data generation never grants tools to the model')
+  for (const selected of [undefined, job])
+    await assert.rejects(acpGenerator(command(), 'Scout', '')('Context', 'Question', selected, run), {
+      code: 'INVALID_ANSWER',
+    })
+  await assert.rejects(runAcp(command('refuse'), 'Question', run, undefined, { strict: true }), {
+    code: 'INVALID_ANSWER',
+  })
+  await assert.rejects(runAcp({ ...command(), modeId: 'missing' }, 'Question', run), { code: 'ACP_MODE_UNAVAILABLE' })
 })
 
 test('a delegated agent works in its directory; its permission request goes to the person without "always"', async () => {

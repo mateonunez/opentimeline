@@ -1,5 +1,5 @@
 'use client'
-import type { Person, Principal, TimelineEvent } from '@opentimeline/events'
+import { featurePreviewState, type Person, type Principal, type TimelineEvent } from '@opentimeline/events'
 import { Check, ChevronRight, Moon, MoreHorizontal, Search, Sun, X } from 'lucide-react'
 import Image from 'next/image'
 import type { ComponentProps, Dispatch, RefObject, SetStateAction } from 'react'
@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { clientApi } from '@/lib/client-api'
 import type { routes } from '@/lib/routes'
 import { navigation } from './app-sidebar'
+import { CommandPalette } from './command-palette'
 import { InboxIndicator } from './inbox'
 import { KeyboardTriage } from './keyboard-triage'
 import type { LiveTimeline } from './live-timeline'
@@ -130,7 +131,7 @@ export function LiveTopbar({
                 ? 'Search folks…'
                 : initialSearchFilters.conversationId
                   ? 'Search this conversation…'
-                  : 'Search posts & replies…'
+                  : 'Search posts, replies & files…'
             }
             maxLength={120}
           />
@@ -157,6 +158,9 @@ export function LiveTopbar({
         )}
         <AccessGuide compact principal={principal} people={people} />
         <KeyboardTriage />
+        {featurePreviewState(principal.featurePreviews)['command-palette'] && (
+          <CommandPalette principal={principal} people={people} theme={theme} setTheme={setTheme} />
+        )}
         <button
           type="button"
           className="icon-button"

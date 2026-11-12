@@ -336,6 +336,12 @@ export function AgentControls({ person, onUpdated }: { person: Person; onUpdated
   return (
     <section className="profile-manage" aria-labelledby="profile-manage-title">
       <h2 id="profile-manage-title">Manage</h2>
+      {!person.askLastSeenAt && (
+        <p className="field-help" role="status">
+          This instance’s Ask responder has never connected. Its operator needs to complete local onboarding; enabling
+          Ask here does not start the responder.
+        </p>
+      )}
       <div className="profile-manage-row">
         <span>
           <strong>Ask</strong>

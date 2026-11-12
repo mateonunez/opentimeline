@@ -79,6 +79,8 @@ import {
   type SpaceUpdate,
   SpaceUpdateInput,
   type SpaceWrite,
+  type StoryState,
+  StoryStatusInput,
   SuccessorInput,
   TokenInput,
   type TokenScope,
@@ -406,6 +408,7 @@ export async function buildApp(
                             '/spaces/:id/follow',
                             '/spaces/:id/pins/:eventId',
                             '/events/:id/decision',
+                            '/events/:id/status',
                           ].includes(route))
                       ? 'participate'
                       : undefined
@@ -564,10 +567,10 @@ export async function buildApp(
         { schema: { querystring: SourceQuery } },
         async (r, s) => send(r, s, await api.timeline.findSource(r.principal, r.query)),
       )
-      api.get<{ Querystring: { cursor?: string; limit?: string; q?: string; view?: string; space?: string } }>(
-        '/events',
-        { schema: { querystring: HttpFeedQuery } },
-        async (r, s) => send(r, s, await api.timeline.list(r.principal, r.query)),
+      api.get<{
+        Querystring: { cursor?: string; limit?: string; q?: string; view?: string; space?: string; status?: StoryState }
+      }>('/events', { schema: { querystring: HttpFeedQuery } }, async (r, s) =>
+        send(r, s, await api.timeline.list(r.principal, r.query)),
       )
       api.get<{ Querystring: SearchInput }>(
         '/search',
@@ -892,6 +895,12 @@ export async function buildApp(
         '/events/:id/decision',
         { schema: { params, body: DecisionInput } },
         async (r, s) => send(r, s, await api.timeline.setDecision(r.principal, r.params.id, r.body.decided)),
+      )
+      // Story status (the `story-status` preview, ADR 0076): open, blocked or resolved, set by any revision of the root.
+      api.put<{ Params: { id: string }; Body: { state: StoryState } }>(
+        '/events/:id/status',
+        { schema: { params, body: StoryStatusInput } },
+        async (r, s) => send(r, s, await api.timeline.setStoryStatus(r.principal, r.params.id, r.body.state)),
       )
       api.get<{ Params: { id: string }; Querystring: { cursor?: string } }>(
         '/spaces/:id/decisions',

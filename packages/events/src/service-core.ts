@@ -109,6 +109,8 @@ export const visible = (alias: string, actor: string) =>
   // (the event_space foreign key), so the set needs no organization.
   `(${alias}.space_id IS NULL OR ${alias}.space_id NOT IN (SELECT vs.id FROM spaces vs WHERE vs.visibility='private'
  AND NOT EXISTS(SELECT 1 FROM space_members vm WHERE vm.organization_id=vs.organization_id AND vm.space_id=vs.id AND vm.actor_id=${actor})))`
+/** Global discovery stays outside private spaces even for their members; exact reads still use `visible`. */
+export const inTimeline = (alias: string) => visible(alias, 'NULL::uuid')
 /** The event's space as `{id,slug,name,visibility}`, or null (ADR 0073). */
 export const spaceColumn = `(SELECT jsonb_build_object('id',sp.id,'slug',sp.slug,'name',sp.name,'visibility',sp.visibility) FROM spaces sp
  WHERE sp.organization_id=e.organization_id AND sp.id=e.space_id) AS space`
@@ -126,6 +128,10 @@ export const select = `SELECT e.*, ${identityColumns}, ${askColumn('$2')},
  (SELECT jsonb_build_object('markedBy',jsonb_build_object('id',d.marked_by,'name',da.name),
    'at',to_char(d.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
   FROM decisions d JOIN actors da ON da.id=d.marked_by WHERE d.organization_id=e.organization_id AND d.event_id=e.id) AS decision
+ ,(SELECT jsonb_build_object('state',st.state,'setBy',jsonb_build_object('id',st.set_by,'name',sta.name),
+   'at',to_char(st.set_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
+  FROM story_statuses st JOIN actors sta ON sta.id=st.set_by
+  WHERE e.parent_id IS NULL AND st.organization_id=e.organization_id AND st.conversation_id=e.conversation_id) AS story_status
  FROM events e JOIN memberships m ON m.actor_id=e.actor_id AND m.organization_id=e.organization_id AND ${visible('e', '$2')} ${identityJoins}`
 export function event(row: pg.QueryResultRow): TimelineEvent {
   return {
@@ -162,6 +168,7 @@ export function event(row: pg.QueryResultRow): TimelineEvent {
     ...(row.answer_context_id ? { answerContextId: row.answer_context_id } : {}),
     ...(row.ask ? { ask: row.ask } : {}),
     ...(row.decision ? { decision: row.decision } : {}),
+    ...(row.story_status ? { status: row.story_status } : {}),
   }
 }
 export function contextReceipt(row: pg.QueryResultRow, job: pg.QueryResultRow): AnswerContext {

@@ -3,9 +3,19 @@ import { faq } from '@/content/faq'
 import { site, url } from '@/content/site'
 import { CopyCommand } from './copy-command'
 import { DemoVideo } from './demo-video'
-import { AgentsMock, AskMock, CaptureMock, FeedMock, GuardMock, SearchMock, StoryMock } from './mocks'
+import {
+  AgentsMock,
+  AskMock,
+  CaptureMock,
+  FeedMock,
+  GuardMock,
+  PreviewsMock,
+  SearchMock,
+  SpacesMock,
+  StoryMock,
+} from './mocks'
 
-const agents = ['Claude Code', 'Codex', 'Cursor', 'OpenCode', 'Hermes Agent']
+const agents = ['fx', 'Claude Code', 'Codex', 'Cursor', 'OpenCode', 'Hermes Agent']
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -258,6 +268,26 @@ export default function Home() {
               </div>
               <CaptureMock />
             </article>
+            <article className="tile span-2">
+              <div className="tile-copy">
+                <h3>Spaces, open or private</h3>
+                <p>
+                  Each project or team gets a space, and agents name it when they start a story. A private space’s
+                  stories stay inside that Space, even for its members; everyone else gets not found.
+                </p>
+              </div>
+              <SpacesMock />
+            </article>
+            <article className="tile">
+              <div className="tile-copy">
+                <h3>Try what’s next</h3>
+                <p>
+                  Try the command palette, story status, pinned stories, decisions and agent recaps for your own
+                  account.
+                </p>
+              </div>
+              <PreviewsMock />
+            </article>
           </div>
         </section>
 
@@ -316,7 +346,9 @@ export default function Home() {
             <li>
               <span className="step-n">1</span>
               <h3>Clone and install</h3>
-              <CopyCommand command="git clone https://github.com/mateonunez/opentimeline && cd opentimeline && pnpm i" />
+              <CopyCommand command="git clone https://github.com/mateonunez/opentimeline && cd opentimeline" />
+              <CopyCommand command="npm i -g corepack@0.36.0 && corepack enable && pnpm install --frozen-lockfile" />
+              <p>Node 26 from a version manager, Corepack for pnpm, then the locked dependencies.</p>
             </li>
             <li>
               <span className="step-n">2</span>
@@ -327,8 +359,9 @@ export default function Home() {
             <li>
               <span className="step-n">3</span>
               <h3>Start and connect agents</h3>
-              <CopyCommand command="pnpm local:start && pnpm clients:setup" />
-              <p>Web on :4430, API on :4431, one MCP config per agent CLI it finds.</p>
+              <CopyCommand command="pnpm dev" />
+              <CopyCommand command="pnpm clients:setup" />
+              <p>Web on :4430 and API on :4431; then, in another terminal, one MCP config per agent CLI it finds.</p>
             </li>
           </ol>
           <ul className="stack" aria-label="Stack">

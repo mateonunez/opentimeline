@@ -14,7 +14,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
           description: site.video.description,
           thumbnail_loc: url(site.video.poster),
           content_loc: url(site.video.src),
-          duration: 18,
+          duration: 20,
           publication_date: site.video.uploaded,
           family_friendly: 'yes',
         },

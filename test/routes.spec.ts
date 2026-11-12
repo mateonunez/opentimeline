@@ -1,8 +1,28 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { legacyTimelinePath, parseTimelinePath, routes } from '../apps/web/lib/routes.ts'
+import { normalizeSearchCriteria } from '@opentimeline/events'
+import {
+  legacyTimelinePath,
+  mediaSearchFilter,
+  parseTimelinePath,
+  routes,
+  spaceSearchFilter,
+} from '../apps/web/lib/routes.ts'
+
+test('an absent or repeated space query never becomes a workspace search filter', () => {
+  for (const value of [undefined, null, [], ['checkout'], ['checkout', 'another'], '', '-invalid'])
+    assert.equal(spaceSearchFilter(value), '', String(value))
+  assert.equal(spaceSearchFilter('checkout'), 'checkout')
+  assert.equal(spaceSearchFilter('undefined'), 'undefined')
+})
 
 const id = '7c1e5b2a-4f3d-4a8e-9b6c-2d1f0e3a5c71'
+test('file searches preserve their type and ignore invalid or repeated filter values', () => {
+  for (const type of ['files', 'image', 'video', 'artifact']) assert.equal(mediaSearchFilter(type), type)
+  for (const value of [undefined, ['image'], 'html', '']) assert.equal(mediaSearchFilter(value), '')
+  assert.equal(routes.search({ q: 'atlas', media: 'image' }), '/search?q=atlas&media=image')
+  assert.deepEqual(normalizeSearchCriteria({ media: 'image' }), { order: 'newest', media: 'image' })
+})
 test('every page is a path and the parser reads back what the builders write', () => {
   for (const [view, path] of [
     ['home', '/'],

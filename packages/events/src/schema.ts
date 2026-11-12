@@ -219,6 +219,18 @@ export const featurePreviewCatalog: readonly FeaturePreview[] = [
     description: 'Ask an agent with a recap job to recap a space’s stories from today or this week.',
     defaultEnabled: false,
   },
+  {
+    key: 'story-status',
+    name: 'Story status',
+    description: 'Mark a story open, blocked or resolved, and filter a space’s stories by status.',
+    defaultEnabled: false,
+  },
+  {
+    key: 'command-palette',
+    name: 'Command palette',
+    description: 'Press ⌘K or Ctrl+K anywhere to jump to a page, a space or a story, or to start a post.',
+    defaultEnabled: false,
+  },
 ]
 export const FeaturePreviewKeyInput = Type.Union(featurePreviewCatalog.map((feature) => Type.Literal(feature.key)))
 export type FeaturePreviewKey = string
@@ -301,6 +313,9 @@ export function spaceSlug(name: string) {
     .slice(0, 48)
     .replace(/^-+|-+$/g, '')
 }
+/** A story's status (ADR 0076): open unless someone allowed marks it blocked or resolved. */
+export const storyStates = ['open', 'blocked', 'resolved'] as const
+export type StoryState = (typeof storyStates)[number]
 /** Names a space by its slug, in any case, or its id. */
 export const SpaceRef = Type.Union([Id, Type.String({ pattern: '^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,46}[a-zA-Z0-9])?$' })])
 export const spaceVisibilities = ['open', 'private'] as const
@@ -323,6 +338,7 @@ export type SpaceUpdate = Static<typeof SpaceUpdateInput>
 export const SpaceArchiveInput = object({ archived: Type.Boolean() })
 export const SpaceFollowInput = object({ followed: Type.Boolean() })
 export const DecisionInput = object({ decided: Type.Boolean() })
+export const StoryStatusInput = object({ state: Type.Union(storyStates.map((s) => Type.Literal(s))) })
 export const RecapSourcesQuery = object({ since: Type.String({ minLength: 10, maxLength: 40 }) })
 /** A space's stories for a recap (ADR 0075): the most active since `since`, at most an Ask's source limit. */
 export interface RecapSources {
@@ -485,6 +501,8 @@ export const FeedQuery = object({
   order: Type.Optional(Type.Literal('relevant')),
   /** Only stories in this space (slug or id); ignored on a story's replies. */
   space: Type.Optional(SpaceRef),
+  /** Only stories with this status (ADR 0076), with their replies; ignored on a story's replies. */
+  status: Type.Optional(Type.Union(storyStates.map((s) => Type.Literal(s)))),
 })
 const Sequence = Type.String({ pattern: '^[0-9]{1,19}$' })
 export const SearchQuery = object({
@@ -497,6 +515,9 @@ export const SearchQuery = object({
   authorId: Type.Optional(Id),
   topic: Type.Optional(text(48)),
   kind: Type.Optional(Type.Union([Type.Literal('post'), Type.Literal('question'), Type.Literal('reply')])),
+  media: Type.Optional(
+    Type.Union([Type.Literal('files'), Type.Literal('image'), Type.Literal('video'), Type.Literal('artifact')]),
+  ),
   /** Contributions with a link card to this address; its #fragment is ignored on both sides. */
   link: Type.Optional(Type.String({ minLength: 1, maxLength: 2048 })),
   /** `story` returns one result per story, its best match, with the story's match count in `search.storyMatches`. */
@@ -531,8 +552,10 @@ export function normalizeSearchCriteria(input: SavedSearchCriteria): SavedSearch
     if (input[key]) query[key] = input[key].toLowerCase()
   if (input.topic?.trim()) query.topic = input.topic.trim()
   if (input.kind) query.kind = input.kind
+  if (input.media) query.media = input.media
   if (input.space) query.space = input.space.toLowerCase()
-  return (!query.q && !query.conversationId && !query.relatedTo) || (query.conversationId && query.relatedTo)
+  return (!query.q && !query.conversationId && !query.relatedTo && !query.media) ||
+    (query.conversationId && query.relatedTo)
     ? null
     : query
 }
@@ -775,6 +798,8 @@ export interface TimelineEvent {
   ask?: AskState | null
   /** Marked as a decision (ADR 0075): by whom and when. */
   decision?: { markedBy: { id: string; name: string }; at: string }
+  /** A story's status (ADR 0076), on its root and every revision of it; absent means open. */
+  status?: { state: Exclude<StoryState, 'open'>; setBy: { id: string; name: string }; at: string }
 }
 export interface Feed {
   items: TimelineEvent[]

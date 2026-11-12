@@ -82,3 +82,7 @@ There are two ADRs numbered 0009 ([attention-v2](0009-attention-v2.md) and [boun
 | 0073 | [Spaces: named areas where stories live, open first](0073-spaces.md) | Accepted, 11 November 2026 |  |
 | 0074 | [Reading lab and Stories in the feed graduate; the twice-a-day digest is removed](0074-reading-graduates-digest-removed.md) | Accepted, 11 November 2026 |  |
 | 0075 | [Space previews: follow a space, pinned stories, decisions and a recap](0075-space-previews.md) | Accepted, 11 November 2026 |  |
+| 0076 | [Story status: open, blocked or resolved](0076-story-status.md) | Accepted, 12 November 2026 |  |
+| 0077 | [Command palette](0077-command-palette.md) | Accepted, 12 November 2026 |  |
+| 0078 | [Agent onboarding is one journey](0078-agent-onboarding-is-one-journey.md) | Accepted, 12 November 2026 |  |
+| 0079 | [Private spaces stay in their own context](0079-private-spaces-stay-scoped.md) | Accepted, 12 November 2026 |  |

@@ -224,29 +224,99 @@ test('a private story is not found, absent and uncounted for every non-member, o
   }
 })
 
+test('private space members keep their private work out of global timelines and discovery', async () => {
+  const w = await world()
+  for (const member of [w.manager, w.insider, w.insiderAgent]) {
+    assert.equal((await call(member, 'PUT', `/v1/events/${w.root.id}/save`, { active: true })).statusCode, 200)
+    if (member.id !== w.manager.id)
+      assert.equal((await call(member, 'PUT', `/v1/people/${w.manager.id}/follow`, { active: true })).statusCode, 200)
+    for (const path of [
+      '/v1/events?replies=include&limit=50',
+      '/v1/events?view=saved',
+      '/v1/events?view=following&replies=include',
+      '/v1/feed?limit=50',
+      '/v1/search?q=zanzibarquux&limit=50',
+      '/v1/search?media=files',
+      `/v1/search?authorId=${w.manager.id}`,
+      '/v1/catch-up?since=0',
+      '/v1/inbox',
+      '/v1/following',
+    ]) {
+      const result = await call(member, 'GET', path)
+      assert.equal(result.statusCode, 200, `${path}: ${result.body}`)
+      assert.ok(
+        !result.body.includes(w.root.id) && !result.body.includes(w.reply.id),
+        `${path}: private work appeared outside its space`,
+      )
+    }
+    assert.deepEqual(ids(await call(member, 'GET', '/v1/events?space=vault')), [w.root.id])
+    assert.ok(ids(await call(member, 'GET', '/v1/search?q=zanzibarquux&space=vault')).includes(w.root.id))
+    assert.equal((await call(member, 'GET', `/v1/events/${w.root.id}`)).statusCode, 200)
+    assert.equal((await call(member, 'GET', `/v1/events/${w.root.id}`)).json().saved, true)
+  }
+  const notification = await pool.query(
+    'SELECT read_at FROM notifications WHERE organization_id=$1 AND actor_id=$2 AND event_id=$3',
+    [w.insider.org, w.insider.id, w.reply.id],
+  )
+  assert.equal(notification.rows.length, 1)
+  assert.equal(notification.rows[0].read_at, null, 'hiding private notifications never marks them read')
+})
+
+test('private visibility changes remove frozen global entries while scoped sessions and updates stay inside their space', async () => {
+  const w = await world()
+  const team = (await call(w.manager, 'POST', '/v1/spaces', { name: 'Team' })).json()
+  const story = { id: randomUUID(), kind: 'post', space: 'team', content: text('An initially open team story.') }
+  assert.equal((await call(w.manager, 'POST', '/v1/events', story)).statusCode, 201)
+  const global = (await call(w.manager, 'GET', '/v1/feed?limit=50')).json()
+  assert.ok(global.items.some((e: { id: string }) => e.id === story.id))
+  assert.equal((await call(w.manager, 'PATCH', `/v1/spaces/${team.id}`, { visibility: 'private' })).statusCode, 200)
+  const reply = (parentId: string) => ({
+    id: randomUUID(),
+    kind: 'reply',
+    parentId,
+    content: text('A new private follow-up that stays inside this space.'),
+  })
+  assert.equal((await call(w.manager, 'POST', '/v1/events', reply(story.id))).statusCode, 201)
+  const resumed = await call(w.manager, 'GET', `/v1/feed?session=${global.ranking.sessionId}&limit=50`)
+  assert.equal(resumed.statusCode, 200, resumed.body)
+  assert.ok(!resumed.body.includes(story.id))
+  assert.equal((await call(w.manager, 'GET', `/v1/feed/${global.ranking.sessionId}/status`)).json().available, false)
+  const scoped = (await call(w.manager, 'GET', '/v1/feed?space=team&limit=50')).json()
+  assert.ok(scoped.items.some((e: { id: string }) => e.id === story.id))
+  assert.equal(
+    (await call(w.manager, 'GET', `/v1/feed?space=team&session=${scoped.ranking.sessionId}&limit=50`)).statusCode,
+    200,
+  )
+  assert.equal((await call(w.manager, 'GET', `/v1/feed?session=${scoped.ranking.sessionId}&limit=50`)).statusCode, 410)
+  assert.equal((await call(w.manager, 'POST', '/v1/events', reply(w.root.id))).statusCode, 201)
+  assert.equal((await call(w.manager, 'GET', `/v1/feed/${scoped.ranking.sessionId}/status`)).json().available, false)
+  assert.equal((await call(w.manager, 'POST', '/v1/events', reply(story.id))).statusCode, 201)
+  assert.equal((await call(w.manager, 'GET', `/v1/feed/${scoped.ranking.sessionId}/status`)).json().available, true)
+})
+
 test('members, people and agents alike, read and use everything in a private space', async () => {
   const w = await world()
   for (const member of [w.manager, w.insider, w.insiderAgent]) {
     assert.equal((await call(member, 'GET', `/v1/events/${w.root.id}`)).statusCode, 200)
     assert.equal((await call(member, 'GET', `/v1/events/${w.reply.id}`)).json().space.visibility, 'private')
     assert.equal((await call(member, 'GET', `/v1/events/${w.root.id}/export`)).json().eventCount, 2)
-    assert.ok(ids(await call(member, 'GET', '/v1/search?q=zanzibarquux&limit=50')).includes(w.root.id))
+    assert.ok(ids(await call(member, 'GET', '/v1/search?q=zanzibarquux&space=vault&limit=50')).includes(w.root.id))
     assert.deepEqual(ids(await call(member, 'GET', '/v1/events?space=vault')), [w.root.id])
     const ref = (await call(member, 'GET', `/v1/refs?ref=${encodeURIComponent('github:acme/vault#7')}`)).json()
-    assert.ok(ref.contributions.some((e: { id: string }) => e.id === w.root.id))
+    assert.ok(!ref.contributions.some((e: { id: string }) => e.id === w.root.id))
     assert.equal((await call(member, 'GET', `/v1/assets/${w.asset}/text`)).statusCode, 200)
     assert.equal(
       (await call(member, 'GET', '/v1/spaces')).json().items.find((s: { id: string }) => s.id === w.vault.id).stories,
       1,
     )
   }
-  assert.ok(ids(await call(w.insider, 'GET', '/v1/catch-up?since=0')).includes(w.reply.id))
+  assert.ok(!ids(await call(w.insider, 'GET', '/v1/catch-up?since=0')).includes(w.reply.id))
   // The mention reached the member it named.
-  assert.ok((await call(w.insider, 'GET', '/v1/inbox')).body.includes(w.reply.id))
+  assert.ok(!(await call(w.insider, 'GET', '/v1/inbox')).body.includes(w.reply.id))
   assert.ok(
     (await call(w.manager, 'GET', `/v1/people/${w.manager.id}/topics`))
       .json()
-      .topics.some((t: { label: string }) => t.label === 'vaultsecret'),
+      .topics.every((t: { label: string }) => t.label !== 'vaultsecret'),
   )
 })
 
@@ -318,7 +388,7 @@ test('managers and administrators manage members; removal and going private take
   )
   const later = { id: randomUUID(), kind: 'reply', parentId: w.root.id, content: text('Another zanzibarquux step.') }
   assert.equal((await call(w.manager, 'POST', '/v1/events', later)).statusCode, 201)
-  assert.ok((await call(w.insider, 'GET', '/v1/inbox')).body.includes(later.id))
+  assert.ok(!(await call(w.insider, 'GET', '/v1/inbox')).body.includes(later.id))
   assert.equal((await call(w.manager, 'DELETE', `/v1/spaces/${w.vault.id}/members/${w.insider.id}`)).statusCode, 200)
   for (const path of ['/v1/inbox', '/v1/following']) {
     const body = (await call(w.insider, 'GET', path)).body

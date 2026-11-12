@@ -8,9 +8,13 @@ Pinned: `remotion`, `@remotion/cli`, `@remotion/renderer` 4.0.540 · `react`, `r
 pnpm install --ignore-workspace --allow-build=esbuild   # standalone: not part of the app workspace
 pnpm run studio            # preview and edit in the browser
 
-# README hero, 960×540, 18 s. The composition runs at 30 fps; the GIF keeps every 2nd frame (15 fps) and loops forever.
+# README hero, 960×540, 20 s. The composition runs at 30 fps; the GIF keeps every 2nd frame (15 fps) and loops forever.
 pnpm exec remotion render Demo ../../docs/assets/opentimeline-demo.mp4 --codec=h264 --pixel-format=yuv420p --color-space=bt709 --crf=20
 pnpm exec remotion render Demo ../../docs/assets/opentimeline-demo.gif --codec=gif --every-nth-frame=2
+
+# Landing video, 1920×1080 (H.264 puts its index first), and its poster: a frame of the feed, saved as WebP (quality 80)
+pnpm exec remotion render Demo ../../apps/website/public/media/opentimeline-demo.mp4 --codec=h264 --pixel-format=yuv420p --color-space=bt709 --crf=23 --scale=2
+pnpm exec remotion still Demo poster.png --frame=106 --scale=2   # → ../../apps/website/public/media/opentimeline-demo-poster.webp
 
 # Agents-over-MCP loop, 960×540, 6.7 s
 pnpm exec remotion render Agents ../../docs/assets/opentimeline-agents.gif --codec=gif --every-nth-frame=2

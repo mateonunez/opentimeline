@@ -10,8 +10,10 @@ Do not use `pnpm setup`: that is pnpm's own shell-configuration command. This re
 
 You need Node 26, Corepack and Docker.
 
+Activate Node 26 before running pnpm (`nvm use` if you use nvm; `.nvmrc` pins the major). The workspace's existing `engineStrict` setting rejects unsupported Node versions during installation. It does not switch the Node version in an already open shell.
+
 ```sh
-npm install --global corepack && corepack enable  # Node 25+ no longer bundles it
+npm install --global corepack@0.36.0 && corepack enable  # Node 25+ no longer bundles it; the Dockerfile pins the same version
 pnpm install --frozen-lockfile
 pnpm local:setup
 pnpm dev
@@ -72,7 +74,7 @@ The command stays in the foreground when it owns children. Ctrl+C terminates onl
 | Connection unconfirmed | Configuration may be valid but no recent polling was observed. Start the configured responder or inspect its private log. |
 | After a reboot: `Cannot connect to the Docker daemon` | Start Docker Desktop, then the database container (`docker start <project>-db-1`), then `pnpm local:start`. Do not run `pnpm local:setup` for this: it recreates the compose network, which can fail when Docker has no address pools left. |
 | `RUNTIME_LOCKED` after a reboot or crash | Read `.local/runtime-lock/owner.json`; if its PID no longer exists (`ps -p <pid>`), remove `.local/runtime-lock` and start again. |
-| `Unsupported engine` from pnpm | The shell's default Node is older than the repository's `.node-version` (26). Switch with your version manager (for example `nvm use`) before running pnpm. |
+| `Unsupported engine` from pnpm | The shell's default Node is older than the repository's `.nvmrc` (26). Switch with your version manager (for example `nvm use`) before running pnpm. |
 | `DISK_RESERVE`, or PostgreSQL stops with `No space left on device` | Free space first; the database container is the first casualty of a full disk. Docker's build cache is usually the largest item (`docker system df`); pruning it is the owner's call. |
 | A pull brings a new migration | The development API reloads the code but does not migrate: run `pnpm db:migrate` right after pulling, or requests that need the new schema fail. |
 

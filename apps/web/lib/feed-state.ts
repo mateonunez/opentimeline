@@ -1,5 +1,22 @@
-import type { Feed, RankedFeed, SearchFeed, TimelineEvent } from '@opentimeline/events'
+import type { Feed, RankedFeed, SearchFeed, StoryState, TimelineEvent } from '@opentimeline/events'
 export type TimelineFeed = Feed | RankedFeed | SearchFeed
+
+/** Access to a private space does not put its work in global views, including restored client snapshots. */
+export function timelineFeed<T extends Feed>(feed: T, space?: string, conversationId?: string, status?: StoryState): T {
+  const excluded = new Set(
+    feed.items
+      .filter((event) => status && !event.parentId && (event.status?.state ?? 'open') !== status)
+      .map((event) => event.conversationId),
+  )
+  const items = feed.items.filter(
+    (event) =>
+      !excluded.has(event.conversationId) &&
+      (event.space?.visibility !== 'private' ||
+        (Boolean(space) && (event.space.id === space || event.space.slug === space)) ||
+        (Boolean(conversationId) && event.conversationId === conversationId)),
+  )
+  return items.length === feed.items.length ? feed : { ...feed, items }
+}
 
 /** A continuation belongs to the session and ordinal that requested it. */
 export function appendFeedPage(

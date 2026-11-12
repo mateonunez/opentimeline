@@ -68,6 +68,29 @@ test('client selection is explicit, repeatable and validates before issuing cred
     assert.throws(() => requestedClients(args), /Use|Choose/)
 })
 
+test('a custom ACP/MCP host with a hyphenated name needs configuration rather than another built-in adapter', () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '--eval',
+      `
+    import assert from 'node:assert/strict'
+    import { requestedClients, serverConfig } from './scripts/local-clients.ts'
+    assert.deepEqual(requestedClients(['--client', 'custom-agent']), ['custom-agent'])
+    assert.equal(serverConfig('custom-agent', '/tmp/timeline').env.TIMELINE_TOKEN_FILE, '/tmp/timeline/.local/clients/custom-agent/token')
+  `,
+    ],
+    {
+      cwd: fileURLToPath(new URL('..', import.meta.url)),
+      env: { ...process.env, TIMELINE_AGENT_CLIENTS: 'custom-agent=Custom agent' },
+      encoding: 'utf8',
+      timeout: 15000,
+    },
+  )
+  assert.equal(result.status, 0, result.stderr)
+})
+
 test('fx can be selected explicitly with its own credential and MCP config', () => {
   assert.ok(clients.includes('fx'))
   assert.deepEqual(requestedClients(['--client', 'fx', '--client', 'fx']), ['fx'])

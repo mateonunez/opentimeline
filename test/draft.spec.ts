@@ -1,12 +1,112 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { embedSource, type Publish } from '@opentimeline/events'
+import { emptyTools } from '../apps/web/lib/compose-tools.ts'
 import {
+  composerDraftNotice,
   composerPublicationIssue,
+  hasComposerDraft,
+  moveComposerDraft,
   restoreAskSources,
   restoreBlocks,
   restorePublicationIntent,
 } from '../apps/web/lib/composer-draft.ts'
+
+test('moving a share preserves an existing reply draft, unfinished attachments and uncertain receipts', () => {
+  const incoming = JSON.stringify({ text: 'Incoming share', blocks: [] })
+  for (const saved of [
+    { text: 'Existing reply' },
+    { blocks: [{ type: 'image', alt: '' }] },
+    { tools: { link: { url: 'https://example.com' } } },
+    { mentions: ['a-person'] },
+    { reason: 'Correction in progress' },
+    { intent: 'receipt-id', lastPayload: '{}' },
+    { uncertain: true },
+    { futureField: 'Preserve unknown writing' },
+    null,
+    [],
+    'malformed JSON',
+  ]) {
+    const original = typeof saved === 'string' ? saved : JSON.stringify(saved)
+    const items = new Map([
+      ['source', incoming],
+      ['target', original],
+    ])
+    const storage = {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        items.set(key, value)
+      },
+      removeItem: (key: string) => {
+        items.delete(key)
+      },
+    }
+    assert.equal(moveComposerDraft(storage, 'source', 'target', incoming), 'occupied', original)
+    assert.equal(items.get('source'), incoming)
+    assert.equal(items.get('target'), original)
+  }
+})
+
+test('empty reply shells accept a moved share and interrupted cleanup can retry without losing either draft', () => {
+  const empty = { text: '', blocks: [], mentions: [], tools: emptyTools(), mode: 'markdown', askId: 'default-agent' }
+  assert.equal(hasComposerDraft(empty), false)
+  assert.equal(hasComposerDraft({ ...empty, summary: 'A summary' }), true)
+  const incoming = JSON.stringify({ text: 'Incoming share' })
+  for (const saved of [undefined, JSON.stringify(empty), incoming]) {
+    const items = new Map([['source', incoming], ...(saved ? [['target', saved] as const] : [])])
+    let failCleanup = true
+    const storage = {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        items.set(key, value)
+      },
+      removeItem: (key: string) => {
+        if (failCleanup) throw new Error('Storage unavailable')
+        items.delete(key)
+      },
+    }
+    assert.equal(moveComposerDraft(storage, 'source', 'target', incoming), 'unavailable')
+    assert.equal(items.get('source'), incoming)
+    assert.equal(items.get('target'), incoming)
+    failCleanup = false
+    assert.equal(moveComposerDraft(storage, 'source', 'target', incoming), 'moved')
+    assert.equal(items.has('source'), false)
+    assert.equal(items.get('target'), incoming)
+  }
+})
+
+test('unavailable storage never deletes the source of a draft transfer', () => {
+  for (const failure of ['read', 'write']) {
+    const original = JSON.stringify({ text: 'Keep this writing' })
+    const items = new Map([['source', original]])
+    const storage = {
+      getItem: (key: string) => {
+        if (failure === 'read') throw new Error('Storage unavailable')
+        return items.get(key) ?? null
+      },
+      setItem: (key: string, value: string) => {
+        if (failure === 'write') throw new Error('Quota exceeded')
+        items.set(key, value)
+      },
+      removeItem: (key: string) => {
+        items.delete(key)
+      },
+    }
+    assert.equal(moveComposerDraft(storage, 'source', 'target', original), 'unavailable')
+    assert.equal(items.get('source'), original)
+    assert.equal(items.has('target'), false)
+  }
+})
+
+test('draft notices never promise recovery when browser storage failed, including an unknown send outcome', () => {
+  for (const uncertain of [false, true])
+    assert.equal(composerDraftNotice(false, uncertain), 'Draft not saved — keep this tab open')
+  assert.equal(composerDraftNotice(true), 'Draft saved in this tab')
+  assert.equal(
+    composerDraftNotice(true, true),
+    'The last send was not confirmed. Its exact content is saved in this tab.',
+  )
+})
 
 test('restored attachment drafts reject executable links and unknown blocks', () => {
   assert.deepEqual(

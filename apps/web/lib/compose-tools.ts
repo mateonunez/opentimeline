@@ -124,6 +124,13 @@ export function contributorDescription(person: Person): string {
     .filter(Boolean)
     .join(' · ')
 }
+
+export function contributorOptionLabel(person: Person, people: readonly Person[]): string {
+  const label = `${person.name}${person.kind === 'agent' ? ' · Agent' : ''}`
+  return people.some((other) => other.id !== person.id && other.name === person.name)
+    ? `${label} · ${person.agent?.instance ?? person.username ?? person.id}`
+    : label
+}
 /** "m:ss Title", one per line; null when a line is not a chapter, times do not ascend or pass the last second. */
 export function parseChapters(text: string, lastSecond = 600): { at: number; title: string }[] | null {
   const chapters: { at: number; title: string }[] = []

@@ -22,8 +22,8 @@
   margin-bottom: 16px;
   font-size: var(--text-sm);
 }
-/* Muted metadata, but an avatar keeps its own portrait ink. */
-.standalone-event article header span:not(.person-avatar, .person-avatar *) {
+/* Muted metadata, but an avatar keeps its own portrait ink and a story status chip its state's colour. */
+.standalone-event article header span:not(.person-avatar, .person-avatar *, .story-status-chip) {
   color: var(--muted-foreground);
 }
 .live-thread {

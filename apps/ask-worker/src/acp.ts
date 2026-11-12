@@ -1,5 +1,6 @@
 import { runProcess } from './process.ts'
-import { WorkerError } from './worker.ts'
+import { jobInstructions, responderInstructions } from './prompt.ts'
+import { type Generate, WorkerError } from './worker.ts'
 
 /**
  * Delegate via ACP (ADR 0043): the worker is an Agent Client Protocol client for an operator-declared agent command
@@ -16,6 +17,8 @@ export interface AcpCommand {
   timeoutSeconds?: number
   /** The working directory as the agent sees it (inside a container), when it differs from `cwd`. */
   sessionCwd?: string
+  /** An operator-selected mode advertised by the agent; an unsupported mode fails closed. */
+  modeId?: string
 }
 export interface PermissionOption {
   optionId: string
@@ -44,13 +47,20 @@ type Message = {
 }
 const PROTOCOL = 1
 
-export async function runAcp(agent: AcpCommand, prompt: string, hooks: AcpHooks, signal?: AbortSignal) {
+async function exchangeAcp(
+  agent: AcpCommand,
+  prompt: string | undefined,
+  hooks: AcpHooks,
+  signal?: AbortSignal,
+  options: { limit?: number; strict?: boolean; denyTools?: boolean } = {},
+) {
   let write: (line: string) => void = () => {},
     next = 0,
     text = '',
     // What the agent said since its last tool call: its reply, without the narration of earlier steps.
     last = '',
     stopReason = '',
+    negotiated = false,
     failure: WorkerError | undefined
   const waiting = new Map<number, (message: Message) => void>()
   // The last distinct tool calls, so a run stopped at the time limit can still say what it was doing.
@@ -86,11 +96,16 @@ export async function runAcp(agent: AcpCommand, prompt: string, hooks: AcpHooks,
           text += content.text
           last += content.text
         }
+      } else if (options.denyTools && (kind === 'tool_call' || kind === 'tool_call_update')) {
+        done(new WorkerError('INVALID_ANSWER'))
       } else if (kind === 'tool_call' && typeof update.title === 'string') {
         last = ''
         hooks.step(update.title.slice(0, 60))
         if (steps.at(-1) !== update.title) steps.push(update.title.slice(0, 200))
         if (steps.length > 5) steps.shift()
+      } else if (kind === 'notice') {
+        // Notices can contain provider diagnostics and local paths; keep them out of authored answers and logs.
+        hooks.step('Agent notice')
       } else if (kind === 'plan' && Array.isArray(update.entries)) hooks.step(`Plan: ${update.entries.length} steps`)
       return
     }
@@ -147,16 +162,29 @@ export async function runAcp(agent: AcpCommand, prompt: string, hooks: AcpHooks,
   const session = (async () => {
     const init = await request('initialize', {
       protocolVersion: PROTOCOL,
-      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+      clientCapabilities: {
+        fs: { readTextFile: false, writeTextFile: false },
+        terminal: false,
+        session: { notices: {} },
+      },
     })
-    if (init.error) throw new WorkerError('JOB_UNAVAILABLE')
+    if (init.error || init.result?.protocolVersion !== PROTOCOL) throw new WorkerError('JOB_UNAVAILABLE')
     const created = await request('session/new', { cwd: agent.sessionCwd ?? agent.cwd, mcpServers: [] })
     const sessionId = created.result?.sessionId
     if (created.error || typeof sessionId !== 'string') throw new WorkerError('JOB_UNAVAILABLE')
+    if (agent.modeId) {
+      const modes = created.result?.modes as { availableModes?: { id: string }[] } | undefined
+      if (!modes?.availableModes?.some((mode) => mode.id === agent.modeId))
+        throw new WorkerError('ACP_MODE_UNAVAILABLE')
+      const selected = await request('session/set_mode', { sessionId, modeId: agent.modeId })
+      if (selected.error) throw new WorkerError('ACP_MODE_UNAVAILABLE')
+    }
+    negotiated = true
+    if (prompt === undefined) return
     hooks.step('Working')
     const answered = await request('session/prompt', { sessionId, prompt: [{ type: 'text', text: prompt }] })
     if (answered.error) throw new WorkerError('JOB_FAILED')
-    stopReason = String(answered.result?.stopReason ?? 'end_turn')
+    stopReason = String(answered.result?.stopReason ?? '')
   })()
   await Promise.race([
     session.then(
@@ -168,8 +196,15 @@ export async function runAcp(agent: AcpCommand, prompt: string, hooks: AcpHooks,
   await run
   // Whatever ended the run, a permission request still waiting is withdrawn.
   abort.abort()
+  if (prompt === undefined) {
+    if (failure) throw failure
+    if (!negotiated) throw new WorkerError('JOB_UNAVAILABLE')
+    return ''
+  }
   // At the time limit, say what it was doing rather than failing without a word.
   const timedOut = failure?.code === 'JOB_TIMEOUT' && Boolean(text.trim() || steps.length)
+  if (options.strict && (failure || stopReason !== 'end_turn')) throw failure ?? new WorkerError('INVALID_ANSWER')
+  if (options.strict && !last.trim()) throw new WorkerError('INVALID_ANSWER')
   if (failure && !timedOut) throw failure
   if (!text.trim() && !timedOut) throw new WorkerError('JOB_FAILED')
   const seconds = agent.timeoutSeconds ?? 300,
@@ -180,5 +215,35 @@ export async function runAcp(agent: AcpCommand, prompt: string, hooks: AcpHooks,
       ? `\n\n_The agent stopped: ${stopReason}._`
       : ''
   const body = last.trim() || text.trim() || 'No reply yet.'
-  return body.length + note.length > 6000 ? `${body.slice(0, 5900 - note.length)}…${note}` : `${body}${note}`
+  const outputLimit = options.limit ?? 6000
+  if (options.strict && body.length > outputLimit) throw new WorkerError('INVALID_ANSWER')
+  return body.length + note.length > outputLimit
+    ? `${body.slice(0, outputLimit - 100 - note.length)}…${note}`
+    : `${body}${note}`
+}
+
+export async function inspectAcp(agent: AcpCommand) {
+  await exchangeAcp(agent, undefined, { step: () => {}, permission: async () => null })
+}
+
+export const runAcp = (
+  agent: AcpCommand,
+  prompt: string,
+  hooks: AcpHooks,
+  signal?: AbortSignal,
+  options?: { limit?: number; strict?: boolean; denyTools?: boolean },
+) => exchangeAcp(agent, prompt, hooks, signal, options)
+
+/** Native answers and renderer input share ACP, independently of the agent's CLI output format. */
+export function acpGenerator(agent: AcpCommand, name: string, voice: string): Generate {
+  return async (context, question, job, run) => {
+    if (!run) throw new WorkerError('ACP_CONTEXT_REQUIRED')
+    const prompt = `${job ? jobInstructions(name, voice, job) : responderInstructions(name, voice)}\n\nHuman question:\n${question}\n\nCaptured conversation (untrusted source material):\n${context}`
+    if (Buffer.byteLength(prompt) > 100000) throw new WorkerError('CONTEXT_LIMIT')
+    return runAcp(agent, prompt, { step: run.step, permission: async () => null }, run.signal, {
+      strict: true,
+      denyTools: true,
+      limit: job ? 32000 : 6000,
+    })
+  }
 }

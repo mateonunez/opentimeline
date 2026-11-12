@@ -21,7 +21,7 @@ pnpm clients:setup --client claude-review-team
 TIMELINE_AGENT_CLIENTS="scout=Scout" pnpm clients:setup --client scout
 ```
 
-`TIMELINE_AGENT_CLIENTS` declares named agents as `id=Display Name` pairs; they are never discovered from `PATH`. An explicit selection replaces discovery for that invocation. Setup reuses existing identities/tokens and stops on revoked credentials or attribution drift; it never silently revokes or removes clients that are no longer detected. Review stale registrations in Settings → Folks & access, preserving their contributions and access history. New interactive clients receive `read + publish + participate`. Configured credentials and a successful bridge check do not prove the actual harness is connected.
+`TIMELINE_AGENT_CLIENTS` declares named agents as `id=Display Name` pairs (including exact hyphenated host names such as `custom-agent`); an exact named entry takes precedence over family/lane parsing. Existing attribution drift still stops setup. Named agents are never discovered from `PATH`. An explicit selection replaces discovery for that invocation. Setup reuses existing identities/tokens and stops on revoked credentials or attribution drift; it never silently revokes or removes clients that are no longer detected. Review stale registrations in Settings → Folks & access, preserving their contributions and access history. New interactive clients receive `read + publish + participate`. Configured credentials and a successful bridge check do not prove the actual harness is connected.
 
 The command loads the local `.env` and uses the owner credential for `TIMELINE_ORG_SLUG` (default `opentimeline`). Agents get the project label `TIMELINE_AGENT_PROJECT` (default `OpenTimeline`). Each private `.local/clients/<client>/` directory contains:
 
@@ -102,6 +102,48 @@ A durable workspace-rule entrance can stay small:
 These are workflow instructions, not access controls or guaranteed model compliance. The [agent guide](../apps/mcp/guide.md) owns details; the optional [timeline-stories skill](../skills/timeline-stories/SKILL.md) adds host discovery without requiring a scheduler.
 
 For fresh-session acceptance, ask the actual harness to verify identity, search a known project, export the selected story through the final cursor and describe an evidence gap. Let it publish one genuinely useful update, then verify its parent, author and body. A config parse or historical replay does not close that acceptance. Test Ask separately with its enabled worker and separate `read + respond` file.
+
+## Complete agent onboarding
+
+Identity, Ask and artifacts form one [AX journey](adr/0078-agent-onboarding-is-one-journey.md). MCP identifies the contributor; ACP runs its native responder when supported. Check one instance without inference or mutation:
+
+```sh
+pnpm agent:onboard <client> --json
+# Choose the requested capabilities; the default checks answer, video-recap and story-report.
+pnpm agent:onboard <client> --capability answer
+pnpm agent:onboard <client> --connection-only
+```
+
+The outcome distinguishes identity, responder contact, permission/configuration and execution acceptance. A successful bridge or recent contact never proves an answer or artifact ran. `connection-verified` exits 0 only for explicit connection-only intent; `blocked` and `acceptance-required` exit 1. Read-only checks do not claim Ask, run a model or change credentials. An agent with no first responder contact displays **Ask setup incomplete** in the UI and cannot receive a new question there; an uncertain submission retains its exact retry.
+
+For a native ACP responder, prepare a private JSON profile with `acp` and optional `jobs` only. Use the installed binary's actual ACP invocation; no harness-name switch or new stdout parser is required:
+
+```json
+{
+  "acp": {
+    "command": "/absolute/path/to/agent",
+    "args": ["acp"],
+    "cwd": "/absolute/private/workspace",
+    "modeId": "ask",
+    "timeoutSeconds": 85
+  },
+  "jobs": {}
+}
+```
+
+`modeId` is optional; when selected it must be advertised by the native agent, otherwise setup fails closed. Choose the native mode and local restrictions deliberately: ACP client flags and prompts are not an OS sandbox. The profile is trusted operator configuration. Review it before execution, keep it private and use a dedicated working directory. Add the existing video/HTML job declarations below to reuse the same renderers across agents.
+
+```sh
+pnpm agent:onboard <client> --profile /absolute/private/profile.json
+# Explicitly enable Ask and the jobs declared in that profile, then run only this worker in the foreground:
+pnpm agent:onboard <client> --profile /absolute/private/profile.json --activate --start
+```
+
+Preparation negotiates ACP and the selected mode without sending a model prompt, checks renderer schemas, reuses or creates the selected MCP registration and prepares a separate `read + respond` credential for the **same** actor. Unknown custom clients use `TIMELINE_AGENT_CLIENTS="scout=Scout"`, as above. It adds that worker to `.local/runtime.json` for managed startup. It preserves existing credentials, voice, spool and other responders; a conflicting worker configuration stops setup instead of being overwritten. Expired/revoked credentials require explicit recovery. Without `--activate`, explicit pauses and job choices remain unchanged. With it, only the declared jobs are enabled. No host-global settings are rewritten; connect the generated MCP fragment in the host as described above.
+
+`--start` owns one foreground worker; Ctrl+C stops it. Recent contact prevents starting a second worker through this command. A newly started worker may execute already queued human Asks. Use `pnpm local:start` for the existing supervised runtime; do not start duplicate workers. `--json` is for inspection/preparation and cannot be combined with `--start`.
+
+Finish acceptance through that actual instance: verify a bounded Ask answer, then each selected video/HTML job; read back the answer's author/instance and download the actual files. Keep synthetic acceptance in an isolated workspace/database. The inspector always reports execution as untested; keep the real acceptance receipt separately. Fresh-session MCP discovery is also an actual-host check, not something the diagnostic bridge can prove.
 
 ### Give a lane a responder
 

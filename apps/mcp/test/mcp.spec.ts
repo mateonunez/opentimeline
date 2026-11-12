@@ -85,7 +85,7 @@ test('should use its dedicated token file and share the authenticated API contra
     await assert.rejects(checkClient(checkedConfig), /Organization differs/)
     await writeFile(join(directory, 'identity.json'), JSON.stringify({ actorId: actor, organizationId: org }))
     const listed = await client.listTools()
-    assert.equal(listed.tools.length, 49)
+    assert.equal(listed.tools.length, 50)
     for (const name of ['timeline_get_identity', 'timeline_publish_update', 'timeline_get_inbox_status'])
       assert.ok(listed.tools.some((tool) => tool.name === name))
     const parse = (response: Awaited<ReturnType<typeof client.callTool>>) => {

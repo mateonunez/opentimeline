@@ -590,7 +590,32 @@
   font-size: var(--text-xs);
   font-weight: 600;
 }
+/* Story status (ADR 0076): the chip of a blocked or resolved story, the decision badge's shape in the state's colour. */
+.story-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: fit-content;
+  min-height: 22px;
+  padding: 0 var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.story-status-chip[data-state="blocked"] {
+  color: var(--warning);
+}
+.story-status-chip[data-state="resolved"] {
+  color: var(--success);
+}
+.story-status-filter {
+  padding-bottom: var(--space-3);
+}
 @media (max-width: 700px) {
+  .story-status-filter {
+    padding-inline: var(--space-4);
+  }
   .space-tabs {
     padding: var(--space-3) var(--space-4);
   }

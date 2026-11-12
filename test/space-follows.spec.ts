@@ -164,9 +164,10 @@ test('a private space is followed only by its members, and leaving it drops the 
 
   assert.equal((await call(member, 'PUT', '/v1/spaces/vault/follow', { followed: true })).statusCode, 200)
   const secret = await story(manager, 'vault', 'Zanzibarquux pricing')
-  assert.deepEqual(
-    (await following(member)).items.map((i) => [i.conversationId, i.why]),
-    [[secret, 'space']],
+  assert.deepEqual((await following(member)).items, [], 'a private follow stays out of global Following')
+  assert.equal(await follows(member), 1, 'hiding private work preserves the explicit follow')
+  assert.ok(
+    (await call(member, 'GET', '/v1/events?space=vault')).json().items.some((e: { id: string }) => e.id === secret),
   )
   for (const who of [outsider, owner, foreign]) {
     assert.deepEqual((await following(who)).items, [])

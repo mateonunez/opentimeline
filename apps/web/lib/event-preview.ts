@@ -1,14 +1,16 @@
-import type { TimelineEvent } from '@opentimeline/events'
+import { type TimelineEvent, textTitle } from '@opentimeline/events'
 
 /** What a feed card shows of a post, and whether opening it in place shows more than the card. */
-export function previewOf(event: TimelineEvent, excerpt?: string) {
-  const content = event.readingEdition?.content ?? event.content
+export function previewOf(event: TimelineEvent, excerpt?: string, searching = false) {
+  const content = searching || excerpt ? event.content : (event.readingEdition?.content ?? event.content)
   const textBlock = content.find((b) => b.type === 'text')
   const plainText = textBlock?.text
   const text = plainText ?? content.find((b) => b.type === 'prompt' || b.type === 'code')?.text ?? ''
   const [first, ...rest] = text.split('\n\n')
+  const searchTitle = textBlock?.format === 'markdown' ? /^\s*\*\*([^*\n]{1,160})\*\*/.exec(text)?.[1] : undefined
   const title =
     event.presentation?.title ??
+    (searching || excerpt ? (searchTitle ?? textTitle(content)) : undefined) ??
     (plainText && textBlock?.format !== 'markdown' && rest.length && first.length <= 200 ? first : '')
   const body = title === first ? rest.join('\n\n') : text
   const summary = event.readingEdition ? text : (event.presentation?.summary ?? body)

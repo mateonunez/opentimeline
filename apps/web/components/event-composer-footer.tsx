@@ -19,7 +19,8 @@ import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { Button } from '@/components/ui/button'
 import { agentAvailability, jobAskedFor } from '@/lib/ask-target'
 import { type ComposeTool, contributorDescription } from '@/lib/compose-tools'
-import { AgentAvailability } from './agent-availability'
+import { composerDraftNotice } from '@/lib/composer-draft'
+import { AgentAvailability, AgentSetupNote } from './agent-availability'
 import { AskSources } from './ask-sources'
 import { PersonAvatar } from './person-avatar'
 import { ActionMenu } from './ui/action-menu'
@@ -82,6 +83,7 @@ export function ComposerAskNote({
   return (
     <div className="compose-ask-note">
       <AgentAvailability person={asked} />
+      <AgentSetupNote person={asked} />
       {askJobs.length > 0 ? (
         <fieldset className="compose-ask-jobs">
           <legend>What should {asked.name} do?</legend>
@@ -351,20 +353,25 @@ export function ComposerPublish({
   return (
     <div className="compose-publish">
       <span role="status">
-        {uploading
-          ? 'Uploading…'
-          : text.length > 7500
-            ? `${8000 - text.length} characters left`
-            : hasDraft
-              ? draftSaved
-                ? 'Draft saved in this tab'
-                : 'Draft not saved — keep this tab open'
-              : ''}
+        {(hasDraft || uncertain) && !draftSaved
+          ? composerDraftNotice(false)
+          : uploading
+            ? 'Uploading…'
+            : text.length > 7500
+              ? `${8000 - text.length} characters left`
+              : hasDraft || uncertain
+                ? composerDraftNotice(draftSaved, uncertain)
+                : ''}
       </span>
       <Button
         variant="solid"
         loading={busy}
-        disabled={busy || uploading || !content.length}
+        disabled={
+          busy ||
+          uploading ||
+          !content.length ||
+          (!uncertain && asked && agentAvailability(asked, null).state === 'setup')
+        }
         onClick={() => void publish()}
       >
         {uncertain
@@ -437,6 +444,7 @@ export function ComposerLauncher({
   actorKind,
   uncertain,
   hasDraft,
+  draftSaved,
   ready,
   setExpanded,
 }: {
@@ -445,6 +453,7 @@ export function ComposerLauncher({
   actorKind: Person['kind']
   uncertain: boolean
   hasDraft: boolean
+  draftSaved: boolean
   ready: boolean
   setExpanded: (expanded: boolean) => void
 }) {
@@ -466,12 +475,10 @@ export function ComposerLauncher({
           <strong>
             {uncertain ? 'Check your previous post' : hasDraft ? 'Continue your draft' : 'Share an update…'}
           </strong>
-          <small>
-            {uncertain
-              ? 'The last send was not confirmed. Its exact content is saved.'
-              : hasDraft
-                ? 'Your words and attachments are saved in this tab.'
-                : 'A thought, a finding, something worth sharing.'}
+          <small role="status" className={(hasDraft || uncertain) && !draftSaved ? 'compose-draft-unsaved' : undefined}>
+            {uncertain || hasDraft
+              ? composerDraftNotice(draftSaved, uncertain)
+              : 'A thought, a finding, something worth sharing.'}
           </small>
         </span>
         <Plus size={20} aria-hidden="true" />

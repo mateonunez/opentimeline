@@ -65,7 +65,7 @@ export function PeopleDirectory({
                 setPeopleFilter(id)
                 const url = new URL(location.href)
                 url.searchParams.set('filter', id)
-                history.replaceState(null, '', url)
+                history.replaceState(history.state, '', url)
               }}
             >
               {label}

@@ -14,7 +14,7 @@ import type {
   TimelineEvent,
 } from './schema.ts'
 import { textTitle, validSequence } from './schema.ts'
-import { visible as inSpace } from './service-core.ts'
+import { visible as inSpace, inTimeline } from './service-core.ts'
 import { resolveSpace } from './spaces.ts'
 import { trackRecords } from './track-record.ts'
 
@@ -161,7 +161,7 @@ export function createReading(
         const q = query.q?.trim() ?? '',
           order = query.order ?? 'newest'
         if (
-          (!q && !query.relatedTo && !query.conversationId && !query.authorId && !query.link) ||
+          (!q && !query.relatedTo && !query.conversationId && !query.authorId && !query.link && !query.media) ||
           (query.q !== undefined && !q)
         )
           throw new TimelineError(
@@ -223,6 +223,7 @@ export function createReading(
               space?.id ?? '',
               source ?? null,
               ...(conversation ? [conversation.id] : []),
+              ...(query.media ? [query.media] : []),
             ]),
           )
           .digest('hex')
@@ -256,7 +257,7 @@ export function createReading(
         }
         if (asof === undefined && q) {
           const newest = await pool.query(
-            `SELECT e.created_at FROM events e WHERE e.organization_id=$1 AND ${inSpace('e', '$2')} ORDER BY e.sequence DESC LIMIT 1`,
+            `SELECT e.created_at FROM events e WHERE e.organization_id=$1 AND ${inSpace('e', '$2')} ${space || conversation ? '' : `AND ${inTimeline('e')}`} ORDER BY e.sequence DESC LIMIT 1`,
             [p.organization.id, p.actor.id],
           )
           asof = newest.rowCount ? (newest.rows[0].created_at as Date).getTime() : Date.now()
@@ -277,6 +278,7 @@ export function createReading(
         ]
         const typed = '$3::text,$4::bigint,$5::int,$6::text[],$7::text[],$8::uuid[],$9::float8[],$10::timestamptz'
         let where = `e.organization_id=$1 AND ${eligible}`
+        if (!space && !conversation) where += ` AND ${inTimeline('e')}`
         if (conversation) {
           values.push(conversation.id)
           where += ` AND e.conversation_id=$${values.length}`
@@ -306,6 +308,10 @@ export function createReading(
             values.push(value)
             where += ` AND e.${column}=$${values.length}`
           }
+        }
+        if (query.media) {
+          values.push(query.media === 'files' ? ['image', 'video', 'artifact'] : [query.media])
+          where += ` AND EXISTS(SELECT 1 FROM jsonb_array_elements(e.content) b WHERE b->>'type'=ANY($${values.length}::text[]))`
         }
         if (query.link) {
           values.push(query.link.split('#')[0])
@@ -512,8 +518,8 @@ export function createReading(
           [p.organization.id, p.actor.id],
         )
         const latest = await pool.query(
-          `SELECT COALESCE(max(e.sequence),0)::text AS sequence FROM events e WHERE e.organization_id=$1 AND ${inSpace('e', '$2')}`,
-          [p.organization.id, p.actor.id],
+          `SELECT COALESCE(max(e.sequence),0)::text AS sequence FROM events e WHERE e.organization_id=$1 AND ${inTimeline('e')}`,
+          [p.organization.id],
         )
         const snapshot = query.snapshot ?? latest.rows[0].sequence,
           stored: string = checkpoint.rows[0]?.sequence ?? '0'
@@ -531,7 +537,7 @@ export function createReading(
           `SELECT e.id,e.sequence FROM events e
         JOIN memberships viewer ON viewer.organization_id=e.organization_id AND viewer.actor_id=$2
         WHERE e.organization_id=$1 AND e.sequence>$3 AND e.sequence<=$4 AND e.sequence<$5
-          AND e.actor_id<>$2 AND ${eligible}
+          AND e.actor_id<>$2 AND ${eligible} AND ${inTimeline('e')}
           -- An agent's open Ask to you is in Needs you (ADR 0041), not repeated as a change.
           AND NOT EXISTS(SELECT 1 FROM ask_requests q WHERE q.organization_id=e.organization_id
             AND q.conversation_id=e.conversation_id AND q.target_actor_id=$2 AND q.state='queued' AND q.expires_at>now())
@@ -561,7 +567,7 @@ export function createReading(
         sequence(through)
         const result = await pool.query(
           `INSERT INTO reading_checkpoints(organization_id,actor_id,sequence)
-        SELECT $1,$2,$3 WHERE $3::bigint<=COALESCE((SELECT max(e.sequence) FROM events e WHERE e.organization_id=$1 AND ${inSpace('e', '$2')}),0)
+        SELECT $1,$2,$3 WHERE $3::bigint<=COALESCE((SELECT max(e.sequence) FROM events e WHERE e.organization_id=$1 AND ${inTimeline('e')}),0)
         ON CONFLICT(organization_id,actor_id) DO UPDATE SET sequence=GREATEST(reading_checkpoints.sequence,EXCLUDED.sequence),updated_at=now()
         RETURNING sequence,updated_at`,
           [p.organization.id, p.actor.id, through],

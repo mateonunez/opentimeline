@@ -174,8 +174,8 @@ test('catch-up, For you and search boundaries and checkpoints count only what th
     (await call(w.outsider, 'PUT', '/v1/catch-up/checkpoint', { through: visible.sequence })).statusCode,
     200,
   )
-  // Members see the private activity as the newest.
-  assert.equal((await call(w.insider, 'GET', '/v1/catch-up?since=0')).json().catchUp.snapshot, seen.sequence)
+  // Global activity excludes private work even for members.
+  assert.equal((await call(w.insider, 'GET', '/v1/catch-up?since=0')).json().catchUp.snapshot, visible.sequence)
 })
 
 test('an Ask selects a private source only from inside its space, and its ids never reach non-members', async () => {
@@ -308,7 +308,7 @@ test('a stored checkpoint above what the reader can now see reads as caught up',
   const outsider = await call(w.outsider, 'GET', '/v1/catch-up')
   assert.equal(outsider.statusCode, 200, outsider.body)
   assert.deepEqual(outsider.json().items, [])
-  // (b) A member checkpoints through a private reply, then is removed from the space.
+  // (b) Preserve a checkpoint accepted before private replies left global catch-up, then remove its member.
   const late = {
     id: randomUUID(),
     kind: 'reply',
@@ -317,7 +317,11 @@ test('a stored checkpoint above what the reader can now see reads as caught up',
   }
   assert.equal((await call(w.manager, 'POST', '/v1/events', late)).statusCode, 201)
   const through = (await call(w.insider, 'GET', `/v1/events/${late.id}`)).json().sequence
-  assert.equal((await call(w.insider, 'PUT', '/v1/catch-up/checkpoint', { through })).statusCode, 200)
+  await pool.query('INSERT INTO reading_checkpoints(organization_id,actor_id,sequence) VALUES($1,$2,$3)', [
+    w.insider.org,
+    w.insider.id,
+    through,
+  ])
   assert.equal((await call(w.manager, 'DELETE', `/v1/spaces/${w.vault.id}/members/${w.insider.id}`)).statusCode, 200)
   const removed = await call(w.insider, 'GET', '/v1/catch-up')
   assert.equal(removed.statusCode, 200, removed.body)

@@ -31,9 +31,21 @@ const settingsSections = [
   'agents',
 ]
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const searchKeys = ['q', 'authorId', 'kind', 'topic', 'order', 'relatedTo', 'conversationId', 'space']
+const searchKeys = ['q', 'authorId', 'kind', 'media', 'topic', 'order', 'relatedTo', 'conversationId', 'space']
+export const searchMedia = [
+  ['files', 'Files'],
+  ['image', 'Images'],
+  ['video', 'Videos'],
+  ['artifact', 'Documents'],
+] as const
+export const mediaSearchFilter = (value: unknown) => searchMedia.find(([key]) => key === value)?.[0] ?? ''
+export const mediaSearchLabel = (value: string | undefined) =>
+  searchMedia.find(([key]) => key === value)?.[1] ?? 'Files'
 /** A space's slug as its page path carries it (ADR 0073). */
 export const spaceSlugPattern = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/
+
+export const spaceSearchFilter = (value: unknown) =>
+  typeof value === 'string' && spaceSlugPattern.test(value) ? value : ''
 
 export const routes = {
   view: (view: string) => viewPaths[view] ?? '/',

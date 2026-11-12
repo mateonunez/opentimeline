@@ -288,6 +288,14 @@
     order: 3;
     flex-basis: 100%;
   }
+  .compose-related li {
+    flex-wrap: wrap;
+  }
+  .compose-related li a {
+    flex-basis: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .compose-related > p {
     flex: 1 1 auto;
   }
@@ -540,7 +548,7 @@
   .compose-launcher {
     padding: var(--space-4);
   }
-  .compose-launcher small {
+  .compose-launcher small:not(.compose-draft-unsaved) {
     display: none;
   }
   .compose-dialog {

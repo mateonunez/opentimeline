@@ -25,3 +25,33 @@ test('a card offers Continue reading only when opening the post shows more than 
   assert.equal(previewOf(post([{ type: 'text', text: `Title\n\n${'word '.repeat(200)}` }])).hidesMore, true)
   assert.equal(previewOf(post([{ type: 'text', text: 'Title\n\nBody.' }]), 'Body').hidesMore, true)
 })
+
+test('search names the matching contribution and exposes its original files even with a reading edition', () => {
+  const event = post(
+    [
+      {
+        type: 'text',
+        format: 'markdown',
+        text: '**All ten Adventure atlases are done**: 50 places in the app.\n\nDetails.',
+      },
+      image,
+    ],
+    {
+      readingEdition: {
+        content: [{ type: 'text', text: 'A shorter reading layout.' }],
+      } as TimelineEvent['readingEdition'],
+    },
+  )
+  const preview = previewOf(event, 'atlas match', true)
+  assert.equal(preview.title, 'All ten Adventure atlases are done')
+  assert.equal(preview.attachments[0], image)
+  assert.ok(
+    previewOf(post([{ type: 'text', format: 'markdown', text: `**${'long '.repeat(100)}**` }]), 'long').title!.length <=
+      160,
+  )
+  assert.equal(
+    previewOf(event, undefined, true).attachments[0],
+    image,
+    'file-only browsing also uses indexed original content',
+  )
+})

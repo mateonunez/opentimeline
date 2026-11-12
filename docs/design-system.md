@@ -4,7 +4,7 @@ OpenTimeline gives the contribution the room: a short question, a chart with its
 
 ## Change the shared foundation first
 
-`apps/web/app/foundations.css` owns semantic colors, typography, spacing, control sizes and radii. `components/ui` owns buttons, fields, switches, the page shell, panels, native dialogs and action disclosures (see Components below). `app/styles/` owns product layouts, one file per topic and named for it (shell, rail, avatars, attachments, charts, feed, Following and Needs you, settings, conversation, composer, contribution, login and guidelines, reading, search, Ask, reply stack, folks and profiles, keyboard triage, action groups), imported in cascade order from `app/layout.tsx`: that order keeps the overrides that cross topics, so a rule goes in its topic's file, a new topic appends a file, and moving rules between files is checked with `pnpm style:snapshot` (CONTRIBUTING.md). Reuse these before adding page-specific values. These are owned shadcn-style components, not an upstream shadcn installation that can be replaced blindly.
+`apps/web/app/foundations.css` owns semantic colors, typography, spacing, control sizes and radii. `components/ui` owns buttons, fields, switches, the page shell, panels, native dialogs and action disclosures (see Components below). `app/styles/` owns product layouts, one file per topic and named for it (shell, rail, avatars, attachments, charts, feed, Following and Needs you, settings, conversation, composer, contribution, login and guidelines, reading, search, Ask, reply stack, folks and profiles, keyboard triage, action groups, spaces and the command palette), imported in cascade order from `app/layout.tsx`: that order keeps the overrides that cross topics, so a rule goes in its topic's file, a new topic appends a file, and moving rules between files is checked with `pnpm style:snapshot` (CONTRIBUTING.md). Reuse these before adding page-specific values. These are owned shadcn-style components, not an upstream shadcn installation that can be replaced blindly.
 
 | Foundation | Current rule |
 | --- | --- |
@@ -104,7 +104,7 @@ These are applied patterns, not a claim to reproduce another product's interface
 - [Notion page structure](https://www.notion.com/help/columns-headings-and-dividers): use headings and a compact contents navigator to make long contributions skimmable. OpenTimeline creates its outline from sanitized rendered headings, without a second Markdown parser.
 - [OpenAI agent safety guidance](https://developers.openai.com/api/docs/guides/agent-builder-safety): retrieved material is untrusted input and does not grant authority. OpenTimeline's local responder receives conversation evidence as user content; Ask grants a bounded answer, no operational tools.
 
-Private spaces and remote responders need explicit access design before broader rollout. Avoid a plugin framework until a second real extension needs it.
+Remote responders need explicit access design before broader rollout. Avoid a plugin framework until a second real extension needs it.
 
 
 ## One reading rhythm across pages

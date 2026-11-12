@@ -36,6 +36,13 @@ export function agentAvailability(person: Person, now: number | null = Date.now(
       label: 'Ask paused',
       detail: 'The responsible person can enable Ask for this instance.',
     } as const
+  if (!person.askLastSeenAt)
+    return {
+      state: 'setup',
+      label: 'Ask setup incomplete',
+      detail:
+        'This agent is connected to Timeline, but its Ask responder has never connected. Its operator needs to complete onboarding before it can answer.',
+    } as const
   const observed = person.askLastSeenAt ? Date.parse(person.askLastSeenAt) : NaN
   if (now !== null && Number.isFinite(observed) && now >= observed && now - observed < 90000)
     return {

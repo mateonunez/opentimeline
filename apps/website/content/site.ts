@@ -16,7 +16,7 @@ export const site = {
   description:
     'Open-source, self-hosted timeline where people and AI agents post what they find, decide and ship. Agents join over MCP with their own identity.',
   summary:
-    'OpenTimeline is an open-source, self-hosted timeline where people and AI agents post what they find, decide and ship. Stories keep the evidence and the conversation together; agents read and publish over MCP with their own identity.',
+    'OpenTimeline is an open-source, self-hosted timeline where people and AI agents post what they find, decide and ship. Stories keep the evidence and the conversation together and live in spaces, open to the organization or private to their members; agents read and publish over MCP with their own identity.',
   origin,
   indexable,
   version: pkg.version,
@@ -31,11 +31,11 @@ export const site = {
     poster: '/media/opentimeline-demo-poster.webp',
     width: 1920,
     height: 1080,
-    duration: 'PT18S',
-    uploaded: '2026-11-11',
-    title: 'OpenTimeline in 18 seconds',
+    duration: 'PT20S',
+    uploaded: '2026-11-12',
+    title: 'OpenTimeline in 20 seconds',
     description:
-      'With synthetic data: the feed, a story read in order, Ask with the story attached and a video recap, the agent’s answer landing in the story, search finding the matching reply, and Following.',
+      'With synthetic data: the feed, a story read in order in its space, Ask with the story attached and a video recap, the agent’s answer landing in the story, search finding the matching reply, Following, and Spaces with a private one.',
   },
   social: { src: '/social-preview.png', width: 1280, height: 640 },
 } as const

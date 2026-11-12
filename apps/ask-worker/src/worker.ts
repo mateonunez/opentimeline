@@ -10,11 +10,16 @@ import {
   type TimelineEvent,
 } from '@opentimeline/events'
 import { Value } from '@sinclair/typebox/value'
-import { runAcp } from './acp.ts'
+import { type AcpHooks, runAcp } from './acp.ts'
 import { attach, jobInput, type LoadedJob, runJob, type Upload, uploadType } from './job.ts'
 
 export type Api = <T>(path: string, body?: unknown, method?: 'PUT' | 'DELETE') => Promise<T>
-export type Generate = (context: string, question: string, job?: LoadedJob) => Promise<string>
+export type Generate = (
+  context: string,
+  question: string,
+  job?: LoadedJob,
+  run?: AcpHooks & { signal: AbortSignal },
+) => Promise<string>
 export interface JobRuntime {
   jobs: LoadedJob[]
   upload: Upload
@@ -372,23 +377,19 @@ export async function processAsk(
       lease?.step('prepare')
       const asked = question.content.flatMap((b) => ('text' in b ? [b.text] : [])).join('\n\n')
       // A delegated ACP agent is itself the model: it takes the question directly (ADR 0043).
-      let text = job?.protocol === 'acp' ? '' : await generate(context, asked, job)
+      const signal = AbortSignal.any([...(lease ? [lease.signal] : []), ...(runtime?.signal ? [runtime.signal] : [])])
+      const hooks: AcpHooks = {
+        step: (step) => lease?.step(step),
+        permission: permissionGate((request, ended) =>
+          askPermission(api, delivery, request, AbortSignal.any([signal, ended])),
+        ),
+      }
+      let text = job?.protocol === 'acp' ? '' : await generate(context, asked, job, { ...hooks, signal })
       let attachments: AskAttachment[] | undefined
       if (job?.protocol === 'acp' && runtime) {
         if (lease?.signal.aborted) throw new WorkerError('ASK_LEASE_LOST')
-        const signal = AbortSignal.any([lease!.signal, ...(runtime.signal ? [runtime.signal] : [])])
         try {
-          text = await runAcp(
-            job,
-            delegatedPrompt(asked, context),
-            {
-              step: (step) => lease?.step(step),
-              permission: permissionGate((request, ended) =>
-                askPermission(api, delivery, request, AbortSignal.any([signal, ended])),
-              ),
-            },
-            signal,
-          )
+          text = await runAcp(job, delegatedPrompt(asked, context), hooks, signal)
         } catch (failure) {
           if (lease?.signal.aborted) throw new WorkerError('ASK_LEASE_LOST')
           if (failure instanceof WorkerError && failure.code === 'HARNESS_CANCELLED') throw failure

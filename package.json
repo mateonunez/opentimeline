@@ -60,6 +60,7 @@
     "local:status": "node --conditions=development --env-file-if-exists=.env scripts/local-runtime.ts status",
     "local:start": "node --conditions=development --env-file-if-exists=.env scripts/local-runtime.ts start",
     "clients:check": "node --conditions=development apps/mcp/src/check.ts",
+    "agent:onboard": "node --conditions=development --env-file-if-exists=.env scripts/agent-onboarding.ts",
     "signals:send": "node --conditions=development --env-file-if-exists=.env scripts/signals-send.ts",
     "signals:otel": "node --conditions=development --env-file-if-exists=.env scripts/otel-signals.ts",
     "signals:github": "node --conditions=development --env-file-if-exists=.env scripts/github-signals.ts"

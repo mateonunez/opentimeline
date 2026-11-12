@@ -11,7 +11,7 @@ import {
 import type pg from 'pg'
 import { attempt, TimelineError } from './result.ts'
 import type { Principal, RankedFeed, TimelineEvent } from './schema.ts'
-import { visible } from './service-core.ts'
+import { inTimeline, visible } from './service-core.ts'
 import { resolveSpace } from './spaces.ts'
 import { trackRecords } from './track-record.ts'
 
@@ -21,7 +21,8 @@ import { trackRecords } from './track-record.ts'
 const eligible = (
   alias: string,
   spaceChecked = false,
-) => `${alias}.deleted_at IS NULL ${spaceChecked ? '' : `AND ${visible(alias, '$2')}`} AND NOT (
+  scoped = false,
+) => `${alias}.deleted_at IS NULL ${spaceChecked ? '' : `AND ${visible(alias, '$2')} ${scoped ? '' : `AND ${inTimeline(alias)}`}`} AND NOT (
  viewer.preferences->'mutedActors' @> to_jsonb(${alias}.actor_id::text)
  OR EXISTS(SELECT 1 FROM jsonb_array_elements_text(viewer.preferences->'mutedTopics') t WHERE lower(t)=ANY(SELECT lower(topic) FROM unnest(${alias}.topics) topic)))`
 const root = `JOIN LATERAL (SELECT r.* FROM events r WHERE r.organization_id=$1 AND r.conversation_id=e.conversation_id
@@ -34,9 +35,12 @@ const fields = `root.conversation_id,root.id AS root_id,root.sequence::text AS r
 const viewer = 'JOIN memberships viewer ON viewer.organization_id=$1 AND viewer.actor_id=$2 AND viewer.active'
 // A contribution shares its root's space, so only the root pays the visibility rule.
 // Discovery has no age cutoff: freshness decay orders it and the feed keeps content while any eligible root exists.
-const shared = (windowed = true) =>
-  `e.organization_id=$1 AND e.sequence<=$3 ${windowed ? 'AND e.created_at>=$4' : ''} AND ${eligible('e', true)} AND ${eligible('root')}`
-const boundedRoots = (following: boolean) => `SELECT ${fields},'${following ? 'followed' : 'discovery'}' AS code FROM
+const shared = (windowed = true, scoped = false) =>
+  `e.organization_id=$1 AND e.sequence<=$3 ${windowed ? 'AND e.created_at>=$4' : ''} AND ${eligible('e', true)} AND ${eligible('root', false, scoped)}`
+const boundedRoots = (
+  following: boolean,
+  scoped = false,
+) => `SELECT ${fields},'${following ? 'followed' : 'discovery'}' AS code FROM
  (SELECT m.actor_id FROM feed_author_activity m
  WHERE m.organization_id=$1 ${
    following
@@ -50,55 +54,55 @@ const boundedRoots = (following: boolean) => `SELECT ${fields},'${following ? 'f
  JOIN LATERAL (SELECT * FROM events entry WHERE entry.organization_id=$1 AND entry.actor_id=authors.actor_id AND entry.parent_id IS NULL
  AND entry.deleted_at IS NULL AND entry.sequence<=$3 ${following ? 'AND entry.created_at>=$4' : ''}
  AND NOT EXISTS(SELECT 1 FROM events next WHERE next.organization_id=$1 AND next.supersedes_id=entry.id AND next.sequence<=$3)
- AND ${eligible('entry')}
+ AND ${eligible('entry', false, scoped)}
  ORDER BY entry.sequence DESC LIMIT ${policy.perAuthorLimit}) e ON true
- ${root} WHERE ${shared(following)} ORDER BY e.sequence DESC LIMIT ${policy.candidateLimit}`
+ ${root} WHERE ${shared(following, scoped)} ORDER BY e.sequence DESC LIMIT ${policy.candidateLimit}`
 // An Ask answer or subscribed update leads for a bounded time; afterwards discovery recalls its story like any other.
 const personalWindow = (alias: string) => `${alias}.created_at>=now()-interval '${policy.personal.hours} hours'`
-const sources = [
+const sources = (scoped = false) => [
   `SELECT ${fields},'direct_question' AS code FROM events e ${root} ${viewer}
  LEFT JOIN conversation_states cs ON cs.organization_id=$1 AND cs.actor_id=$2 AND cs.conversation_id=e.conversation_id
- WHERE ${shared()} AND e.kind='question' AND e.mentions @> ARRAY[$2::uuid] AND e.actor_id<>$2
+ WHERE ${shared(true, scoped)} AND e.kind='question' AND e.mentions @> ARRAY[$2::uuid] AND e.actor_id<>$2
  AND e.sequence>COALESCE(cs.read_sequence,0)
  AND NOT EXISTS(SELECT 1 FROM events next WHERE next.organization_id=$1 AND next.supersedes_id=e.id AND next.sequence<=$3)
  ORDER BY e.sequence DESC LIMIT ${policy.candidateLimit}`,
   `SELECT ${fields},'ask_answer' AS code FROM ask_requests q JOIN events e ON e.organization_id=q.organization_id AND e.id=q.reply_id ${root} ${viewer}
  LEFT JOIN conversation_states cs ON cs.organization_id=$1 AND cs.actor_id=$2 AND cs.conversation_id=e.conversation_id
- WHERE q.organization_id=$1 AND q.requester_actor_id=$2 AND q.state='answered' AND ${shared()}
+ WHERE q.organization_id=$1 AND q.requester_actor_id=$2 AND q.state='answered' AND ${shared(true, scoped)}
  AND e.sequence>COALESCE(cs.read_sequence,0) AND ${personalWindow('e')} ORDER BY q.updated_at DESC LIMIT ${policy.candidateLimit}`,
   `SELECT ${fields},'subscribed' AS code FROM
  (SELECT conversation_id,read_sequence FROM conversation_states WHERE organization_id=$1 AND actor_id=$2 AND subscribed ORDER BY read_sequence DESC,conversation_id LIMIT ${policy.authorLimit}) cs
  ${viewer}
  JOIN LATERAL (SELECT * FROM events entry WHERE entry.organization_id=$1 AND entry.conversation_id=cs.conversation_id AND entry.sequence>cs.read_sequence
- AND entry.sequence<=$3 AND entry.created_at>=$4 AND ${personalWindow('entry')} AND entry.actor_id<>$2 AND ${eligible('entry')}
+ AND entry.sequence<=$3 AND entry.created_at>=$4 AND ${personalWindow('entry')} AND entry.actor_id<>$2 AND ${eligible('entry', false, scoped)}
  AND (entry.parent_id IS NULL OR EXISTS(SELECT 1 FROM events parent WHERE parent.organization_id=$1 AND parent.id=entry.parent_id AND parent.deleted_at IS NULL))
  ORDER BY entry.sequence DESC LIMIT 1) e ON true
- ${root} WHERE ${shared()} ORDER BY e.sequence DESC LIMIT ${policy.candidateLimit}`,
-  boundedRoots(true),
-  boundedRoots(false),
+ ${root} WHERE ${shared(true, scoped)} ORDER BY e.sequence DESC LIMIT ${policy.candidateLimit}`,
+  boundedRoots(true, scoped),
+  boundedRoots(false, scoped),
   // Explicitly useful conversations retain bounded recall even without matching topics or author slots.
   `SELECT ${fields},'discovery' AS code FROM
  conversation_states preferred ${viewer}
  JOIN LATERAL (SELECT * FROM events entry WHERE entry.organization_id=$1 AND entry.conversation_id=preferred.conversation_id
  AND entry.parent_id IS NULL AND entry.sequence<=$3 ORDER BY entry.sequence DESC LIMIT 1) e ON true
- ${root} WHERE preferred.organization_id=$1 AND preferred.actor_id=$2 AND preferred.relevance='more' AND ${shared(false)}
+ ${root} WHERE preferred.organization_id=$1 AND preferred.actor_id=$2 AND preferred.relevance='more' AND ${shared(false, scoped)}
  ORDER BY preferred.relevance_updated_at DESC,preferred.conversation_id LIMIT ${policy.candidateLimit}`,
   // Conversations other people keep replying to enter discovery through their latest reply, whatever the root's age.
   `SELECT ${fields},'discovery' AS code FROM
  (SELECT entry.conversation_id,max(entry.sequence) AS latest FROM events entry ${viewer}
  WHERE entry.organization_id=$1 AND entry.parent_id IS NOT NULL AND entry.deleted_at IS NULL AND entry.actor_id<>$2
- AND entry.sequence<=$3 AND entry.created_at>=$4 AND ${eligible('entry')}
+ AND entry.sequence<=$3 AND entry.created_at>=$4 AND ${eligible('entry', false, scoped)}
  AND EXISTS(SELECT 1 FROM events parent WHERE parent.organization_id=$1 AND parent.id=entry.parent_id AND parent.deleted_at IS NULL)
  GROUP BY entry.conversation_id ORDER BY latest DESC LIMIT ${policy.candidateLimit}) active
  ${viewer}
  JOIN events e ON e.organization_id=$1 AND e.sequence=active.latest AND e.actor_id<>$2
- ${root} WHERE ${shared()}
+ ${root} WHERE ${shared(true, scoped)}
  AND EXISTS(SELECT 1 FROM events parent WHERE parent.organization_id=$1 AND parent.id=e.parent_id AND parent.deleted_at IS NULL)
  ORDER BY e.sequence DESC`,
   // A person's own contribution from the last hour leads their selection, so they see it landed (agents excluded).
   `SELECT ${fields},'authored' AS code FROM events e ${root} ${viewer}
  JOIN actors self ON self.id=$2 AND self.kind='human'
- WHERE ${shared(false)} AND e.actor_id=$2 AND e.created_at>=now()-interval '${policy.authored.minutes} minutes'
+ WHERE ${shared(false, scoped)} AND e.actor_id=$2 AND e.created_at>=now()-interval '${policy.authored.minutes} minutes'
  AND (e.parent_id IS NULL OR EXISTS(SELECT 1 FROM events parent WHERE parent.organization_id=$1 AND parent.id=e.parent_id AND parent.deleted_at IS NULL))
  AND NOT EXISTS(SELECT 1 FROM events next WHERE next.organization_id=$1 AND next.supersedes_id=e.id AND next.sequence<=$3)
  ORDER BY e.sequence DESC LIMIT ${policy.candidateLimit}`,
@@ -237,6 +241,7 @@ export function createRankedFeed(
           p.actor.id,
         ])
         if (!member.rowCount) throw new TimelineError('MEMBERSHIP_INACTIVE', 'This membership is suspended.', 403)
+        const space = query.space ? await resolveSpace(db, p.organization.id, query.space, p.actor.id) : undefined
         let session: { id: string; policy: string; cutoff: string; items: RankedConversation[]; expires_at: Date }
 
         if (query.session) {
@@ -246,6 +251,12 @@ export function createRankedFeed(
           )
           if (!found.rowCount)
             throw new TimelineError('FEED_SESSION_NOT_FOUND', 'This feed session is unavailable. Refresh For you.', 404)
+          if ((found.rows[0].diagnostics?.spaceId ?? null) !== (space?.id ?? null))
+            throw new TimelineError(
+              'FEED_SESSION_EXPIRED',
+              'Refresh this view to start a session in its current space.',
+              410,
+            )
           session = found.rows[0]
           if (session.expires_at <= new Date() || session.policy !== policy.version)
             throw new TimelineError('FEED_SESSION_EXPIRED', 'This feed session has expired. Refresh For you.', 410)
@@ -253,8 +264,8 @@ export function createRankedFeed(
             throw new TimelineError('INVALID_FEED_CURSOR', 'Use the ordinal returned by this session.')
         } else {
           const boundary = await db.query(
-            `SELECT COALESCE(max(e.sequence),0)::text AS cutoff FROM events e WHERE e.organization_id=$1 AND ${visible('e', '$2')}`,
-            [p.organization.id, p.actor.id],
+            `SELECT COALESCE(max(e.sequence),0)::text AS cutoff FROM events e WHERE e.organization_id=$1 AND ${visible('e', '$2')} ${space ? 'AND e.space_id=$3' : `AND ${inTimeline('e')}`}`,
+            [p.organization.id, p.actor.id, ...(space ? [space.id] : [])],
           )
           const cutoff = boundary.rows[0].cutoff as string
           const since = new Date(Date.now() - policy.windowDays * 86400000).toISOString()
@@ -271,18 +282,19 @@ export function createRankedFeed(
           const personalized = interests.rows.length
             ? [
                 `SELECT ${fields},'discovery' AS code FROM events e ${root} ${viewer}
-                WHERE ${shared(false)} AND e.parent_id IS NULL AND e.id=root.id
+                WHERE ${shared(false, Boolean(space))} AND e.parent_id IS NULL AND e.id=root.id
                 AND normalized_topics(e.topics) && $4::text[]
                 ORDER BY e.sequence DESC LIMIT ${policy.candidateLimit}`,
               ]
             : []
           let candidates: RankingCandidate[] = []
-          for (const [index, sql] of [...sources, ...personalized].entries()) {
+          const sourceQueries = sources(Boolean(space))
+          for (const [index, sql] of [...sourceQueries, ...personalized].entries()) {
             const params = [
               p.organization.id,
               p.actor.id,
               cutoff,
-              index < sources.length ? since : interests.rows.map((i) => i.topic),
+              index < sourceQueries.length ? since : interests.rows.map((i) => i.topic),
             ]
             const rows = await db.query(sql, sql.includes('$4') ? params : params.slice(0, 3))
             diagnostic[`source${index}`] = rows.rowCount ?? 0
@@ -298,10 +310,9 @@ export function createRankedFeed(
                 reason: { code: r.code as ReasonCode, eventId: r.event_id, sequence: r.sequence },
               })
           }
-          if (query.space) {
+          if (space) {
             // shortcut: a space's selection keeps For you's usual candidates that are in the space, so a quiet space
             // may show fewer stories than its Latest; push the filter into each source when spaces get their own For you.
-            const space = await resolveSpace(db, p.organization.id, query.space, p.actor.id)
             const inSpace = await db.query(
               'SELECT id FROM events WHERE organization_id=$1 AND id=ANY($2::uuid[]) AND space_id=$3',
               [p.organization.id, [...new Set(candidates.map((c) => c.rootId))], space.id],
@@ -401,7 +412,11 @@ export function createRankedFeed(
               session.cutoff,
               JSON.stringify(session.items),
               session.expires_at,
-              JSON.stringify({ ...diagnostic, elapsedMs: Math.round((performance.now() - started) * 100) / 100 }),
+              JSON.stringify({
+                ...diagnostic,
+                ...(space ? { spaceId: space.id } : {}),
+                elapsedMs: Math.round((performance.now() - started) * 100) / 100,
+              }),
             ],
           )
         }
@@ -411,7 +426,7 @@ export function createRankedFeed(
         const live = ids.length
           ? await db.query(
               `SELECT e.id FROM events e ${viewer}
-        WHERE e.organization_id=$1 AND e.id=ANY($3::uuid[]) AND ${eligible('e')}
+        WHERE e.organization_id=$1 AND e.id=ANY($3::uuid[]) AND ${eligible('e', false, Boolean(space))}
         AND (e.parent_id IS NULL OR EXISTS(SELECT 1 FROM events parent WHERE parent.organization_id=$1 AND parent.id=e.parent_id AND parent.deleted_at IS NULL))
         AND (e.parent_id IS NOT NULL OR NOT EXISTS(SELECT 1 FROM events n WHERE n.organization_id=$1 AND n.supersedes_id=e.id))`,
               [p.organization.id, p.actor.id, ids],
@@ -485,7 +500,8 @@ export function feedUpdates(pool: pg.Pool, p: Principal, sessionId: string) {
     const result = await pool.query(
       `SELECT s.expires_at,s.policy,EXISTS(SELECT 1 FROM events e
      JOIN memberships viewer ON viewer.organization_id=$1 AND viewer.actor_id=$2 AND viewer.active
-     WHERE e.organization_id=$1 AND e.sequence>s.cutoff AND ${eligible('e')} LIMIT 1) AS available
+     WHERE e.organization_id=$1 AND e.sequence>s.cutoff AND ${eligible('e', false, true)}
+ AND CASE WHEN s.diagnostics->>'spaceId' IS NOT NULL THEN e.space_id::text=s.diagnostics->>'spaceId' ELSE ${inTimeline('e')} END LIMIT 1) AS available
      FROM feed_sessions s WHERE s.organization_id=$1 AND s.actor_id=$2 AND s.id=$3`,
       [p.organization.id, p.actor.id, sessionId],
     )

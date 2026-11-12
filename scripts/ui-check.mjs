@@ -128,7 +128,7 @@ try {
   await check(
     'settings-access',
     '/settings/access',
-    '!!document.querySelector(".agent-fleet") || "fleet board missing"',
+    '[...document.querySelectorAll(".ui-panel h2")].some((e) => e.textContent === "Agents") || "fleet board missing"',
   )
   await check('for-you-phone', '/', fitsPhone, 390)
   await check('story-phone', story, fitsPhone, 390)

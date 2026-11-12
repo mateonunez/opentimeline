@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs, parseEnv } from 'node:util'
 import type { Principal } from '@opentimeline/events'
 import { renewTokenFile } from '@opentimeline/events/credential'
+import { acpGenerator } from './acp.ts'
 import { harnessGenerator, providerEnvironment, validateHarness } from './harness.ts'
 import { loadJobs, validateJobs } from './job.ts'
 import { jobInstructions, responderInstructions } from './prompt.ts'
@@ -27,7 +28,9 @@ try {
       (typeof config.providerEnvFile !== 'string' || !isAbsolute(config.providerEnvFile))) ||
     (config.providerEnvKeys !== undefined &&
       (!Array.isArray(config.providerEnvKeys) || config.providerEnvKeys.some((v: unknown) => typeof v !== 'string'))) ||
+    (config.harness && config.acp) ||
     (!config.harness &&
+      !config.acp &&
       (typeof config.providerEnvFile !== 'string' ||
         !isAbsolute(config.providerEnvFile) ||
         typeof config.model !== 'string' ||
@@ -77,11 +80,19 @@ try {
     await access(config.harness.command, constants.X_OK)
     if (!(await stat(config.harness.cwd)).isDirectory()) throw new WorkerError('INVALID_HARNESS_DIRECTORY')
   }
+  if (config.acp) {
+    validateJobs({ answer: { ...config.acp, protocol: 'acp', title: 'Answer', description: 'Native ACP answer' } })
+    await access(config.acp.command, constants.X_OK)
+    if (!(await stat(config.acp.cwd)).isDirectory()) throw new WorkerError('INVALID_HARNESS_DIRECTORY')
+  }
   if (config.jobs !== undefined) validateJobs(config.jobs)
-  const key = config.harness ? undefined : parseEnv(await readFile(config.providerEnvFile, 'utf8')).OPENROUTER_API_KEY
-  if (!config.harness && !key) throw new WorkerError('PROVIDER_KEY_REQUIRED')
+  const key =
+    config.harness || config.acp
+      ? undefined
+      : parseEnv(await readFile(config.providerEnvFile, 'utf8')).OPENROUTER_API_KEY
+  if (!config.harness && !config.acp && !key) throw new WorkerError('PROVIDER_KEY_REQUIRED')
   const harnessEnv =
-    config.harness && config.providerEnvFile
+    (config.harness || config.acp) && config.providerEnvFile
       ? await providerEnvironment(config.providerEnvFile, config.providerEnvKeys ?? [])
       : {}
   if (values.check) {
@@ -96,50 +107,52 @@ try {
         instance: me.actor.agent?.instance,
         askLastSeenAt: me.actor.askLastSeenAt ?? null,
         credential: me.credential ?? null,
-        runtime: config.harness ? 'local-harness' : 'openrouter',
+        runtime: config.acp ? 'acp' : config.harness ? 'local-harness' : 'openrouter',
         jobs: Object.keys(config.jobs ?? {}),
         inference: false,
       }),
     )
   } else {
     await mkdir(config.spoolDirectory, { recursive: true, mode: 0o700 })
-    const generate: Generate = config.harness
-      ? harnessGenerator(
-          { ...config.harness, env: { ...config.harness.env, ...harnessEnv } },
-          me.actor.name,
-          persona,
-          controller.signal,
-        )
-      : async (context, question, job) => {
-          const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-            method: 'POST',
-            redirect: 'error',
-            // A job's input can be a whole report (ADR 0035); the lease is kept while it is written.
-            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(job ? 120000 : 45000)]),
-            headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-            body: JSON.stringify({
-              model: config.model,
-              max_completion_tokens: job ? 16000 : 1600,
-              stream: false,
-              reasoning: { effort: 'low' },
-              messages: [
-                {
-                  role: 'system',
-                  content: job
-                    ? jobInstructions(me.actor.name, persona, job)
-                    : responderInstructions(me.actor.name, persona),
-                },
-                { role: 'user', content: `Question:\n${question}\n\nCaptured conversation evidence:\n${context}` },
-              ],
-            }),
-          })
-          if (!response.ok) throw new WorkerError('PROVIDER_UNAVAILABLE')
-          const result = await response.json()
-          const choice = result.choices?.[0]
-          if (choice?.finish_reason !== 'stop' || typeof choice?.message?.content !== 'string')
-            throw new WorkerError('INVALID_ANSWER')
-          return choice.message.content
-        }
+    const generate: Generate = config.acp
+      ? acpGenerator({ ...config.acp, env: { ...config.acp.env, ...harnessEnv } }, me.actor.name, persona)
+      : config.harness
+        ? harnessGenerator(
+            { ...config.harness, env: { ...config.harness.env, ...harnessEnv } },
+            me.actor.name,
+            persona,
+            controller.signal,
+          )
+        : async (context, question, job) => {
+            const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+              method: 'POST',
+              redirect: 'error',
+              // A job's input can be a whole report (ADR 0035); the lease is kept while it is written.
+              signal: AbortSignal.any([controller.signal, AbortSignal.timeout(job ? 120000 : 45000)]),
+              headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+              body: JSON.stringify({
+                model: config.model,
+                max_completion_tokens: job ? 16000 : 1600,
+                stream: false,
+                reasoning: { effort: 'low' },
+                messages: [
+                  {
+                    role: 'system',
+                    content: job
+                      ? jobInstructions(me.actor.name, persona, job)
+                      : responderInstructions(me.actor.name, persona),
+                  },
+                  { role: 'user', content: `Question:\n${question}\n\nCaptured conversation evidence:\n${context}` },
+                ],
+              }),
+            })
+            if (!response.ok) throw new WorkerError('PROVIDER_UNAVAILABLE')
+            const result = await response.json()
+            const choice = result.choices?.[0]
+            if (choice?.finish_reason !== 'stop' || typeof choice?.message?.content !== 'string')
+              throw new WorkerError('INVALID_ANSWER')
+            return choice.message.content
+          }
     // Declaring replaces what Timeline lists, so a removed job disappears; enabling stays with the responsible person.
     // A delegated ACP agent is the model (ADR 0043): it gets the responder's provider keys, as the harness does.
     const jobs = (config.jobs ? await loadJobs(config.jobs) : []).map((job) =>
@@ -172,8 +185,10 @@ try {
         event: 'ask.worker.ready',
         jobs: jobs.map((j) => j.name),
         actorId: me.actor.id,
-        runtime: config.harness ? 'local-harness' : 'openrouter',
-        ...(config.harness ? { command: config.harness.command } : { model: config.model }),
+        runtime: config.acp ? 'acp' : config.harness ? 'local-harness' : 'openrouter',
+        ...(config.acp || config.harness
+          ? { command: (config.acp ?? config.harness).command }
+          : { model: config.model }),
       }),
     )
     let recovered = false,

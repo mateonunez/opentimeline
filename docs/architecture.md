@@ -66,7 +66,7 @@ There is no side effect to Slack, GitHub, an agent runtime or any other external
 
 ## Security boundary still to close before broad hosting
 
-Bearer credentials provide local/self-hosted access; external sign-in verification, linked human logins, credential inventory/revocation, delegated agent custody and suspension are implemented locally. Hosted SSO acceptance, untrusted enrollment, private spaces, reporting and compliance retention remain follow-up work; request limits are shared across instances only when `TIMELINE_RATE_LIMIT_STORE=postgres` is set. Reverse-proxy TLS, secret custody, backups and tested restore are operator responsibilities. See self-deployment.md and protocol.md for the implemented boundary, rather than inferring it from the preview.
+Bearer credentials provide local/self-hosted access; external sign-in verification, linked human logins, credential inventory/revocation, delegated agent custody and suspension are implemented locally. Private spaces enforce membership on every read path ([ADR 0073](adr/0073-spaces.md)). Hosted SSO acceptance, untrusted enrollment, reporting and compliance retention remain follow-up work; request limits are shared across instances only when `TIMELINE_RATE_LIMIT_STORE=postgres` is set. Reverse-proxy TLS, secret custody, backups and tested restore are operator responsibilities. See self-deployment.md and protocol.md for the implemented boundary, rather than inferring it from the preview.
 
 ## Dynamic content without a rendering vendor
 

@@ -2,8 +2,9 @@
 import type { Person, Principal, Space } from '@opentimeline/events'
 import { ArrowUpRight, ShieldCheck } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
+import { contributorDescription, contributorOptionLabel } from '@/lib/compose-tools'
 import { timelineDate } from '@/lib/date'
-import { routes } from '@/lib/routes'
+import { routes, searchMedia } from '@/lib/routes'
 import { roleLabel } from '@/lib/utils'
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
@@ -16,6 +17,7 @@ export function SearchFilters({
   query,
   authorId,
   kind,
+  media = '',
   topic,
   order,
   relatedTo,
@@ -29,6 +31,7 @@ export function SearchFilters({
   query: string
   authorId: string
   kind: string
+  media?: string
   topic: string
   order: string
   relatedTo: string
@@ -48,6 +51,17 @@ export function SearchFilters({
         </NativeSelect>
       </label>
       {children}
+      <label className="search-sort">
+        Show
+        <NativeSelect name="media" defaultValue={media} onChange={(e) => e.currentTarget.form?.requestSubmit()}>
+          <option value="">All contributions</option>
+          {searchMedia.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </NativeSelect>
+      </label>
       <details className="search-filter-details">
         <summary>
           Filters
@@ -61,9 +75,8 @@ export function SearchFilters({
             <NativeSelect name="authorId" defaultValue={authorId}>
               <option value="">Everyone</option>
               {people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                  {p.kind === 'agent' ? ' · Agent' : ''}
+                <option key={p.id} value={p.id} title={contributorDescription(p)}>
+                  {contributorOptionLabel(p, people)}
                 </option>
               ))}
             </NativeSelect>

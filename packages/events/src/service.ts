@@ -32,6 +32,7 @@ import {
   referenceAccepts,
   renewalOpens,
   type SourceLookup,
+  type StoryState,
   type TimelineEvent,
   validSequence,
   videoIssue,
@@ -46,6 +47,7 @@ import {
   event,
   identityColumns,
   identityJoins,
+  inTimeline,
   person,
   requireWriter,
   select,
@@ -53,6 +55,7 @@ import {
 } from './service-core.ts'
 import { createSignals } from './signals.ts'
 import { createSpaces, resolveSpace, spaceMatch } from './spaces.ts'
+import { createStoryStatus } from './story-status.ts'
 import { trackRecords } from './track-record.ts'
 import { createUploads } from './uploads.ts'
 
@@ -426,6 +429,7 @@ export function createService(
         replies?: string
         order?: string
         space?: string
+        status?: StoryState
       } = {},
     ) =>
       attempt(async (): Promise<Feed> => {
@@ -458,6 +462,12 @@ export function createService(
         if (query.space && !query.parentId) {
           params.push((await resolveSpace(pool, p.organization.id, query.space, p.actor.id)).id)
           where += ` AND e.space_id=$${params.length}`
+        }
+        if (!query.space && !query.parentId) where += ` AND ${inTimeline('e')}`
+        // A story's status (ADR 0076) is kept by story, so its replies list with it; no row means open.
+        if (query.status && !query.parentId) {
+          params.push(query.status)
+          where += ` AND COALESCE((SELECT st.state FROM story_statuses st WHERE st.organization_id=e.organization_id AND st.conversation_id=e.conversation_id),'open')=$${params.length}`
         }
         if (query.q?.trim()) {
           params.push(query.q.trim())
@@ -973,12 +983,14 @@ export function createService(
             "UPDATE ask_requests SET state='cancelled',error_code='ASK_CANCELLED',updated_at=now() WHERE organization_id=$1 AND state IN ('queued','claimed') AND (question_id=$2 OR question_id IN (SELECT id FROM events WHERE organization_id=$1 AND parent_id=$2))",
             [p.organization.id, id],
           )
-          // A deleted contribution is no decision, and a deleted story leaves the spaces that pinned it (ADR 0075).
+          // A deleted contribution is no decision, and a deleted story leaves the spaces that pinned it (ADR 0075) and
+          // loses its status (ADR 0076).
           await db.query('DELETE FROM decisions WHERE organization_id=$1 AND event_id=$2', [p.organization.id, id])
-          await db.query(
-            'DELETE FROM space_pins WHERE organization_id=$1 AND conversation_id=(SELECT conversation_id FROM events WHERE organization_id=$1 AND id=$2 AND parent_id IS NULL)',
-            [p.organization.id, id],
-          )
+          for (const table of ['space_pins', 'story_statuses'])
+            await db.query(
+              `DELETE FROM ${table} WHERE organization_id=$1 AND conversation_id=(SELECT conversation_id FROM events WHERE organization_id=$1 AND id=$2 AND parent_id IS NULL)`,
+              [p.organization.id, id],
+            )
           await audit(db, p, 'event.deleted', id)
           return removed?.rows ?? []
         })
@@ -1013,6 +1025,7 @@ export function createService(
     ...createAccess(core),
     ...createSpaces(core),
     ...createDecisions(core),
+    ...createStoryStatus(core),
   }
   return service
 }

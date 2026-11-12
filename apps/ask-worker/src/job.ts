@@ -28,6 +28,7 @@ export interface AskJobConfig {
   protocol?: 'acp'
   /** The agent's working directory as the agent sees it, when that differs from `cwd`, as inside a container. */
   sessionCwd?: string
+  modeId?: string
 }
 export interface LoadedJob extends AskJobConfig {
   name: string
@@ -83,6 +84,8 @@ export function validateJobs(value: unknown): asserts value is Record<string, As
       (job.protocol !== undefined && job.protocol !== 'acp') ||
       (job.sessionCwd !== undefined &&
         (job.protocol !== 'acp' || typeof job.sessionCwd !== 'string' || !isAbsolute(job.sessionCwd))) ||
+      (job.modeId !== undefined &&
+        (job.protocol !== 'acp' || typeof job.modeId !== 'string' || !job.modeId.trim() || job.modeId.length > 64)) ||
       (job.timeoutSeconds !== undefined &&
         (!Number.isInteger(job.timeoutSeconds) ||
           job.timeoutSeconds < 10 ||

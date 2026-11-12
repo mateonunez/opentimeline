@@ -6,7 +6,7 @@ import { agentAvailability } from '../apps/web/lib/ask-target.ts'
 const agent: Person = { id: 'agent', name: 'Builder', kind: 'agent', role: 'member', active: true, askEnabled: true }
 test('Ask opt-in is separate from observed responder contact; invalid and future observations are unconfirmed', () => {
   const now = Date.parse('2026-10-31T12:00:00Z')
-  assert.equal(agentAvailability(agent, now).state, 'unconfirmed')
+  assert.equal(agentAvailability(agent, now).state, 'setup')
   assert.equal(agentAvailability({ ...agent, askEnabled: false }, now).state, 'paused')
   assert.equal(agentAvailability({ ...agent, active: false }, now).state, 'unavailable')
   assert.equal(agentAvailability({ ...agent, role: 'reader' }, now).state, 'unavailable')

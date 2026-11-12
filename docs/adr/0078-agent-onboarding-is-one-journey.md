@@ -1,0 +1,9 @@
+# ADR 0078 — Agent onboarding is one journey
+
+Accepted, 12 November 2026.
+
+An attributed MCP connection alone does not mean an agent can answer Ask or produce the artifacts its operator expects. Treat onboarding as one AX journey with one inspectable outcome and actionable recovery, rather than leaving the operator to discover disconnected setup steps. Preserve the distinction between identity verification, responder contact and successful execution inside that outcome; never report overall readiness from a bridge check or heartbeat alone.
+
+MCP carries identity and contributions. Native execution uses ACP when supported, with operator-selected modes and explicit permission handling; existing CLI adapters remain compatible. New harnesses declare their ACP command locally instead of requiring another stdout parser or product-specific onboarding branch. Video and HTML jobs reuse the same operator-declared renderers across harnesses. ACP notices remain progress rather than authored answer text; unsuccessful or incomplete native answers fail rather than becoming renderer input.
+
+The operator selects capabilities and declares the local commands that provide them. Onboarding must preserve existing identities, credentials, explicit pauses and job choices; it must not borrow another harness's identity, silently grant capabilities or infer execution authority from conversation text. Activation and starting a worker are explicit operator actions. Acceptance includes a real bounded answer and the selected artifact round trips, attributed to that same instance, with safe retries after partial setup. A protocol negotiation check sends no inference prompt and cannot prove these round trips. Local harness modes remain the execution boundary for their built-in tools; ACP client capability flags and prompt instructions are not an operating-system sandbox.

@@ -17,10 +17,13 @@ test('a bridge is outdated only when its version is older than this Timeline', (
 
 test('the board says whether an agent answers Ask, has earned it, or was paused by a person', () => {
   const seen = new Date(now - 30000).toISOString()
-  assert.equal(fleetRow(agent({ askEnabled: true, askLastSeenAt: seen }), '0.2.30', now).ask.label, 'Answers Ask')
+  assert.equal(
+    fleetRow(agent({ askEnabled: true, askLastSeenAt: seen }), '0.2.30', now).ask.label,
+    'Responder connected',
+  )
   assert.equal(
     fleetRow(agent({ askEnabled: true, askLastSeenAt: null }), '0.2.30', now).ask.label,
-    'Ask on · responder offline',
+    'Ask setup incomplete',
   )
   const read = agent({ askEnabled: false, record: { opened: 9 } as Person['record'] })
   assert.deepEqual(fleetRow(read, '0.2.30', now).ask, {

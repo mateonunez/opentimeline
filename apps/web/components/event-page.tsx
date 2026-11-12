@@ -47,6 +47,7 @@ import { ReadingTracker } from './reading-tracker'
 import { followContribution } from './search-navigation'
 import { SourceRecord } from './source-record'
 import { SpaceChip } from './spaces'
+import { StoryStatusChip, StoryStatusMenuItems } from './story-status'
 import { Button, ButtonGroup } from './ui/button'
 import { Dialog } from './ui/dialog'
 
@@ -286,6 +287,12 @@ export function EventPage({
                   onChange={(next) => setCurrentEvent((e) => ({ ...e, decision: next.decision }))}
                   onError={setError}
                 />
+                <StoryStatusMenuItems
+                  event={currentEvent}
+                  principal={principal}
+                  onChange={(next) => setCurrentEvent((e) => ({ ...e, status: next.status }))}
+                  onError={setError}
+                />
                 {canCorrect(currentEvent, principal) && (
                   <button type="button" onClick={() => setCorrecting(true)}>
                     <Pencil size={16} aria-hidden="true" /> Publish a correction…
@@ -376,6 +383,7 @@ export function EventPage({
               </div>
               <Attribution event={currentEvent} />
               <DecisionBadge event={currentEvent} principal={principal} />
+              <StoryStatusChip event={currentEvent} principal={principal} />
             </header>
             {currentEvent.ask && (
               <AskStatus
@@ -464,7 +472,13 @@ export function EventPage({
               <p className="correction-note">Correction: {currentEvent.correctionReason}</p>
             )}
             {!currentEvent.deleted && (
-              <a className="contribution-trail reading-related" href={routes.search({ relatedTo: currentEvent.id })}>
+              <a
+                className="contribution-trail reading-related"
+                href={routes.search({
+                  relatedTo: currentEvent.id,
+                  ...(currentEvent.space?.visibility === 'private' ? { space: currentEvent.space.slug } : {}),
+                })}
+              >
                 Related conversations <ArrowUpRight size={14} aria-hidden="true" />
               </a>
             )}

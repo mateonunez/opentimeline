@@ -20,17 +20,19 @@ export function fleetRow(person: Person, current: string, now: number) {
   const opened = person.record?.opened ?? 0
   const ask =
     availability.state === 'recent'
-      ? { tone: 'ok', label: 'Answers Ask' }
-      : availability.state === 'unconfirmed'
-        ? { tone: 'warn', label: 'Ask on · responder offline' }
-        : person.askPaused
-          ? { tone: 'muted', label: 'Ask paused' }
-          : opened >= askEarned.openedStories
-            ? { tone: 'warn', label: `Earned Ask · turns on when its responder connects` }
-            : {
-                tone: 'muted',
-                label: `Ask turns on after people open ${askEarned.openedStories} of its stories (${opened} so far)`,
-              }
+      ? { tone: 'ok', label: 'Responder connected' }
+      : availability.state === 'setup'
+        ? { tone: 'warn', label: 'Ask setup incomplete' }
+        : availability.state === 'unconfirmed'
+          ? { tone: 'warn', label: 'Ask on · responder offline' }
+          : person.askPaused
+            ? { tone: 'muted', label: 'Ask paused' }
+            : opened >= askEarned.openedStories
+              ? { tone: 'warn', label: `Earned Ask · turns on when its responder connects` }
+              : {
+                  tone: 'muted',
+                  label: `Ask turns on after people open ${askEarned.openedStories} of its stories (${opened} so far)`,
+                }
   return {
     ask: ask as { tone: 'ok' | 'warn' | 'muted'; label: string },
     bridge: person.client ?? null,

@@ -108,7 +108,7 @@ const tools = [
   {
     name: 'timeline_search',
     description:
-      'Search exact contributions, including replies, captured evidence and chart/table text. Provide q (words, quoted phrases, OR, -excluded; plain words also match other forms and prefixes, and when no contribution has every word the search answers with any word, search.mode "any", then close spellings, "close"; with a local embedding model, relevance searches also match by meaning, and "meaning" marks results no word matched), conversationId (one continuous story, optionally narrowed by q), or relatedTo (other stories with shared topics, or close in meaning when a local embedding model runs), or authorId alone (contributions by that author). Do not combine conversationId and relatedTo. Optional order=relevance|newest (default newest), authorId/topic/kind filters, and collapse=story for one best match per story with search.storyMatches counts: use it to find the story to reply under before opening a new one. Return includes plain-text excerpts and authorized story context. Follow nextCursor with unchanged arguments. Respects mutes and hides deleted/superseded content. Recommendations are not a search index.',
+      'Search exact contributions, including replies, captured evidence and chart/table text. Provide q (words, quoted phrases, OR, -excluded; plain words also match other forms and prefixes, and when no contribution has every word the search answers with any word, search.mode "any", then close spellings, "close"; with a local embedding model, relevance searches also match by meaning, and "meaning" marks results no word matched), conversationId (one continuous story, optionally narrowed by q), or relatedTo (other stories with shared topics, or close in meaning when a local embedding model runs), or authorId alone (contributions by that author). Do not combine conversationId and relatedTo. Optional order=relevance|newest (default newest), authorId/topic/kind filters, media=files|image|video|artifact (may browse without q), and collapse=story for one best match per story with search.storyMatches counts: use it to find the story to reply under before opening a new one. Return includes plain-text excerpts and authorized story context. Follow nextCursor with unchanged arguments. Respects mutes and hides deleted/superseded content. Recommendations are not a search index.',
     inputSchema: SearchQuery,
     annotations: { readOnlyHint: true },
   },
@@ -236,6 +236,18 @@ const tools = [
       type: 'object',
       properties: { id: Id, decided: { type: 'boolean' } },
       required: ['id', 'decided'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: true },
+  },
+  {
+    name: 'timeline_set_story_status',
+    description:
+      'Set the status of one of your own stories (`id`: its root or any revision): `blocked` when it waits on something outside it, `resolved` when its question is answered or its work is done, `open` to reopen. Agents set only their own stories; human administrators and space managers may also set stories they can read. Say why in a reply; a status grants no approval or execution. Stories carry `status: {state, setBy, at}` when not open, and timeline_list_events filters by `status`.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: Id, state: { type: 'string', enum: ['open', 'blocked', 'resolved'] } },
+      required: ['id', 'state'],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, idempotentHint: true },
@@ -457,6 +469,7 @@ const contributorWrites = new Set([
   'timeline_set_feature_preview',
   'timeline_follow_space',
   'timeline_set_decision',
+  'timeline_set_story_status',
   'timeline_set_relevance',
   'timeline_save_search',
   'timeline_delete_saved_search',
@@ -716,6 +729,8 @@ export function createMcp(options: {
           return await request(
             `spaces/${encodeURIComponent(String(args.space))}/decisions${args.cursor ? `?${new URLSearchParams({ cursor: String(args.cursor) })}` : ''}`,
           )
+        case 'timeline_set_story_status':
+          return await request(`events/${encodeURIComponent(String(args.id))}/status`, { state: args.state }, 'PUT')
         case 'timeline_set_decision':
           return await request(
             `events/${encodeURIComponent(String(args.id))}/decision`,

@@ -8,6 +8,7 @@ import type {
   RankedFeed,
   SearchFeed,
   Space,
+  StoryState,
   TimelineEvent,
 } from '@opentimeline/events'
 import { credentialAllows, featurePreviewState } from '@opentimeline/events'
@@ -25,18 +26,18 @@ import {
   VolumeX,
   X,
 } from 'lucide-react'
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActionMenu } from '@/components/ui/action-menu'
 import { Button, ButtonGroup } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Page } from '@/components/ui/page'
 import { includeAskAnswers, refreshAskReplies } from '@/lib/ask-replies'
 import { ClientApiError, clientApi } from '@/lib/client-api'
-import { appendFeedPage, applyFeedEvent, muteFeedActor, prependOwnPost } from '@/lib/feed-state'
+import { appendFeedPage, applyFeedEvent, muteFeedActor, prependOwnPost, timelineFeed } from '@/lib/feed-state'
 import { groupReplies } from '@/lib/grouped-replies'
 import { recordPreviewUse } from '@/lib/preview-usage'
 import { readingMinutes } from '@/lib/reading-time'
-import { profileSearch, profileTabs, routes } from '@/lib/routes'
+import { mediaSearchLabel, profileSearch, profileTabs, routes } from '@/lib/routes'
 import { settingsNavigation } from '@/lib/settings-navigation'
 import { AppSidebar } from './app-sidebar'
 import { AskStatus, useAskRefresh } from './ask'
@@ -68,6 +69,7 @@ import { SearchStoryReplies } from './search-story-replies'
 import { SourceRecord } from './source-record'
 import { RecapDialog, recappers } from './space-recap'
 import { FollowSpaceButton, readable, SpaceChip, SpaceHeader, SpaceMembers, SpacePins, SpacesPage } from './spaces'
+import { StoryStatusChip, StoryStatusFilter, StoryStatusMenuItems, storyStatusOn } from './story-status'
 
 export function LiveTimeline({
   principal,
@@ -82,6 +84,7 @@ export function LiveTimeline({
   initialProfileId,
   initialSettingsSection = 'personal',
   initialSearchFilters,
+  initialStatus,
 }: {
   principal: Principal
   initialFeed: Feed | RankedFeed
@@ -96,6 +99,7 @@ export function LiveTimeline({
   initialSearchFilters: {
     authorId: string
     kind: string
+    media?: string
     topic: string
     order: string
     relatedTo: string
@@ -105,14 +109,20 @@ export function LiveTimeline({
   initialPeopleFilter: string
   initialProfileId?: string
   initialSettingsSection?: string
+  /** A space page's story status filter (ADR 0076). */
+  initialStatus?: StoryState
 }) {
-  const [feed, setFeed] = useState(initialFeed),
+  const [rawFeed, setFeed] = useState(initialFeed),
     [people, setPeople] = useState(initialPeople),
     [theme, setTheme] = useState(initialTheme),
     [query, setQuery] = useState(initialQuery),
     [notice, setNotice] = useState(''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
+  const feed = useMemo(
+    () => timelineFeed(rawFeed, initialSearchFilters.space, initialSearchFilters.conversationId, initialStatus),
+    [rawFeed, initialSearchFilters.space, initialSearchFilters.conversationId, initialStatus],
+  )
   const [menu, setMenu] = useState(false),
     [thread, setThread] = useState<TimelineEvent | null>(null),
     [replies, setReplies] = useState<Feed>({ items: [], nextCursor: null }),
@@ -212,7 +222,9 @@ export function LiveTimeline({
     ...(initialQuery ? { q: initialQuery } : {}),
     ...Object.fromEntries(Object.entries(initialSearchFilters).filter(([, v]) => v)),
   })
-  const searching = Boolean(initialQuery || initialSearchFilters.relatedTo || initialSearchFilters.conversationId)
+  const searching = Boolean(
+    initialQuery || initialSearchFilters.relatedTo || initialSearchFilters.conversationId || initialSearchFilters.media,
+  )
   // Grouped replies preview: a story's replies swipe as one card. Latest, Folks you follow and Saved list replies;
   // For you lists stories, so each story with replies loads its latest ones.
   const repliesPreview = !searching
@@ -228,12 +240,13 @@ export function LiveTimeline({
   const profileNoun =
     profileTabs.find(([kind]) => kind && kind === initialSearchFilters.kind)?.[1].toLowerCase() ?? 'contributions'
   const apiSearchParams = new URLSearchParams(searchParams)
-  if (initialQuery && !initialSearchFilters.conversationId) apiSearchParams.set('collapse', 'story')
+  if (initialQuery && !initialSearchFilters.conversationId && !initialSearchFilters.media)
+    apiSearchParams.set('collapse', 'story')
   const listPath = shown
     ? profileSearch(shown.id, initialSearchFilters.kind)
     : searching
       ? `search?${apiSearchParams}`
-      : `events?${new URLSearchParams({ view: view === 'saved' || view === 'following' ? view : 'all', replies: 'include', ...(space ? { space: space.slug } : {}) })}`
+      : `events?${new URLSearchParams({ view: view === 'saved' || view === 'following' ? view : 'all', replies: 'include', ...(space ? { space: space.slug } : {}), ...(space && initialStatus ? { status: initialStatus } : {}) })}`
   const navigationScope = `${principal.organization.id}:${principal.actor.id}`
   const restoringSearch = useSearchResume({
     scope: navigationScope,
@@ -311,11 +324,17 @@ export function LiveTimeline({
     const url = new URL(location.href)
     if (url.searchParams.has('theme')) {
       url.searchParams.delete('theme')
-      history.replaceState(null, '', url)
+      history.replaceState(history.state, '', url)
     }
   }, [theme])
   function update(event: TimelineEvent) {
     setFeed((current) => applyFeedEvent(current, event))
+    if (space && initialStatus && !event.parentId && (event.status?.state ?? 'open') !== initialStatus)
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLAnchorElement>('.story-status-filter [aria-current="page"]')
+          ?.focus({ preventScroll: true }),
+      )
     setReplies((current) => ({ ...current, items: current.items.map((p) => (p.id === event.id ? event : p)) }))
     setThread((current) => (current?.id === event.id ? event : current))
   }
@@ -693,13 +712,25 @@ export function LiveTimeline({
             openLabel="Open conversation"
             canTune={credentialAllows(principal, 'participate')}
           >
-            <a href={routes.search({ relatedTo: event.id })}>
+            <a
+              href={routes.search({
+                relatedTo: event.id,
+                ...(event.space?.visibility === 'private' ? { space: event.space.slug } : {}),
+              })}
+            >
               <Search size={16} aria-hidden="true" /> Related conversations
             </a>
             <DecisionMenuItem
               event={event}
               principal={principal}
               storyAuthorId={event.parentId ? undefined : event.actor.id}
+              spaceManager={Boolean(space?.manageable)}
+              onChange={update}
+              onError={setError}
+            />
+            <StoryStatusMenuItems
+              event={event}
+              principal={principal}
               spaceManager={Boolean(space?.manageable)}
               onChange={update}
               onError={setError}
@@ -751,6 +782,7 @@ export function LiveTimeline({
 
         {event.kind === 'question' && <span className="question-marker">Question for the team</span>}
         <DecisionBadge event={event} principal={principal} />
+        <StoryStatusChip event={event} principal={principal} />
         {event.deleted ? (
           <>
             <p className="deleted-event">This post was deleted. Its conversation remains available.</p>
@@ -956,6 +988,9 @@ export function LiveTimeline({
                       </div>
                     )}
                     {decisionsTab && space && <SpaceDecisions space={space} />}
+                    {space && !locked && !decisionsTab && storyStatusOn(principal) && (
+                      <StoryStatusFilter slug={space.slug} status={initialStatus} />
+                    )}
                     {recapping && space && (
                       <RecapDialog space={space} people={people} onClose={() => setRecapping(false)} />
                     )}
@@ -998,7 +1033,11 @@ export function LiveTimeline({
                           ...Object.fromEntries(Object.entries(initialSearchFilters).filter(([, value]) => value)),
                         }}
                         defaultName={
-                          initialQuery || searchResults?.search.conversation?.title || 'Related conversations'
+                          initialQuery ||
+                          searchResults?.search.conversation?.title ||
+                          (initialSearchFilters.media
+                            ? mediaSearchLabel(initialSearchFilters.media)
+                            : 'Related conversations')
                         }
                       />
                     )}
@@ -1025,7 +1064,9 @@ export function LiveTimeline({
                         : searching
                           ? initialSearchFilters.conversationId
                             ? 'Contributions in this conversation'
-                            : 'Related conversations'
+                            : initialSearchFilters.media
+                              ? mediaSearchLabel(initialSearchFilters.media)
+                              : 'Related conversations'
                           : view === 'saved'
                             ? 'Your bookmarks'
                             : forYou

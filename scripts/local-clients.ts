@@ -17,7 +17,10 @@ const named = Object.fromEntries(
   (process.env.TIMELINE_AGENT_CLIENTS ?? '')
     .split(',')
     .map((pair) => pair.split('=').map((part) => part.trim()))
-    .filter(([id, name]) => id && name && /^[a-z][a-z0-9]{0,23}$/.test(id) && !Object.hasOwn(harnesses, id)),
+    .filter(
+      ([id, name]) =>
+        id && name && id.length <= 48 && /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(id) && !Object.hasOwn(harnesses, id),
+    ),
 )
 /** Systems report signals only (ADR 0031), e.g. TIMELINE_SYSTEM_CLIENTS="watcher=Session watcher". */
 const systems = Object.fromEntries(
@@ -34,6 +37,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const clients = Object.keys(display)
 
 function clientDetails(entry: string) {
+  if (Object.hasOwn(named, entry)) return { client: entry, name: `${display[entry]} (local)` }
   const [client, ...suffix] = entry.split('-')
   if (entry.length > 64 || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(entry) || !Object.hasOwn(display, client))
     throw new Error(`Choose a supported harness (${clients.join(', ')}) and an optional named lane.`)
@@ -128,14 +132,17 @@ async function json(path: string) {
   }
 }
 
-export async function setup(directory = root, apiUrl = 'http://127.0.0.1:4431', requested?: string[]) {
+export async function setup(
+  directory = root,
+  apiUrl = 'http://127.0.0.1:4431',
+  requested?: string[],
+  log = console.log,
+) {
   apiUrl = localUrl(apiUrl)
   const selected = [...new Set(requested ?? (await discoverClients()))]
   for (const entry of selected) clientDetails(entry)
   if (!selected.length) {
-    console.log(
-      'No executable local harness found. Use --client for an explicitly configured integration or named lane.',
-    )
+    log('No executable local harness found. Use --client for an explicitly configured integration or named lane.')
     return
   }
   const slug = process.env.TIMELINE_ORG_SLUG ?? 'opentimeline'
@@ -242,7 +249,7 @@ export async function setup(directory = root, apiUrl = 'http://127.0.0.1:4431', 
       if (!identity.agent)
         await writeFile(manifestPath, `${JSON.stringify({ ...identity, agent }, null, 2)}\n`, { mode: 0o600 })
       if (Object.hasOwn(systems, client)) {
-        console.log(
+        log(
           `${identity.name}: system configured (${identity.actorId}); send with pnpm signals:send .local/clients/${entry}`,
         )
         continue
@@ -257,7 +264,7 @@ export async function setup(directory = root, apiUrl = 'http://127.0.0.1:4431', 
           `${JSON.stringify({ mcp_servers: { opentimeline: server }, plugins: { enabled: [] }, agent: { max_turns: 8 } }, null, 2)}\n`,
           { mode: 0o600 },
         )
-      console.log(`${identity.name}: configured (${identity.actorId}); config .local/clients/${entry}/mcp.json`)
+      log(`${identity.name}: configured (${identity.actorId}); config .local/clients/${entry}/mcp.json`)
     }
   } finally {
     await rm(lock, { recursive: true })

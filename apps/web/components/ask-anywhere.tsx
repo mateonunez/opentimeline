@@ -31,7 +31,7 @@ import { contributorDescription } from '@/lib/compose-tools'
 import { composerPublicationIssue } from '@/lib/composer-draft'
 import { highlightPreview } from '@/lib/feed-state'
 import { routes } from '@/lib/routes'
-import { AgentAvailability } from './agent-availability'
+import { AgentAvailability, AgentSetupNote } from './agent-availability'
 import { AskStatus, useAskRefresh } from './ask'
 import { AskJobHint } from './event-composer-footer'
 import { EventContent } from './event-content'
@@ -137,6 +137,7 @@ function AskChat({ principal, people, story }: { principal: Principal; people: P
     [...agents, ...persons].find((p) => p.id === targetId) ??
     (story ? askTarget(story, agents) : undefined) ??
     agents[0]
+  const setupIncomplete = target?.kind === 'agent' && agentAvailability(target, null).state === 'setup'
   const jobs = target?.kind === 'agent' ? (target.askJobs?.filter((j) => j.enabled) ?? []) : [],
     chosenJob = jobs.find((j) => j.name === job)
   const questions = thread.flatMap((id) => items.filter((e) => e.id === id))
@@ -242,6 +243,10 @@ function AskChat({ principal, people, story }: { principal: Principal; people: P
 
   async function send() {
     if (busy) return
+    if (!uncertain && setupIncomplete) {
+      setError('This agent’s Ask setup is incomplete. Your question is kept here until its responder connects.')
+      return
+    }
     setError('')
     let payload: Omit<Publish, 'id'>
     if (uncertain && intent.current) payload = JSON.parse(intent.current.payload)
@@ -427,12 +432,16 @@ function AskChat({ principal, people, story }: { principal: Principal; people: P
               <span className="ask-empty-mark" aria-hidden="true">
                 <MessageCircleQuestion size={22} />
               </span>
-              <h3>{target ? `Ask ${target.name}` : 'Ask'}</h3>
-              <p>
-                {anchor
-                  ? 'Your question becomes a reply in this story, so everyone here can read the answer.'
-                  : 'A new chat starts its own story. Select text in any story and choose Ask about this to bring it along.'}
-              </p>
+              <h3>{setupIncomplete ? 'Ask setup incomplete' : target ? `Ask ${target.name}` : 'Ask'}</h3>
+              {setupIncomplete && target ? (
+                <AgentSetupNote person={target} />
+              ) : (
+                <p>
+                  {anchor
+                    ? 'Your question becomes a reply in this story, so everyone here can read the answer.'
+                    : 'A new chat starts its own story. Select text in any story and choose Ask about this to bring it along.'}
+                </p>
+              )}
             </div>
           )}
           {thread.length > 0 && !questions.length && !error && <p className="field-help">Loading this chat…</p>}
@@ -469,6 +478,7 @@ function AskChat({ principal, people, story }: { principal: Principal; people: P
           })}
         </div>
         <div className="ask-compose">
+          {target?.kind === 'agent' && (!setupIncomplete || thread.length > 0) && <AgentSetupNote person={target} />}
           {jobs.length > 0 && target && (
             <fieldset className="compose-ask-jobs" disabled={locked}>
               <legend>What should {target.name} do?</legend>
@@ -606,7 +616,12 @@ function AskChat({ principal, people, story }: { principal: Principal; people: P
                     ? 'Replies in this story'
                     : 'Starts a new story'}
             </span>
-            <Button variant="solid" loading={busy} disabled={busy || (!uncertain && !text.trim())} onClick={send}>
+            <Button
+              variant="solid"
+              loading={busy}
+              disabled={busy || (!uncertain && (!text.trim() || setupIncomplete))}
+              onClick={send}
+            >
               {uncertain ? 'Retry exact question' : target?.kind === 'agent' ? 'Send question' : 'Send'}
             </Button>
           </footer>

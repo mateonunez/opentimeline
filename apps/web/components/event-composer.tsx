@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input, NativeSelect } from '@/components/ui/input'
 import { quoteMarkdown } from '@/lib/ask-basket'
+import { agentAvailability } from '@/lib/ask-target'
 import { ClientApiError, clientApi } from '@/lib/client-api'
 import {
   type ComposeTool,
@@ -20,6 +21,8 @@ import {
 } from '@/lib/compose-tools'
 import {
   composerPublicationIssue,
+  hasComposerDraft,
+  moveComposerDraft,
   restoreAskSources,
   restoreBlocks,
   restorePublicationIntent,
@@ -95,6 +98,7 @@ export function EventComposer({
   const textId = useId()
   // Stories that already carry the shared link (from /share), and the extension holding a screenshot (ADR 0063).
   const [related, setRelated] = useState<{ id: string; title: string }[]>([]),
+    [draftConflict, setDraftConflict] = useState(''),
     captureFrom = useRef(''),
     leaving = useRef(false)
   const [postTitle, setPostTitle] = useState(''),
@@ -130,6 +134,7 @@ export function EventComposer({
     [preview, setPreview] = useState(false),
     [ready, setReady] = useState(false),
     [draftSaved, setDraftSaved] = useState(false),
+    [restoreFailed, setRestoreFailed] = useState(false),
     [expanded, setExpanded] = useState(false)
   const intent = useRef<string | null>(null),
     lastPayload = useRef(''),
@@ -147,16 +152,20 @@ export function EventComposer({
     suggested = askTargets.find((p) => p.id === defaultAskId),
     askJobs = asked?.askJobs?.filter((j) => j.enabled) ?? [],
     askedJob = askJobs.find((j) => j.name === askJob)
-  const hasDraft = Boolean(
-    text.trim() ||
-      blocks.length ||
-      postTitle ||
-      summary ||
-      topics ||
-      askSources.length ||
-      invalidSources ||
-      Object.values(tools).some((t) => Object.entries(t).some(([key, value]) => key !== 'kind' && value)),
-  )
+  const hasDraft = hasComposerDraft({
+    text,
+    blocks,
+    postTitle,
+    summary,
+    topics,
+    reason,
+    mentions,
+    askSources,
+    invalidSources,
+    restoreFailed,
+    tools,
+    uncertain,
+  })
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(key)
@@ -182,6 +191,7 @@ export function EventComposer({
       }
       if (saved) {
         const draft = JSON.parse(saved)
+        if (!draft || typeof draft !== 'object' || Array.isArray(draft)) throw new Error('Invalid saved draft')
         setText(typeof draft.text === 'string' ? draft.text.slice(0, 8000) : '')
         setBlocks(restoreBlocks(draft.blocks))
         setTools(restoreTools(draft.tools))
@@ -268,7 +278,13 @@ export function EventComposer({
           captureFrom.current = draft.capture
         setMode(['text', 'markdown', 'prompt', 'code'].includes(draft.mode) ? draft.mode : 'markdown')
       }
-    } catch {}
+    } catch {
+      setRestoreFailed(true)
+      setDraftSaved(false)
+      setError(
+        'This saved draft could not be restored. It has not been overwritten. Discard it only when you are ready to start again.',
+      )
+    }
     setReady(true)
     if (!parentId && !correctionOf && window.location.hash === '#compose-home') setExpanded(true)
     // Quote in reply from another page (Ask anywhere) lands here with the quote in this draft.
@@ -276,7 +292,7 @@ export function EventComposer({
       requestAnimationFrame(() => textRef.current?.focus())
   }, [key, correctionOf, parentId])
   useEffect(() => {
-    if (!ready || invalidSources) return
+    if (!ready || invalidSources || restoreFailed) return
     try {
       sessionStorage.setItem(
         key,
@@ -324,6 +340,7 @@ export function EventComposer({
     askJob,
     askSources,
     invalidSources,
+    restoreFailed,
     ready,
     tools,
     uncertain,
@@ -369,15 +386,50 @@ export function EventComposer({
   }, [ready])
   /** Moves this draft to the reply composer of a story that already has the link, and opens it there. */
   function replyThere(id: string) {
-    try {
-      sessionStorage.setItem(
-        `timeline:draft:${organization.id}:${actorId}:${id}`,
-        // A plain reply: the story's default Ask target is not preselected for a moved share.
-        JSON.stringify({ text, blocks, mode, mentions, askId: '' }),
-      )
-      sessionStorage.removeItem(key)
-    } catch {
+    if (uploading) {
+      setError('Wait for your attachments to finish uploading before opening that story.')
       return
+    }
+    if (draftConflict === id) {
+      if (!draftSaved) {
+        setError('Your current draft is not saved. Keep it open and copy your writing before leaving.')
+        return
+      }
+    } else {
+      let moved: ReturnType<typeof moveComposerDraft>
+      try {
+        moved = moveComposerDraft(
+          sessionStorage,
+          key,
+          `timeline:draft:${organization.id}:${actorId}:${id}`,
+          // A moved share stays a plain reply and keeps its unfinished attachments and details.
+          JSON.stringify({
+            text,
+            blocks,
+            mode,
+            mentions,
+            postTitle,
+            summary,
+            topics,
+            tools,
+            pendingTool,
+            panel,
+            editIndex,
+            askId: '',
+          }),
+        )
+      } catch {
+        moved = 'unavailable'
+      }
+      if (moved !== 'moved') {
+        setDraftConflict(moved === 'occupied' ? id : '')
+        setError(
+          moved === 'occupied'
+            ? 'That story already has a draft. Both drafts are kept. Continue its existing draft or keep writing here.'
+            : 'Could not move your draft to that story. Keep this draft open and try again.',
+        )
+        return
+      }
     }
     leaving.current = true
     location.assign(`${routes.event(id)}#page-reply-composer`)
@@ -513,6 +565,14 @@ export function EventComposer({
     }
   }
   async function publish() {
+    if (!uncertain && asked && agentAvailability(asked, null).state === 'setup') {
+      setError('This agent’s Ask setup is incomplete. Your question is kept here until its responder connects.')
+      return
+    }
+    if (restoreFailed) {
+      setError('Review or discard the unreadable saved draft before publishing. Its stored content is still kept.')
+      return
+    }
     setError('')
     if (pendingTool && !uncertain) {
       setPanel(pendingTool)
@@ -650,7 +710,10 @@ export function EventComposer({
           lastPayload: lastPayload.current,
         }),
       )
-    } catch {}
+      setDraftSaved(true)
+    } catch {
+      setDraftSaved(false)
+    }
     setBusy(true)
     setUncertain(true)
     try {
@@ -679,6 +742,7 @@ export function EventComposer({
     setAskJob('')
     setAskSources([])
     setInvalidSources(false)
+    setRestoreFailed(false)
     setText('')
     setBlocks([])
     setTopics('')
@@ -693,6 +757,7 @@ export function EventComposer({
     setPendingTool(null)
     setUncertain(false)
     setError('')
+    setDraftConflict('')
     setLeaks([])
     intent.current = null
     lastPayload.current = ''
@@ -843,7 +908,11 @@ export function EventComposer({
             <strong>{actorName ?? 'You'}</strong>
             <span>
               <LockKeyhole size={12} aria-hidden="true" />
-              {organization.name} · Members only
+              {parentId || correctionOf
+                ? 'Same audience as this story'
+                : spaces.find((s) => s.slug === space)?.visibility === 'private'
+                  ? 'Private space · Members only'
+                  : `${organization.name} · Members only`}
               {!parentId && !correctionOf && spaces.length > 0 && (
                 <>
                   {' · '}
@@ -858,6 +927,7 @@ export function EventComposer({
                     {spaces.map((s) => (
                       <option key={s.id} value={s.slug}>
                         {s.name}
+                        {s.visibility === 'private' ? ' · Private' : ''}
                       </option>
                     ))}
                   </NativeSelect>
@@ -868,7 +938,7 @@ export function EventComposer({
           {kind === 'question' && !parentId && <span className="compose-kind">Question</span>}
         </div>
       )}
-      <fieldset disabled={busy || uncertain} className="compose-fields" aria-label="Post content">
+      <fieldset disabled={busy || uncertain || restoreFailed} className="compose-fields" aria-label="Post content">
         {!panel && (
           <>
             {preview ? (
@@ -886,7 +956,12 @@ export function EventComposer({
             ) : (
               <div className="compose-writing">
                 {related.length > 0 && (
-                  <ComposerRelated related={related} replyThere={replyThere} setRelated={setRelated} />
+                  <ComposerRelated
+                    related={related}
+                    replyThere={replyThere}
+                    setRelated={setRelated}
+                    draftConflict={draftConflict}
+                  />
                 )}
                 {postTitle && (
                   <button type="button" className="compose-draft-title" onClick={() => setPanel('settings')}>
@@ -1103,7 +1178,7 @@ export function EventComposer({
           <p>
             This looks like it contains {leaks[0].label} ({leaks[0].where}).
             {leaks.length > 1 && ` ${leaks.length - 1} more possible leak${leaks.length > 2 ? 's' : ''} found.`}{' '}
-            Everyone in this workspace will be able to read it.
+            Everyone who can read this story will be able to read it.
           </p>
           <Button size="sm" variant="ghost" onClick={() => setLeaks([])}>
             Edit
@@ -1173,7 +1248,7 @@ export function EventComposer({
       )}
       {!panel && (
         <footer className="compose-footer">
-          <fieldset disabled={busy || uncertain || uploading} className="compose-insert">
+          <fieldset disabled={busy || uncertain || uploading || restoreFailed} className="compose-insert">
             <ComposerInsertMenu
               blocks={blocks}
               fileRef={fileRef}
@@ -1237,7 +1312,7 @@ export function EventComposer({
           </a>
         </p>
       )}
-      {!parentId && !correctionOf && hasDraft && !panel && (
+      {((!parentId && !correctionOf) || restoreFailed) && hasDraft && !panel && (
         <ComposerDraftActions
           confirmDiscard={confirmDiscard}
           setConfirmDiscard={setConfirmDiscard}
@@ -1287,6 +1362,7 @@ export function EventComposer({
         actorKind={actorKind}
         uncertain={uncertain}
         hasDraft={hasDraft}
+        draftSaved={draftSaved}
         ready={ready}
         setExpanded={setExpanded}
       />

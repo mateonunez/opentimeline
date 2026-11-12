@@ -7,6 +7,7 @@ import {
   highlightPreview,
   muteFeedActor,
   prependOwnPost,
+  timelineFeed,
 } from '../apps/web/lib/feed-state.ts'
 
 const event = (id: string): TimelineEvent =>
@@ -106,6 +107,39 @@ test('change previews respect explicit Markdown and never truncate a link or rei
     highlightPreview({ ...event('answer'), content: [], presentation: { summary: 'A **plain** deck' } }),
     { text: 'A **plain** deck', markdown: false },
   )
+})
+
+test('private entries in restored or optimistically updated feeds stay inside their explicit space', () => {
+  const publicPost = event('public'),
+    privatePost = {
+      ...event('private'),
+      space: { id: 'vault-id', slug: 'vault', name: 'Vault', visibility: 'private' as const },
+    }
+  const cached = { items: [privatePost, publicPost], nextCursor: '5' }
+  assert.deepEqual(timelineFeed(cached).items, [publicPost])
+  assert.equal(cached.items.length, 2, 'hiding a snapshot never destroys the saved data')
+  assert.equal(timelineFeed(cached, 'vault'), cached)
+  assert.equal(timelineFeed(cached, 'vault-id'), cached)
+  assert.deepEqual(timelineFeed(cached, 'another').items, [publicPost])
+  assert.equal(timelineFeed(cached, undefined, privatePost.conversationId), cached)
+  const afterPublication = prependOwnPost({ items: [publicPost], nextCursor: null }, privatePost)
+  assert.deepEqual(timelineFeed(afterPublication).items, [publicPost])
+})
+
+test('a local status change removes the whole story from a filtered space without losing the snapshot', () => {
+  const blocked = {
+      ...event('blocked'),
+      status: { state: 'blocked' as const, setBy: { id: 'me', name: 'Me' }, at: '' },
+    },
+    reply = { ...event('reply'), parentId: blocked.id, conversationId: blocked.conversationId },
+    cached = { items: [reply, blocked], nextCursor: '5' }
+  assert.equal(timelineFeed(cached, 'triage', undefined, 'blocked'), cached)
+  const resolved = applyFeedEvent(cached, { ...blocked, status: { ...blocked.status, state: 'resolved' } })
+  assert.deepEqual(timelineFeed(resolved, 'triage', undefined, 'blocked').items, [])
+  assert.equal(resolved.items.length, 2)
+  assert.deepEqual(timelineFeed(cached, 'triage', undefined, 'open').items, [])
+  const published = prependOwnPost(cached, event('new-open-story'))
+  assert.deepEqual(timelineFeed(published, 'triage', undefined, 'blocked').items, cached.items)
 })
 
 test('muting hides affected entrances without changing the remaining ranking order', () => {

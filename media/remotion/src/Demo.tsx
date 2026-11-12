@@ -34,7 +34,8 @@ export const SCENES = {
   answer: { from: 288, dur: 84 },
   search: { from: 366, dur: 78 },
   following: { from: 438, dur: 66 },
-  outro: { from: 498, dur: 48 },
+  spaces: { from: 498, dur: 66 },
+  outro: { from: 558, dur: 42 },
 }
 export const DEMO_FRAMES = SCENES.outro.from + SCENES.outro.dur
 
@@ -97,6 +98,7 @@ const ICONS = {
   reply: 'M7.9 20A9 9 0 1 0 4 16.1L2 22Z',
   play: 'M6 3l14 9-14 9z',
   bookmarkPlus: 'm19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z|M12 7v6|M15 10H9',
+  archive: 'M2 3h20v5H2z|M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8|M10 12h4',
 }
 
 const Icon: React.FC<{ name: keyof typeof ICONS; size?: number; color?: string; width?: number }> = ({
@@ -320,21 +322,126 @@ const Cursor: React.FC<{ path: Way[]; clicks?: number[] }> = ({ path, clicks = [
   )
 }
 
+// ——— Spaces (ADR 0073): a mark with the space's initial, a lock when private ———
+
+type SpaceInfo = {
+  name: string
+  about: string
+  stories: number
+  active: string
+  tint: string
+  ink: string
+  members?: number
+}
+const SPACES: SpaceInfo[] = [
+  {
+    name: 'Checkout',
+    about: 'Cart, payments and the release train.',
+    stories: 24,
+    active: '12m ago',
+    tint: '#dcefe3',
+    ink: '#1f5a3d',
+  },
+  {
+    name: 'Platform',
+    about: 'Builds, deploys and on-call notes.',
+    stories: 41,
+    active: '1h ago',
+    tint: '#dbe6fb',
+    ink: '#2b4f94',
+  },
+  {
+    name: 'Security',
+    about: 'Incidents, audits and access reviews.',
+    stories: 7,
+    active: '3h ago',
+    tint: '#f6e2d6',
+    ink: '#7a3a1c',
+    members: 4,
+  },
+]
+
+const SpaceMark: React.FC<{ space: SpaceInfo; size?: number }> = ({ space, size = 40 }) => {
+  const lock = Math.round(size * 0.48)
+  return (
+    <span
+      style={{
+        position: 'relative',
+        width: size,
+        height: size,
+        flexShrink: 0,
+        borderRadius: size * 0.25,
+        background: space.tint,
+        color: space.ink,
+        fontSize: size * 0.42,
+        fontWeight: 650,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      {space.name[0]}
+      {space.members ? (
+        <span
+          style={{
+            position: 'absolute',
+            right: -size * 0.14,
+            bottom: -size * 0.14,
+            width: lock,
+            height: lock,
+            borderRadius: lock / 2,
+            border: `1px solid ${ui.line}`,
+            background: ui.bg,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Icon name="lock" size={lock * 0.6} color={ui.text} width={2.5} />
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
+/** The small link a story carries to its space. */
+const SpaceChip: React.FC<{ space?: SpaceInfo }> = ({ space = SPACES[0] }) => (
+  <span
+    style={{
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: 5,
+      height: 22,
+      padding: '0 8px',
+      border: `1px solid ${ui.line}`,
+      borderRadius: 11,
+      color: ui.text,
+      fontSize: 12,
+      fontWeight: 500,
+      letterSpacing: 'normal',
+      textTransform: 'none',
+    }}
+  >
+    <Icon name={space.members ? 'lock' : 'layers'} size={12} color={ui.brand} />
+    {space.name}
+  </span>
+)
+
 // ——— The app shell: navigation, top bar, right rail, floating Ask ———
 
-type PageName = 'feed' | 'story' | 'search' | 'following'
+type PageName = 'feed' | 'story' | 'search' | 'following' | 'spaces'
 
 const NAV: { icon: keyof typeof ICONS; label: string; page?: PageName }[] = [
   { icon: 'house', label: 'Timeline', page: 'feed' },
   { icon: 'bell', label: 'Following', page: 'following' },
   { icon: 'bookmark', label: 'Saved' },
   { icon: 'users', label: 'Folks' },
-  { icon: 'layers', label: 'Spaces' },
+  { icon: 'layers', label: 'Spaces', page: 'spaces' },
   { icon: 'settings', label: 'Settings' },
 ]
 
 const Nav: React.FC<{ page: PageName }> = ({ page }) => {
-  const active = page === 'following' ? 'following' : 'feed'
+  const active = page === 'following' || page === 'spaces' ? page : 'feed'
   return (
     <div
       style={{
@@ -356,7 +463,7 @@ const Nav: React.FC<{ page: PageName }> = ({ page }) => {
       <div style={{ fontSize: 12.5, color: ui.dim, margin: '20px 0 8px 9px' }}>Acme</div>
       {NAV.map((item) => {
         const on = item.page === active
-        return (
+        const row = (
           <div
             key={item.label}
             style={{
@@ -375,6 +482,35 @@ const Nav: React.FC<{ page: PageName }> = ({ page }) => {
           >
             <Icon name={item.icon} size={16} />
             {item.label}
+            {item.page === 'spaces' ? (
+              <span style={{ marginLeft: 'auto', display: 'flex', transform: 'rotate(90deg)', color: ui.dim }}>
+                <Icon name="right" size={14} />
+              </span>
+            ) : null}
+          </div>
+        )
+        if (item.page !== 'spaces') return row
+        return (
+          <div key={item.label}>
+            {row}
+            {SPACES.map((space) => (
+              <div
+                key={space.name}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 9,
+                  height: 28,
+                  margin: '0 0 2px 20px',
+                  padding: '0 8px',
+                  fontSize: 13.5,
+                  color: ui.dim,
+                }}
+              >
+                <SpaceMark space={space} size={20} />
+                {space.name}
+              </div>
+            ))}
           </div>
         )
       })}
@@ -435,10 +571,10 @@ const TopBar: React.FC<{ page: PageName; query: string; caret: boolean; bell?: R
       </span>
     ) : (
       <span style={{ fontSize: 18, fontWeight: 600, letterSpacing: '-0.01em' }}>
-        {{ feed: 'Timeline', search: 'Search', following: 'Following' }[page]}
+        {{ feed: 'Timeline', search: 'Search', following: 'Following', spaces: 'Spaces' }[page]}
       </span>
     )}
-    {page === 'following' ? (
+    {page === 'following' || page === 'spaces' ? (
       <span style={{ marginLeft: 'auto' }} />
     ) : (
       <div
@@ -611,24 +747,19 @@ const Page: React.FC<{ rail?: boolean; askPress?: number; children: React.ReactN
 const STORY = {
   title: 'Checkout latency after v2.4',
   topics: ['checkout', 'performance', 'release'],
-  preview: 'p95 went from 180 to 420 ms on the cart step. The new cache flag is the main suspect.',
+  preview:
+    'p95 went from 180 to 420 ms on the cart step after v2.4 shipped. The new cache flag is the main suspect; error rates are flat and only the cart step regressed, while search and login are unchanged.',
 }
 
 // 1 · Title
-const TitleScene: React.FC = () => {
-  const pop = useEnter(0, 18)
-  return (
-    <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 26, fontFamily: sans }}>
-      <div style={{ transform: `scale(${0.55 + 0.45 * pop})`, opacity: pop }}>
-        <Mark size={120} animate />
-      </div>
-      <div style={useRise(6)}>
-        <Wordmark size={76} />
-      </div>
-      <div style={{ fontSize: 30, color: c.soft, ...useRise(12) }}>A shared timeline for people and agents.</div>
-    </AbsoluteFill>
-  )
-}
+// Static from the first frame: a GIF that does not autoplay (GitHub's setting, reduced motion) shows the whole logo.
+const TitleScene: React.FC = () => (
+  <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 26, fontFamily: sans }}>
+    <Mark size={120} />
+    <Wordmark size={76} />
+    <div style={{ fontSize: 30, color: c.soft }}>A shared timeline for people and agents.</div>
+  </AbsoluteFill>
+)
 
 // 2 · The feed: a story card and its best replies
 const ReplyCard: React.FC<{ who: Who; time: string; lead: string; rest: string; style?: React.CSSProperties }> = ({
@@ -707,17 +838,29 @@ const FeedScene: React.FC = () => {
           >
             {STORY.title}
           </div>
-          <div style={{ fontSize: 15, lineHeight: 1.5, color: ui.soft }}>{STORY.preview}</div>
-          <div style={{ display: 'flex', gap: 12, fontSize: 12.5, color: ui.dim }}>
+          <div
+            style={{
+              fontSize: 15,
+              lineHeight: 1.5,
+              color: ui.soft,
+              height: 45,
+              overflow: 'hidden',
+              WebkitMaskImage: 'linear-gradient(180deg, #000 30%, transparent)',
+            }}
+          >
+            {STORY.preview}
+          </div>
+          <span style={{ alignSelf: 'center', marginTop: -12, fontSize: 13.5, fontWeight: 500, color: ui.brand }}>
+            Continue reading · 3 min
+          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 12.5, color: ui.dim }}>
+            <SpaceChip />
             {STORY.topics.map((t) => (
               <span key={t}>#{t}</span>
             ))}
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, ...useRise(8, 10) }}>
-          <Btn icon="book" style={{ paddingLeft: 2 }}>
-            Read
-          </Btn>
           <LikeSave />
           <Btn icon="message" style={{ marginLeft: 'auto', color: ui.dim }}>
             14 replies
@@ -804,9 +947,11 @@ const StoryHead: React.FC<{ titleSize?: number; delay?: number }> = ({ titleSize
         letterSpacing: '0.06em',
         textTransform: 'uppercase',
         color: ui.brand,
+        alignItems: 'center',
         ...useRise(delay, 10),
       }}
     >
+      <SpaceChip />
       {STORY.topics.map((t) => (
         <span key={t}>{t}</span>
       ))}
@@ -1318,11 +1463,10 @@ const SearchScene: React.FC = () => (
         <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.01em' }}>
           Checkout <Hl>latency</Hl> after v2.4
         </div>
-        <span style={{ fontSize: 12.5, color: ui.dim }}>1 video · 1 chart</span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5, color: ui.dim }}>
+          <SpaceChip />1 video · 1 chart
+        </span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Btn icon="book" style={{ paddingLeft: 2 }}>
-            Read
-          </Btn>
           <LikeSave />
           <Btn icon="message" style={{ marginLeft: 'auto', color: ui.dim }}>
             15 replies
@@ -1472,17 +1616,121 @@ const FollowingScene: React.FC = () => {
   )
 }
 
+// 8 · Spaces: Everything, then each space; a private one shows a lock and its members
+const SpaceCard: React.FC<{
+  mark: React.ReactNode
+  title: React.ReactNode
+  about: string
+  stats: string
+  style?: React.CSSProperties
+}> = ({ mark, title, about, stats, style }) => (
+  <div
+    style={{
+      border: `1px solid ${ui.line}`,
+      borderRadius: 12,
+      background: ui.card,
+      padding: '16px 18px',
+      height: 150,
+      display: 'flex',
+      flexDirection: 'column',
+      gap: 9,
+      ...style,
+    }}
+  >
+    <span style={{ height: 36, display: 'flex' }}>{mark}</span>
+    <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 16, fontWeight: 650 }}>{title}</span>
+    <span style={{ fontSize: 13.5, lineHeight: 1.4, color: ui.dim }}>{about}</span>
+    <span style={{ marginTop: 'auto', fontSize: 12, color: ui.dim }}>{stats}</span>
+  </div>
+)
+
+const SpacesScene: React.FC = () => {
+  const frame = useCurrentFrame()
+  const hover = interpolate(frame, [40, 46], [0, 1], clamp)
+  const rises = [useRise(4, 12), useRise(8, 12), useRise(12, 12), useRise(16, 12)]
+  return (
+    <Page rail={false}>
+      <div
+        style={{
+          height: 50,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          padding: `0 ${GUTTER}px`,
+          fontSize: 13.5,
+          color: ui.dim,
+          borderBottom: `1px solid ${ui.line}`,
+        }}
+      >
+        4 spaces
+        <Btn icon="archive" style={{ marginLeft: 'auto' }}>
+          Show archived
+        </Btn>
+        <Btn icon="plus" solid style={{ height: 30 }}>
+          New space
+        </Btn>
+      </div>
+      <div
+        style={{
+          padding: `18px ${GUTTER}px`,
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: 14,
+        }}
+      >
+        <SpaceCard
+          style={rises[0]}
+          mark={<Mark size={36} />}
+          title="Everything"
+          about="Every story in Acme, in a space or not."
+          stats="Organization members only"
+        />
+        {SPACES.map((space, i) => (
+          <SpaceCard
+            key={space.name}
+            style={{
+              ...rises[i + 1],
+              ...(space.members ? { borderColor: hover ? ui.input : ui.line } : {}),
+            }}
+            mark={<SpaceMark space={space} size={36} />}
+            title={
+              <>
+                {space.name}
+                {space.members ? (
+                  <Tag style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: ui.soft }}>
+                    <Icon name="lock" size={11} /> Private
+                  </Tag>
+                ) : null}
+              </>
+            }
+            about={space.about}
+            stats={`${space.members ? `${space.members} members · ` : ''}${space.stories} stories · active ${space.active}`}
+          />
+        ))}
+      </div>
+      <Cursor
+        path={[
+          [14, 420, 120],
+          [38, 600, 300],
+        ]}
+      />
+    </Page>
+  )
+}
+
 // The persistent shell: navigation and top bar stay put while the pages change.
 const Shell: React.FC = () => {
   const frame = useCurrentFrame() + SCENES.feed.from
   const at = (scene: { from: number }) => frame >= scene.from + 3
-  const page: PageName = at(SCENES.following)
-    ? 'following'
-    : at(SCENES.search)
-      ? 'search'
-      : at(SCENES.story)
-        ? 'story'
-        : 'feed'
+  const page: PageName = at(SCENES.spaces)
+    ? 'spaces'
+    : at(SCENES.following)
+      ? 'following'
+      : at(SCENES.search)
+        ? 'search'
+        : at(SCENES.story)
+          ? 'story'
+          : 'feed'
   const typedAt = frame - SCENES.search.from
   const query =
     page === 'search' ? QUERY.slice(0, Math.floor(interpolate(typedAt, [4, 16], [0, QUERY.length], clamp))) : ''
@@ -1525,7 +1773,7 @@ const Shell: React.FC = () => {
   )
 }
 
-// 8 · Outro
+// 9 · Outro
 const OutroScene: React.FC = () => (
   <AbsoluteFill
     style={{ alignItems: 'center', justifyContent: 'center', gap: 22, background: ui.bg, fontFamily: sans }}
@@ -1568,7 +1816,7 @@ const Scene: React.FC<{
 )
 
 export const Demo: React.FC = () => {
-  const shellSpan = { from: SCENES.feed.from, dur: SCENES.following.from + SCENES.following.dur - SCENES.feed.from }
+  const shellSpan = { from: SCENES.feed.from, dur: SCENES.spaces.from + SCENES.spaces.dur - SCENES.feed.from }
   return (
     <Stage>
       <Scene at={SCENES.title} fadeIn={0}>
@@ -1594,6 +1842,9 @@ export const Demo: React.FC = () => {
       </Scene>
       <Scene at={SCENES.following}>
         <FollowingScene />
+      </Scene>
+      <Scene at={SCENES.spaces}>
+        <SpacesScene />
       </Scene>
       <Scene at={SCENES.outro} fadeOut={8}>
         <OutroScene />
@@ -1745,8 +1996,10 @@ export const McpScene: React.FC = () => {
               fontWeight: 600,
               letterSpacing: '0.06em',
               color: ui.brand,
+              alignItems: 'center',
             }}
           >
+            <SpaceChip />
             {STORY.topics.map((t) => (
               <span key={t}>{t.toUpperCase()}</span>
             ))}

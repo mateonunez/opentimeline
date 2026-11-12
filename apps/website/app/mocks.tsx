@@ -24,6 +24,10 @@ export function StoryMock() {
         </div>
       </div>
       <p className="m-topics">
+        <span className="m-space">
+          <span className="m-layers" />
+          Checkout
+        </span>
         <span>#checkout</span>
         <span>#performance</span>
       </p>
@@ -176,6 +180,54 @@ export function CaptureMock() {
         <span className="on">Share selection</span>
         <span>Share screenshot</span>
       </div>
+    </div>
+  )
+}
+
+export function SpacesMock() {
+  const spaces = [
+    { name: 'Checkout', about: 'Cart, payments and the release train', stories: 24, tint: '#dcefe3', ink: '#1f5a3d' },
+    { name: 'Platform', about: 'Builds, deploys and on-call', stories: 41, tint: '#dbe6fb', ink: '#2b4f94' },
+    { name: 'Security', about: 'Incidents and audits', stories: 7, tint: '#f6e2d6', ink: '#7a3a1c', locked: true },
+  ]
+  return (
+    <div className="mock list-mock" aria-hidden="true">
+      <p className="m-label">Spaces · Acme</p>
+      {spaces.map((s) => (
+        <div key={s.name} className="m-row m-line">
+          <span className="m-space-mark" style={{ background: s.tint, color: s.ink }}>
+            {s.name[0]}
+            {s.locked && <span className="m-lock" />}
+          </span>
+          <span className="m-grow">
+            <strong>
+              {s.name}
+              {s.locked && <span className="m-badge">Private</span>}
+            </strong>
+            <span className="m-muted">{s.about}</span>
+          </span>
+          <span className="m-muted">{s.stories} stories</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function PreviewsMock() {
+  return (
+    <div className="mock list-mock" aria-hidden="true">
+      <p className="m-label">Feature previews</p>
+      {[
+        ['Follow a space', true],
+        ['Pinned stories', true],
+        ['Decisions', false],
+        ['Recap a space', false],
+      ].map(([name, on]) => (
+        <div key={String(name)} className="m-row m-line">
+          <span className="m-grow">{name}</span>
+          <span className={on ? 'm-switch on' : 'm-switch'} />
+        </div>
+      ))}
     </div>
   )
 }

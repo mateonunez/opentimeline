@@ -121,6 +121,88 @@ test('search finds exact replies/evidence with filters, pagination and live priv
   await call(owner, 'search?q=test&cursor=9999999999999999999', 'GET', undefined, 400)
 })
 
+test('file retrieval includes images in replies and documents without words, retaining scope, privacy and cursor filters', async () => {
+  const owner = await identity(),
+    writer = await identity(owner.org),
+    reader = await identity(owner.org, 'reader'),
+    foreign = await identity()
+  const image = async (who: Identity) =>
+    call(
+      who,
+      'assets/base64',
+      'POST',
+      {
+        filename: 'atlas.png',
+        data: 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWM4YKtywFaFAUIBACIaBIW6cm71AAAAAElFTkSuQmCC',
+      },
+      201,
+    )
+  const picture = await image(owner),
+    foreignPicture = await image(foreign)
+  const root = await publish(owner, 'An unrelated session introduction')
+  const illustrated = await publish(owner, 'atlasgallery generated sheets', {
+    kind: 'reply',
+    parentId: root.id,
+    content: [
+      { type: 'text', text: 'atlasgallery generated sheets' },
+      { type: 'image', assetId: picture.id, alt: 'Review sheets of atlases 1 to 5' },
+    ],
+  })
+  const artifact = await call(
+    writer,
+    'assets/artifact/base64',
+    'POST',
+    { filename: 'atlas.md', data: Buffer.from('# atlasgallery handoff').toString('base64') },
+    201,
+  )
+  const document = await publish(writer, 'atlasgallery handoff', {
+    content: [{ type: 'artifact', assetId: artifact.id, title: 'Atlas handoff', description: 'Generated map notes.' }],
+  })
+  await publish(writer, 'atlasgallery text-only status')
+  await publish(foreign, 'atlasgallery foreign sheets', {
+    content: [{ type: 'image', assetId: foreignPicture.id, alt: 'atlasgallery foreign sheets' }],
+  })
+  await call(owner, 'spaces', 'POST', { name: 'Vault', slug: 'vault', visibility: 'private' }, 201)
+  await publish(owner, 'atlasgallery private sheets', {
+    space: 'vault',
+    content: [{ type: 'image', assetId: picture.id, alt: 'atlasgallery private sheets' }],
+  })
+  assert.deepEqual(
+    (await call(reader, 'search?media=files&order=newest')).items.map((e: { id: string }) => e.id),
+    [document.id, illustrated.id],
+  )
+  assert.deepEqual(
+    (await call(reader, 'search?q=atlasgallery&media=image')).items.map((e: { id: string }) => e.id),
+    [illustrated.id],
+  )
+  assert.deepEqual(
+    (await call(reader, 'search?media=artifact')).items.map((e: { id: string }) => e.id),
+    [document.id],
+  )
+  assert.equal((await call(reader, 'search?media=video')).items.length, 0)
+  const ordinary = await call(reader, 'search?q=atlasgallery&order=relevance&limit=1')
+  const legacyFingerprint = createHash('sha256')
+    .update(JSON.stringify([reader.org, reader.id, 'atlasgallery', 'relevance', false, '', '', '', '', '', '', null]))
+    .digest('hex')
+    .slice(0, 16)
+  assert.equal(
+    ordinary.nextCursor.split(':')[3],
+    legacyFingerprint,
+    'unfiltered cursors retain their existing fingerprint',
+  )
+  const page = await call(reader, 'search?media=files&order=relevance&limit=1')
+  assert.ok(page.nextCursor)
+  const next = await call(reader, `search?media=files&order=relevance&limit=1&cursor=${page.nextCursor}`)
+  assert.equal(next.items[0].id, illustrated.id)
+  await call(reader, `search?media=image&order=relevance&limit=1&cursor=${page.nextCursor}`, 'GET', undefined, 400)
+  await call(reader, 'search?media=html', 'GET', undefined, 400)
+  await call(reader, 'preferences', 'PUT', { notifications: 'none', mutedActors: [owner.id], mutedTopics: [] })
+  assert.deepEqual(
+    (await call(reader, 'search?media=files')).items.map((e: { id: string }) => e.id),
+    [document.id],
+  )
+})
+
 test('catch-up freezes a grouped window and advances only an explicit personal checkpoint', async () => {
   const owner = await identity(),
     writer = await identity(owner.org),

@@ -1,4 +1,12 @@
-import type { Feed, Person, Principal, RankedFeed, Space } from '@opentimeline/events'
+import {
+  type Feed,
+  featurePreviewState,
+  type Person,
+  type Principal,
+  type RankedFeed,
+  type Space,
+  storyStates,
+} from '@opentimeline/events'
 import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
 import { notFound, redirect, unstable_rethrow } from 'next/navigation'
@@ -6,7 +14,7 @@ import { cache } from 'react'
 import { AccessRequired } from '@/components/access-required'
 import { LiveTimeline } from '@/components/live-timeline'
 import { serverApi } from '@/lib/api'
-import { parseTimelinePath, profileSearch, routes, spaceSlugPattern } from '@/lib/routes'
+import { mediaSearchFilter, parseTimelinePath, profileSearch, routes, spaceSearchFilter } from '@/lib/routes'
 import { sidebarSpacesCookie, sidebarSpacesOpen } from '@/lib/spaces'
 export const dynamic = 'force-dynamic'
 type Props = {
@@ -63,19 +71,21 @@ export default async function Page({ params, searchParams }: Props) {
     authorId: searching ? uuid(query.authorId) : '',
     kind:
       route.kind ?? (searching && ['post', 'question', 'reply'].includes(String(query.kind)) ? String(query.kind) : ''),
+    media: searching ? mediaSearchFilter(query.media) : '',
     topic: searching ? text(query.topic, 48) : '',
     order: searching && query.order === 'newest' ? 'newest' : 'relevance',
     relatedTo: searching ? uuid(query.relatedTo) : '',
     conversationId: searching ? uuid(query.conversationId) : '',
     // A space page searches its own space; a search keeps the space it was narrowed to.
-    space: route.space ?? (searching && spaceSlugPattern.test(String(query.space)) ? String(query.space) : ''),
+    space: route.space ?? (searching ? spaceSearchFilter(query.space) : ''),
   }
-  if (searching && !q && !filters.relatedTo && !filters.conversationId) redirect('/')
+  if (searching && !q && !filters.relatedTo && !filters.conversationId && !filters.media)
+    redirect(query.media !== undefined ? routes.view('latest') : '/')
   const search = new URLSearchParams({
     ...(q ? { q } : {}),
     ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)),
     // A workspace search shows one result per story (ADR 0054); inside one story every match is listed.
-    ...(searching && q && !filters.conversationId ? { collapse: 'story' } : {}),
+    ...(searching && q && !filters.conversationId && !filters.media ? { collapse: 'story' } : {}),
   })
   let me: Awaited<ReturnType<typeof read>>
   try {
@@ -89,6 +99,11 @@ export default async function Page({ params, searchParams }: Props) {
   if (!me.body) return <Unavailable />
   const principal: Principal = me.body
   const profileId = route.profile === 'me' ? principal.actor.id : (route.profile ?? '')
+  // A space page lists its stories by status with the `story-status` preview on (ADR 0076).
+  const status =
+    route.space && featurePreviewState(principal.featurePreviews)['story-status']
+      ? storyStates.find((s) => s === query.status)
+      : undefined
   try {
     // Folks, the leaderboard, Spaces, Settings and Following render no feed; don't fetch one for them.
     const feedless = ['people', 'leaderboard', 'spaces', 'settings', 'inbox'].includes(view)
@@ -102,7 +117,7 @@ export default async function Page({ params, searchParams }: Props) {
                 ? `search?${search}`
                 : view === 'home'
                   ? 'feed'
-                  : `events?${new URLSearchParams({ view: view === 'following' || view === 'saved' ? view : 'all', replies: 'include', ...(route.space ? { space: route.space } : {}) })}`,
+                  : `events?${new URLSearchParams({ view: view === 'following' || view === 'saved' ? view : 'all', replies: 'include', ...(route.space ? { space: route.space } : {}), ...(status ? { status } : {}) })}`,
           ),
       read('people'),
       read('spaces'),
@@ -132,6 +147,7 @@ export default async function Page({ params, searchParams }: Props) {
         initialQuery={q}
         initialProfileId={profileId || undefined}
         initialSearchFilters={filters}
+        initialStatus={status}
         initialPeopleFilter={
           ['human', 'agent', 'following'].includes(String(query.filter)) ? String(query.filter) : 'all'
         }

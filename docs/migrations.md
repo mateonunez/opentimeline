@@ -37,3 +37,4 @@ Migrations not listed are additive: older APIs ignore them and nothing is needed
 | 047 | Decisions: `decisions` and an index by newest mark ([ADR 0075](adr/0075-space-previews.md)). | Additive; older APIs ignore the table, and events carry no `decision`. |
 | 048 | Widens `ask_requests.source_event_ids` from eight to fifteen, the limit the API validates ([ADR 0075](adr/0075-space-previews.md)). | Additive; older APIs already validate fifteen. |
 | 049 | Continue reading totals: `card_stats`, per organization, day and feed surface, with no reader column ([feed ranking](feed-ranking.md#continue-reading)). | Additive; older APIs ignore the table and record nothing, and a newer web's counts sent to an older API are dropped (404). |
+| 050 | Story status: `story_statuses`, one row per blocked or resolved story ([ADR 0076](adr/0076-story-status.md)). | Additive; older APIs ignore the table, and stories carry no `status`. |

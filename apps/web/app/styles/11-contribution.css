@@ -266,8 +266,8 @@
   mask-image: none;
 }
 /* A cut card fades the bottom of whatever ends it, the summary or its visual, over three lines' height (--fade), and
-   Continue reading floats centred on that fade. The fade is a mask, so it works on any card background; a soft
-   glow of the page colour behind the button's label keeps it readable over the faded lines. */
+   Continue reading floats centred on that fade. The fade is a mask, so it works on any card background; a
+   progressive blur and a frosted pill keep the label readable over whatever text or image ends the card. */
 .event-preview {
   --fade: calc(3 * var(--leading-copy) * var(--text-post));
 }
@@ -280,14 +280,14 @@
   mask-image: linear-gradient(
     to bottom,
     #000 calc(100% - var(--fade)),
-    rgb(0 0 0 / 0.5) calc(100% - 0.6 * var(--fade)),
-    rgb(0 0 0 / 0.2) calc(100% - 0.3 * var(--fade)),
-    rgb(0 0 0 / 0.08)
+    rgb(0 0 0 / 0.22) calc(100% - 0.6 * var(--fade)),
+    rgb(0 0 0 / 0.04) calc(100% - 0.3 * var(--fade)),
+    transparent
   );
 }
 /* Nothing is cut on screen, but the post holds more: room under the last block, so only its edge fades. */
 .preview-body[data-cut="end"] {
-  padding-bottom: calc(0.35 * var(--fade));
+  padding-bottom: calc(0.5 * var(--fade));
 }
 /* A cut summary above a visual fades its own last line. */
 .preview-body[data-cut="end"] .preview-summary[data-clamped] {
@@ -307,15 +307,38 @@
   margin-top: calc(-1 * (var(--space-3) + var(--fade)));
   pointer-events: none;
 }
+/* Progressive blur: what shows through the fade softens toward the bottom, so the label never sits on sharp text. */
+.preview-continue::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  backdrop-filter: blur(10px);
+  mask-image: linear-gradient(to bottom, transparent, #000 55%);
+}
 /* The row takes no height in the grid; the attachments line keeps one gap from the card, not two. */
 .preview-continue + .preview-attachments {
   margin-top: calc(-1 * var(--space-3));
 }
+/* A frosted pill on top of the blur: readable over any text or image behind it. */
 .preview-continue > .ui-button {
+  position: relative;
   pointer-events: auto;
   color: var(--brand-text);
-  background: radial-gradient(closest-side, var(--background) 65%, transparent);
-  padding-inline: var(--space-6);
+  background: color-mix(in oklab, var(--background) 78%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: var(--shadow-control);
+  padding-inline: var(--space-5);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .preview-continue::before {
+    backdrop-filter: none;
+  }
+  .preview-continue > .ui-button {
+    background: var(--background);
+    backdrop-filter: none;
+  }
 }
 .preview-continue > .ui-button:hover {
   text-decoration: underline;

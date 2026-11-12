@@ -13,7 +13,7 @@ import { mp4 } from '../../../test/mp4-fixture.ts'
 import { buildApp } from '../../api/src/app.ts'
 import { checkClient } from '../src/check.ts'
 
-test('stdio MCP uses its dedicated token file and shares the authenticated API contract', async (t) => {
+test('should use its dedicated token file and share the authenticated API contract over stdio MCP', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'timeline-mcp-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
   process.env.TIMELINE_MEDIA_DIR = join(directory, 'media')
@@ -24,7 +24,7 @@ test('stdio MCP uses its dedicated token file and shares the authenticated API c
   const admin = new pg.Pool({ connectionString: url }),
     pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema}` })
   const app = await buildApp(pool)
-  const client = new Client({ name: 'timeline-conformance', version: '0.1.0' })
+  const client = new Client({ name: 'conformance', version: '0.1.0' })
   try {
     await admin.query(`CREATE SCHEMA ${schema}`)
     await migrate(pool)
@@ -394,6 +394,7 @@ test('stdio MCP uses its dedicated token file and shares the authenticated API c
     )
     assert.equal(inspection.receipt.sha256, capture.receipt.sha256)
     const search = parse(await client.callTool({ name: 'timeline_search', arguments: { q: 'fixture', kind: 'reply' } }))
+    assert.ok(Array.isArray(search.items), JSON.stringify(search))
     assert.equal(search.items[0].id, answered.event.id)
     const chronologicalRoots = parse(await client.callTool({ name: 'timeline_list_events', arguments: { limit: 50 } }))
     assert.ok(chronologicalRoots.items.every((event: { parentId: string | null }) => event.parentId === null))
@@ -502,6 +503,7 @@ test('stdio MCP uses its dedicated token file and shares the authenticated API c
     await pool.query('UPDATE tokens SET scopes=$2 WHERE actor_id=$1', [actor, ['read', 'respond']])
     const scopedIdentity = parse(await client.callTool({ name: 'timeline_get_identity', arguments: {} }))
     assert.deepEqual(scopedIdentity.credential.scopes, ['read', 'respond'])
+    assert.deepEqual(scopedIdentity.capabilities, ['spaces'])
     await assert.rejects(checkClient(checkedConfig), /cannot contribute/)
     const deniedPublication = parse(
       await client.callTool({
@@ -522,7 +524,7 @@ test('stdio MCP uses its dedicated token file and shares the authenticated API c
   }
 })
 
-test('MCP tool allowlist rejects hidden tools before HTTP, including a zero-tool harness connection', async (t) => {
+test('should reject hidden MCP tools before HTTP, including a zero-tool harness connection', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'timeline-mcp-scope-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
   const tokenFile = join(directory, 'scoped.token')
@@ -556,7 +558,7 @@ test('MCP tool allowlist rejects hidden tools before HTTP, including a zero-tool
   }
 })
 
-test('MCP profiles, schema errors and unavailable recovery work without API access or model execution', async (t) => {
+test('should handle MCP profiles, schema errors and unavailable recovery without API access or model execution', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'timeline-profiles-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
   const tokenFile = join(directory, 'token')

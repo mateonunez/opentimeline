@@ -295,7 +295,7 @@ test('publishing minimums reach both HTTP lanes without changing short replies, 
   )
 })
 
-test('actual MCP session publishing requires metadata, preserves replay and exposes bounded inbox state', async () => {
+test('should require metadata, preserve replay and expose bounded inbox state in an actual MCP session', async () => {
   const require = createRequire(new URL('../apps/mcp/package.json', import.meta.url))
   const { Client } = require('@modelcontextprotocol/sdk/client/index.js')
   const { InMemoryTransport } = require('@modelcontextprotocol/sdk/inMemory.js')
@@ -303,7 +303,7 @@ test('actual MCP session publishing requires metadata, preserves replay and expo
     agent = await identity(owner.org, 'agent', owner.id, 'member')
   const apiUrl = await app.listen({ port: 0, host: '127.0.0.1' })
   const server = createMcp({ apiUrl, token: agent.headers.authorization.slice(7) })
-  const client = new Client({ name: 'synthetic-session', version: '1' })
+  const client = new Client({ name: 'codex-mcp-client', version: '1' })
   const [left, right] = InMemoryTransport.createLinkedPair()
   try {
     await Promise.all([server.connect(left), client.connect(right)])
@@ -331,6 +331,38 @@ test('actual MCP session publishing requires metadata, preserves replay and expo
         'MCP finding: local replay preserves source timestamps and exact readback matches; live synchronization remains unverified.',
       ),
       activity: activity(),
+    }
+    for (const [host, credential] of [
+      ['fx', agent.headers.authorization.slice(7)],
+      ['codex-mcp-client', owner.headers.authorization.slice(7)],
+    ]) {
+      let renewals = 0
+      const rejectedServer = createMcp({
+        apiUrl,
+        token: credential,
+        renewToken: async (verifiedToken) => {
+          renewals++
+          return verifiedToken
+        },
+      })
+      const rejectedClient = new Client({ name: host, version: '1' })
+      const [remote, local] = InMemoryTransport.createLinkedPair()
+      try {
+        await rejectedServer.connect(local)
+        await rejectedClient.connect(remote)
+        const rejected = await rejectedClient.callTool({ name: 'timeline_publish_update', arguments: payload })
+        assert.equal(rejected.isError, true)
+        assert.equal(JSON.parse(rejected.content[0].text).error.code, 'MCP_IDENTITY_MISMATCH')
+        await assert.rejects(
+          rejectedClient.readResource({ uri: `timeline://assets/${payload.id}` }),
+          /cannot use this credential/,
+        )
+        assert.equal(renewals, 0)
+        assert.equal((await pool.query('SELECT id FROM events WHERE id=$1', [payload.id])).rowCount, 0)
+      } finally {
+        await rejectedClient.close()
+        await rejectedServer.close()
+      }
     }
     const accepted = await client.callTool({ name: 'timeline_publish_update', arguments: payload })
     assert.ok(!accepted.isError, JSON.stringify(accepted))

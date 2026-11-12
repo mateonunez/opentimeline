@@ -5,11 +5,20 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { clientConfig } from './client-config.ts'
 
 // A transport probe and manual client, not an autonomous agent or a publisher daemon.
-const [configFile, tool, payloadFile] = process.argv.slice(2)
-if (!configFile || !tool) throw new Error('Usage: call.ts <mcp.json> <tool> [arguments.json]')
+const [flag, clientId, configFile, tool, payloadFile, ...extra] = process.argv.slice(2)
+if (
+  flag !== '--client' ||
+  !clientId ||
+  !/^[a-z][a-z0-9-]{0,63}$/.test(clientId) ||
+  clientId === 'mcp' ||
+  !configFile ||
+  !tool ||
+  extra.length > 0
+)
+  throw new Error('Usage: call.ts --client <id> <mcp.json> <tool> [arguments.json]')
 const config = await clientConfig(configFile)
 const transport = new StdioClientTransport({ ...config, stderr: 'inherit' })
-const client = new Client({ name: 'timeline-local-client', version: '0.1.0' })
+const client = new Client({ name: `timeline-local-client:${clientId}`, version: '0.1.0' })
 try {
   await client.connect(transport)
   const result = await client.callTool({

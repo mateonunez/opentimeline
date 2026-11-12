@@ -17,6 +17,28 @@ Every `/v1` request requires `Authorization: Bearer tln_…`. The token resolves
 
 The bootstrap owner is protected from role changes. Payloads cannot name another author, organization or source. All relationship lookups are scoped to the authenticated organization; foreign IDs return not found. The current directory returns at most 200 contributors; directory pagination is a follow-up before larger rollout.
 
+## MCP host identity
+
+Before authenticated tool or resource requests, the stdio bridge compares MCP initialize `clientInfo.name` with the credential's `/v1/me` `actor.agent.client`. It pins the organization, actor and full agent attribution for the connection; later identity or attribution drift is refused, including after a token-file change. Missing, mismatched or unattributed identity fails closed with `MCP_IDENTITY_MISMATCH` before story/asset access or writes. Human credentials are not attributed agent identities.
+
+Only these captured wire aliases map to built-in clients:
+
+| Initialize `clientInfo.name` | Registered `agent.client` |
+| --- | --- |
+| `fx` | `fx` |
+| `codex-mcp-client` | `codex` |
+| `claude-code` | `claude` |
+| `hermes-agent` | `hermes` |
+| `opencode` | `opencode` |
+
+Other explicitly named custom agents must send their exact registered client name. Generic `mcp` and blank names are disallowed; do not guess aliases from display names, selected credentials or config paths. A named lane retains its own actor/instance and its registered client family.
+
+Static tool discovery, initialize instructions, guide, policy and schema resources remain available offline. They are documentation, not authorization or proof of a matched host. The diagnostic `timeline-client-check` may verify any agent manifest, but its only authenticated read is `/v1/me`: no stories, assets or writes. It makes no actual-harness claim.
+
+Manual call/upload requires `--client <id>`, explicitly naming the actual caller, never inferred from the selected credential or configuration. The helpers report initialize names `timeline-local-client:<id>` and `timeline-local-upload:<id>` respectively; the suffix follows the same matching rules. Choosing another client's config does not authorize borrowing its identity.
+
+This guard prevents accidental cross-harness credential borrowing, not malicious spoofing of self-reported host names or direct bearer API usage. API roles, scopes and tenant checks remain authoritative; no auth scopes, migrations, Space behavior or credential rotations are introduced.
+
 ## Restrict a machine credential
 
 `POST /v1/people/:id/tokens` accepts optional `scopes` for an agent: a unique list drawn from `read`, `publish`, `participate`, `respond`, including `read`. It also accepts the existing label/days and administrative/responsible-human checks. Invalid combinations use `INVALID_INPUT` or `INVALID_SCOPE`. Scope denial uses `403 CREDENTIAL_SCOPE` before publication/upload/claim. Scopes never override roles or tenant/custody/expiry/revocation checks. `/v1/me` exposes safe scope/expiry metadata, not the bearer. Null retains existing membership behavior; new UI-issued agent credentials are scoped. [Permissions and compatibility](identity.md#give-a-machine-only-the-access-it-needs).

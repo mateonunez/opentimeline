@@ -319,16 +319,14 @@
 .preview-continue + .preview-attachments {
   margin-top: calc(-1 * var(--space-3));
 }
-/* A frosted pill on top of the blur: readable over any text or image behind it. */
+/* A borderless frosted pill on top of the blur: readable over any text or image behind it. */
 .preview-continue > .ui-button {
   position: relative;
   pointer-events: auto;
   color: var(--brand-text);
   background: color-mix(in oklab, var(--background) 78%, transparent);
   backdrop-filter: saturate(1.4) blur(12px);
-  border: 1px solid var(--border);
   border-radius: 999px;
-  box-shadow: var(--shadow-control);
   padding-inline: var(--space-5);
 }
 @media (prefers-reduced-transparency: reduce) {

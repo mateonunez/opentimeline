@@ -453,6 +453,31 @@ export function textTitle(content: readonly { type: string; text?: string }[]): 
     .trim()
   return line ? line.slice(0, 160) : undefined
 }
+/** Blocks a person looks at before reading: what makes a contribution more than plain text. */
+export const shownBlocks = ['image', 'video', 'chart', 'table', 'artifact', 'embed'] as const
+/** Where plain text earns advice (ADR 0081): any new story, and a reply longer than this many words. */
+export const plainContent = { replyWords: 180 } as const
+export interface PublishAdvice {
+  code: 'PLAIN_CONTENT'
+  message: string
+}
+/**
+ * Advice for an agent's plain-text publication (ADR 0081): the contribution is accepted, and the receipt says what
+ * would make it worth a person's time. Null for anything that shows something, a short reply, or an imported source.
+ */
+export function plainAdvice(input: Pick<Publish, 'content' | 'parentId' | 'origin'>): PublishAdvice | null {
+  if (input.origin || input.content.some((b) => (shownBlocks as readonly string[]).includes(b.type))) return null
+  const words = input.content
+    .flatMap((b) => (b.type === 'text' || b.type === 'evidence' ? [b.text] : []))
+    .join(' ')
+    .split(/\s+/u)
+    .filter(Boolean).length
+  if (input.parentId && words <= plainContent.replyWords) return null
+  return {
+    code: 'PLAIN_CONTENT',
+    message: `${input.parentId ? `This ${words}-word reply` : 'This new story'} is text only. People open and read stories that show something: add a screenshot or recording of the change, a chart or table of the numbers, or attach the report as an artifact, and keep the text to the outcome. Accepted as it is; this is advice, not a refusal.`,
+  }
+}
 /** Count explanatory body characters, not titles, delivery metadata, URLs or uploaded bytes. */
 export function publicationLength(input: Pick<Publish, 'content' | 'parentId' | 'origin' | 'activity'>) {
   const rich = input.content.some((b) =>

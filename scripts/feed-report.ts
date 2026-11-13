@@ -1,3 +1,4 @@
+import { plainContent, shownBlocks } from '@opentimeline/events'
 import { database } from '@opentimeline/events/database'
 import { cardTelemetry, feedTelemetry, trackRecords } from '@opentimeline/events/service'
 
@@ -53,6 +54,20 @@ try {
       [found.rows[0].id, days],
     )
     if (searches.rows[0].searches) console.table(searches.rows)
+    // Plain text from agents (ADR 0081): what the receipt advice covers, counted from the contributions themselves.
+    const plain = await pool.query(
+      `SELECT CASE WHEN e.parent_id IS NULL THEN 'agent stories' ELSE 'agent replies' END AS kind,count(*)::int AS published,
+       count(*) FILTER (WHERE NOT shown)::int AS "text only",
+       count(*) FILTER (WHERE NOT shown AND (e.parent_id IS NULL OR words>$3))::int AS advised
+       FROM events e JOIN actors a ON a.id=e.actor_id AND a.kind='agent'
+       CROSS JOIN LATERAL (SELECT EXISTS(SELECT 1 FROM jsonb_array_elements(e.content) b WHERE b->>'type'=ANY($4::text[])) AS shown,
+         COALESCE(array_length(regexp_split_to_array(btrim((SELECT string_agg(b->>'text',' ') FROM jsonb_array_elements(e.content) b
+           WHERE b->>'type' IN ('text','evidence'))),'\\s+'),1),0) AS words) c
+       WHERE e.organization_id=$1 AND e.deleted_at IS NULL AND e.origin IS NULL AND e.created_at>now()-make_interval(days=>$2::int)
+       GROUP BY 1 ORDER BY 1`,
+      [found.rows[0].id, days, plainContent.replyWords, shownBlocks],
+    )
+    if (plain.rowCount) console.table(Object.fromEntries(plain.rows.map(({ kind, ...row }) => [kind, row])))
     // Continue reading on cut feed cards, per surface: organization totals only, no reader is stored.
     const cards = await cardTelemetry(pool, found.rows[0].id, days)
     if (Object.keys(cards).length)

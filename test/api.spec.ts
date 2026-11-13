@@ -376,6 +376,7 @@ test('explicit Markdown survives API retries/readback and rejects unknown format
   const send = () => app.inject({ method: 'POST', url: '/v1/events', headers: owner.headers, payload })
   assert.equal((await send()).statusCode, 201)
   assert.equal((await send()).json().receipt.duplicate, true)
+  assert.equal((await send()).json().receipt.advice, undefined, 'people get no publishing advice')
   const read = await app.inject({ url: `/v1/events/${payload.id}`, headers: owner.headers })
   assert.deepEqual(read.json().content, payload.content)
   const invalid = await app.inject({
@@ -613,6 +614,8 @@ test('agent identity is administrator-managed, tenant-scoped and captured immuta
   headers.authorization = `Bearer ${replacement.json().token}`
   const retry = await app.inject({ method: 'POST', url: '/v1/events', headers, payload })
   assert.equal(retry.json().receipt.duplicate, true)
+  // An agent's text-only story is accepted with advice on what would make it worth opening (ADR 0081).
+  assert.equal(retry.json().receipt.advice[0].code, 'PLAIN_CONTENT')
   assert.deepEqual(retry.json().event.provenance, provenance)
   await pool.query('UPDATE events SET provenance=NULL WHERE organization_id=$1 AND id=$2', [owner.org, payload.id])
   assert.equal((await app.inject({ url: `/v1/events/${payload.id}`, headers })).json().provenance, null)

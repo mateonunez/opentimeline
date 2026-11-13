@@ -28,6 +28,7 @@ import {
   mediaReferences,
   type Principal,
   type Publish,
+  plainAdvice,
   publicationLength,
   referenceAccepts,
   renewalOpens,
@@ -944,7 +945,14 @@ export function createService(
         })
         return {
           event: await getRaw(p, created.id),
-          receipt: { kind: 'ingest.acceptance', status: 'confirmed', eventId: created.id, duplicate: !created.created },
+          receipt: {
+            kind: 'ingest.acceptance',
+            status: 'confirmed',
+            eventId: created.id,
+            duplicate: !created.created,
+            // Agents are told what a plain-text contribution lacks (ADR 0081); a leased Ask answer is exempt.
+            ...(p.actor.kind === 'agent' && !answer && plainAdvice(input) ? { advice: [plainAdvice(input)!] } : {}),
+          },
         }
       }),
     remove: (p: Principal, id: string) =>

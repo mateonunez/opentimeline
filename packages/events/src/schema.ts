@@ -639,6 +639,9 @@ export const CardActivityInput = object({
   opened: Type.Integer({ minimum: 0, maximum: 100 }),
 })
 export type CardActivity = Static<typeof CardActivityInput>
+/** How long a person's own search words are kept to tune their For you, and how many (ADR 0080). */
+export const readerSearches = { days: 7, limit: 200 } as const
+export type RecentSearch = { query: string; searchedAt: string }
 export type CardSurface = (typeof cardSurfaces)[number]
 export const RankedFeedQuery = object({
   session: Type.Optional(Id),

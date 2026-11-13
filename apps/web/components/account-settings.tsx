@@ -1,5 +1,5 @@
 'use client'
-import type { Person, Preferences } from '@opentimeline/events'
+import { type Person, type Preferences, type RecentSearch, readerSearches } from '@opentimeline/events'
 import { type ReactNode, useEffect, useState } from 'react'
 import { clientApi } from '@/lib/client-api'
 import { routes } from '@/lib/routes'
@@ -305,17 +305,61 @@ export function ReadingSettings({ canEdit }: { canEdit: boolean }) {
               onChange={(e) => prefs.setDraft({ ...p, readingSignals: e.target.checked })}
             />
           </PanelRow>
+          <RecentSearches canEdit={canEdit} on={prefs.saved?.readingSignals !== false} />
           <details className="settings-disclosure settings-learn-more">
             <summary>Learn more</summary>
             <p>
               Story pages record how long you actively read, how far you scroll and which contributions you spend time
               on. It tunes only your own For you (the workspace feed report counts opened stories, never who), and it is
-              deleted after 30 days.
+              deleted after 30 days. The words you search for are kept for {readerSearches.days} days, never from a
+              private space or inside a single story.
             </p>
           </details>
         </>
       )}
     </PreferencesCard>
+  )
+}
+
+/** The reader's own recent search words (ADR 0080): what is kept, and one button to forget it. */
+function RecentSearches({ canEdit, on }: { canEdit: boolean; on: boolean }) {
+  const [items, setItems] = useState<RecentSearch[] | null>(null),
+    [error, setError] = useState('')
+  useEffect(() => {
+    if (on)
+      void clientApi<{ items: RecentSearch[] }>('reading/searches')
+        .then((value) => setItems(value.items))
+        .catch((e) => setError(message(e)))
+    else setItems([])
+  }, [on])
+  const shown = items?.slice(0, 8).map((item) => item.query) ?? []
+  return (
+    <PanelRow
+      label="Recent searches"
+      help={
+        error ||
+        (!on
+          ? 'Nothing is kept while reading is off.'
+          : !items
+            ? 'Loading…'
+            : items.length
+              ? `${shown.join(' · ')}${items.length > shown.length ? ` · and ${items.length - shown.length} more` : ''}`
+              : `Nothing kept. Words you search for stay here for ${readerSearches.days} days.`)
+      }
+    >
+      <Button
+        size="sm"
+        disabled={!canEdit || !items?.length}
+        title={canEdit ? undefined : readOnly}
+        onClick={() =>
+          void clientApi('reading/searches', 'DELETE')
+            .then(() => setItems([]))
+            .catch((e) => setError(message(e)))
+        }
+      >
+        Clear
+      </Button>
+    </PanelRow>
   )
 }
 

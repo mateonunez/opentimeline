@@ -1,6 +1,14 @@
 import type pg from 'pg'
 import { attempt, TimelineError } from './result.ts'
-import type { CardActivity, CardSurface, Principal, Reading, ReadingEngagement } from './schema.ts'
+import {
+  type CardActivity,
+  type CardSurface,
+  type Principal,
+  type Reading,
+  type ReadingEngagement,
+  type RecentSearch,
+  readerSearches,
+} from './schema.ts'
 import { visible } from './service-core.ts'
 
 type Transaction = <T>(fn: (db: pg.PoolClient) => Promise<T>) => Promise<T>
@@ -11,6 +19,30 @@ export function createEngagement(transaction: Transaction) {
       attempt(() => transaction((db) => record(db, p, id, reading))),
     recordCardActivity: (p: Principal, activity: CardActivity) =>
       attempt(() => transaction((db) => recordCards(db, p, activity))),
+    /** What this reader searched for within the window (ADR 0080), newest first; only ever their own. */
+    recentSearches: (p: Principal) =>
+      attempt(() =>
+        transaction(async (db) => ({
+          items: (
+            await db.query(
+              `SELECT query,searched_at AS "searchedAt" FROM reader_searches WHERE organization_id=$1 AND actor_id=$2
+               AND searched_at>now()-interval '${readerSearches.days} days' ORDER BY searched_at DESC LIMIT ${readerSearches.limit}`,
+              [p.organization.id, p.actor.id],
+            )
+          ).rows as RecentSearch[],
+        })),
+      ),
+    clearRecentSearches: (p: Principal) =>
+      attempt(() =>
+        transaction(async (db) => ({
+          cleared: (
+            await db.query('DELETE FROM reader_searches WHERE organization_id=$1 AND actor_id=$2', [
+              p.organization.id,
+              p.actor.id,
+            ])
+          ).rowCount,
+        })),
+      ),
   }
 }
 /** Adds a reader's Continue reading counts to the organization's daily totals, unless that reader turned reading off. */

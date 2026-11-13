@@ -351,6 +351,9 @@ export function createPeople({ pool, transaction, audit, getPerson, updateIdenti
           ), contributions AS (
             DELETE FROM reading_contributions WHERE organization_id=$1 AND actor_id=$2
             AND (SELECT preferences->>'readingSignals' FROM updated)='false'
+          ), searches AS (
+            DELETE FROM reader_searches WHERE organization_id=$1 AND actor_id=$2
+            AND (SELECT preferences->>'readingSignals' FROM updated)='false'
           ) SELECT preferences FROM updated`,
             [p.organization.id, p.actor.id, JSON.stringify(normalized)],
           )

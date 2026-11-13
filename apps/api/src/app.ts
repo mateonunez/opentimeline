@@ -383,9 +383,12 @@ export async function buildApp(
                       (request.method === 'PUT' && route === '/asks/jobs')
                     ? 'respond'
                     : (request.method === 'DELETE' &&
-                          ['/saved-searches/:id', '/spaces/:id/members/:actorId', '/spaces/:id/pins/:eventId'].includes(
-                            route,
-                          )) ||
+                          [
+                            '/saved-searches/:id',
+                            '/reading/searches',
+                            '/spaces/:id/members/:actorId',
+                            '/spaces/:id/pins/:eventId',
+                          ].includes(route)) ||
                         (request.method === 'POST' && route === '/spaces') ||
                         (request.method === 'PATCH' && route === '/spaces/:id') ||
                         (request.method === 'PUT' &&
@@ -473,6 +476,9 @@ export async function buildApp(
       api.post<{ Body: CardActivity }>('/reading/cards', { schema: { body: CardActivityInput } }, async (r, s) =>
         send(r, s, await api.timeline.recordCardActivity(r.principal, r.body)),
       )
+      // A person's own recent search words (ADR 0080): what tunes their For you, to see and to clear.
+      api.get('/reading/searches', async (r, s) => send(r, s, await api.timeline.recentSearches(r.principal)))
+      api.delete('/reading/searches', async (r, s) => send(r, s, await api.timeline.clearRecentSearches(r.principal)))
       api.get('/saved-searches', async (r, s) => send(r, s, await api.timeline.savedSearches(r.principal)))
       api.put<{ Params: { id: string }; Body: SavedSearchWrite }>(
         '/saved-searches/:id',

@@ -13,7 +13,7 @@ import type {
   SearchInput,
   TimelineEvent,
 } from './schema.ts'
-import { textTitle, validSequence } from './schema.ts'
+import { readerSearches, textTitle, validSequence } from './schema.ts'
 import { visible as inSpace, inTimeline } from './service-core.ts'
 import { resolveSpace } from './spaces.ts'
 import { trackRecords } from './track-record.ts'
@@ -358,8 +358,10 @@ export function createReading(
         // The filters without the words: the semantic lane searches the same scope by meaning.
         const scope = where
         let semantic = ''
+        let queryVector: number[] | null = null
         if (hybrid) {
           const [vector] = await embedder!.embed([q], 'query')
+          queryVector = vector
           values.push(vector, embedder!.model)
           semantic = `SELECT e.id,e.sequence,e.conversation_id,${similaritySql(await vectorSchema(pool), 'x.embedding', `$${values.length - 1}::real[]`)} AS sim
             FROM events e JOIN memberships viewer ON viewer.organization_id=e.organization_id AND viewer.actor_id=$2 AND viewer.active
@@ -445,6 +447,21 @@ export function createReading(
               Number(!rows.rowCount),
             ],
           )
+        // A person's own search words tune their own For you (ADR 0080). Never an agent's, a search inside one story
+        // or inside a private space; the shared membership lock lets "reading off" wait and delete what this stores.
+        if (q && !query.cursor && p.actor.kind === 'human' && !conversation && space?.visibility !== 'private') {
+          await pool.query(
+            `WITH kept AS (INSERT INTO reader_searches(organization_id,actor_id,query,model,embedding)
+               SELECT $1,$2,$3,$4,$5 FROM memberships m WHERE m.organization_id=$1 AND m.actor_id=$2 AND m.active
+               AND COALESCE((m.preferences->>'readingSignals')::boolean,true) FOR SHARE OF m
+               ON CONFLICT (organization_id,actor_id,query) DO UPDATE SET searched_at=now(),
+               model=COALESCE(excluded.model,reader_searches.model),embedding=COALESCE(excluded.embedding,reader_searches.embedding))
+             DELETE FROM reader_searches WHERE organization_id=$1 AND actor_id=$2 AND (searched_at<now()-interval '${readerSearches.days} days'
+               OR searched_at<(SELECT searched_at FROM reader_searches WHERE organization_id=$1 AND actor_id=$2
+                 ORDER BY searched_at DESC OFFSET ${readerSearches.limit - 1} LIMIT 1))`,
+            [p.organization.id, p.actor.id, q.toLowerCase(), queryVector && embedder!.model, queryVector],
+          )
+        }
         // Every word matched: nothing to report. Otherwise which relaxation, or meaning alone, answered.
         const reported = !lexical ? ('meaning' as const) : mode === 'all' ? undefined : mode
         const page = rows.rows.slice(0, limit),

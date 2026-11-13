@@ -57,6 +57,7 @@ import {
 import { createSignals } from './signals.ts'
 import { createSpaces, resolveSpace, spaceMatch } from './spaces.ts'
 import { createStoryStatus } from './story-status.ts'
+import { createToday } from './today.ts'
 import { trackRecords } from './track-record.ts'
 import { createUploads } from './uploads.ts'
 
@@ -71,6 +72,7 @@ export {
   retireIdleAgents,
   revokeIdleAgents,
 } from './service-core.ts'
+export { projectNames, projectOf, todayPolicy } from './today.ts'
 export { rootBudget, trackRecords } from './track-record.ts'
 
 function publicationHash(input: Publish, assetHashes?: Map<string, string>) {
@@ -391,6 +393,7 @@ export function createService(
     ...createFeaturePreviews(pool),
     ...createRelevance(pool),
     ...createEngagement(transaction),
+    ...createToday(pool),
     ...signalStore,
     ...createRefs(pool, getManyRaw, signalStore.signals),
     ...createArtifacts(pool, transaction, blobs),

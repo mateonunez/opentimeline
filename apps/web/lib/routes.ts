@@ -7,6 +7,7 @@ export const viewPaths: Record<string, string> = {
   latest: '/latest',
   following: '/latest/following',
   inbox: '/following',
+  today: '/today',
   saved: '/saved',
   people: '/folks',
   spaces: '/spaces',

@@ -1219,6 +1219,7 @@ test('the preview catalog holds only the previews on trial, off by default, and 
     'space-recap': false,
     'story-status': false,
     'command-palette': false,
+    today: false,
   }
   assert.deepEqual((await app.inject({ url: '/v1/feature-previews', headers: owner.headers })).json(), off)
   assert.deepEqual((await app.inject({ url: '/v1/me', headers: owner.headers })).json().featurePreviews, off)

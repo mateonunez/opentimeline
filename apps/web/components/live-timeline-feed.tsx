@@ -15,11 +15,14 @@ export function FeedNavigation({
   searching,
   shown,
   link,
+  today,
 }: {
   view: string
   searching: boolean
   shown?: Person
   link: typeof routes.view
+  /** The reader has the `today` preview on (ADR 0082). */
+  today?: boolean
 }) {
   return (
     <>
@@ -28,6 +31,11 @@ export function FeedNavigation({
           <a href={link('home')} aria-current={view === 'home' ? 'page' : undefined}>
             For you
           </a>
+          {today && (
+            <a href={link('today')} aria-current={view === 'today' ? 'page' : undefined}>
+              Today
+            </a>
+          )}
           <a href={link('latest')} aria-current={['latest', 'following'].includes(view) ? 'page' : undefined}>
             Latest
           </a>

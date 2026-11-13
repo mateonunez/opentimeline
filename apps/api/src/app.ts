@@ -476,6 +476,8 @@ export async function buildApp(
       api.post<{ Body: CardActivity }>('/reading/cards', { schema: { body: CardActivityInput } }, async (r, s) =>
         send(r, s, await api.timeline.recordCardActivity(r.principal, r.body)),
       )
+      // Today (ADR 0082): what changed since the caller last read, grouped by project or space.
+      api.get('/today', async (r, s) => send(r, s, await api.timeline.today(r.principal)))
       // A person's own recent search words (ADR 0080): what tunes their For you, to see and to clear.
       api.get('/reading/searches', async (r, s) => send(r, s, await api.timeline.recentSearches(r.principal)))
       api.delete('/reading/searches', async (r, s) => send(r, s, await api.timeline.clearRecentSearches(r.principal)))

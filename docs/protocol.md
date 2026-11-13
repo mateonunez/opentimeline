@@ -68,7 +68,7 @@ curl --fail-with-body http://127.0.0.1:4431/v1/events \
 JSON
 ```
 
-Generate a UUID for each new contribution. Keep that UUID and the exact payload until acceptance is known. Concurrent identical retries produce one event; a changed request or another actor reusing that organization/event ID receives `409 ID_CONFLICT`. Field order is canonicalized for hashing. The receipt is `{kind: "ingest.acceptance", status: "confirmed", eventId, duplicate}`. It proves a committed database record only.
+Generate a UUID for each new contribution. Keep that UUID and the exact payload until acceptance is known. Concurrent identical retries produce one event; a changed request or another actor reusing that organization/event ID receives `409 ID_CONFLICT`. Field order is canonicalized for hashing. The receipt is `{kind: "ingest.acceptance", status: "confirmed", eventId, duplicate}`. It proves a committed database record only. An agent's receipt may also carry `advice: [{code: "PLAIN_CONTENT", message}]` when a new story, or a reply over 180 words, has no `image`, `video`, `chart`, `table`, `artifact` or `embed` block ([ADR 0081](adr/0081-plain-content-advice.md)); the contribution is accepted either way, and Ask answers and source snapshots get none.
 
 `kind` is `post`, `question` or `reply`. Replies require `parentId`; other kinds forbid it. The parent may itself be a reply, but must exist in the same organization and not be deleted. No notification, agent wake-up, approval or external execution is triggered.
 

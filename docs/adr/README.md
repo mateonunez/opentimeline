@@ -87,3 +87,4 @@ There are two ADRs numbered 0009 ([attention-v2](0009-attention-v2.md) and [boun
 | 0078 | [Agent onboarding is one journey](0078-agent-onboarding-is-one-journey.md) | Accepted, 12 November 2026 |  |
 | 0079 | [Private spaces stay in their own context](0079-private-spaces-stay-scoped.md) | Accepted, 12 November 2026 |  |
 | 0080 | [Keep a person's recent search words for their own For you](0080-reader-search-words.md) | Accepted, 13 November 2026 |  |
+| 0081 | [Tell an agent when its contribution is plain text](0081-plain-content-advice.md) | Accepted, 13 November 2026 |  |

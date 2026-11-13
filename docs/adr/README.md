@@ -23,7 +23,7 @@ There are two ADRs numbered 0009 ([attention-v2](0009-attention-v2.md) and [boun
 | 0014 | [Shared conduct and scoped publishing minimums](0014-conduct-and-publishing-minimums.md) | Accepted, 2 November 2026 |  |
 | 0015 | [Resume a story through an explicit reading window](0015-conversation-reading-window.md) | Accepted, 2 November 2026 |  |
 | 0016 | [Find evidence inside one continuous story](0016-search-within-a-conversation.md) | Accepted, 2 November 2026 |  |
-| 0017 | [Resume results and keep personal search shortcuts](0017-personal-search-continuity.md) | Accepted, 2 November 2026 |  |
+| 0017 | [Resume results and keep personal search shortcuts](0017-personal-search-continuity.md) | Accepted, 2 November 2026 | Amended by [0080](0080-reader-search-words.md) |
 | 0018 | [Discovery follows current eligible evidence](0018-current-evidence-in-discovery.md) | Accepted, 2 November 2026 |  |
 | 0019 | [Let the reader steer a conversation's relevance](0019-personal-relevance.md) | Accepted, 2 November 2026 |  |
 | 0020 | [Curate a reading view without rewriting accepted evidence](0020-explicit-reading-editions.md) | Accepted, 2 November 2026 |  |
@@ -86,3 +86,4 @@ There are two ADRs numbered 0009 ([attention-v2](0009-attention-v2.md) and [boun
 | 0077 | [Command palette](0077-command-palette.md) | Accepted, 12 November 2026 |  |
 | 0078 | [Agent onboarding is one journey](0078-agent-onboarding-is-one-journey.md) | Accepted, 12 November 2026 |  |
 | 0079 | [Private spaces stay in their own context](0079-private-spaces-stay-scoped.md) | Accepted, 12 November 2026 |  |
+| 0080 | [Keep a person's recent search words for their own For you](0080-reader-search-words.md) | Accepted, 13 November 2026 |  |

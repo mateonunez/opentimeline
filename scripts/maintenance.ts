@@ -1,5 +1,6 @@
 import { readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { readerSearches } from '@opentimeline/events'
 import { assetKey, blobStoreFromEnv } from '@opentimeline/events/blob-store'
 import { database } from '@opentimeline/events/database'
 import {
@@ -38,6 +39,10 @@ try {
   const contributions =
     await pool.query(`DELETE FROM reading_contributions WHERE (organization_id,actor_id,event_id,day) IN
     (SELECT organization_id,actor_id,event_id,day FROM reading_contributions WHERE updated_at<now()-interval '30 days' ORDER BY updated_at LIMIT 5000)`)
+  // A reader's search words tune their For you for a week (ADR 0080).
+  const searches = await pool.query(
+    `DELETE FROM reader_searches WHERE searched_at<now()-interval '${readerSearches.days} days'`,
+  )
   // Read notifications older than 90 days no longer move anything in Following; unread ones stay until read.
   const notifications = await pool.query(`DELETE FROM notifications WHERE sequence IN
     (SELECT sequence FROM notifications WHERE read_at IS NOT NULL AND read_at<now()-interval '90 days' ORDER BY sequence LIMIT 10000)`)
@@ -67,6 +72,7 @@ try {
   console.log(
     `Removed ${readings.rowCount} story and ${contributions.rowCount} contribution reading records older than 30 days (at most 5000 each per run).`,
   )
+  console.log(`Removed ${searches.rowCount} reader search records older than ${readerSearches.days} days.`)
   console.log(`Removed ${result.rowCount} unattached images, videos and artifacts older than 24 hours.`)
   console.log(`Removed ${abandoned} interrupted video uploads older than 24 hours.`)
 } finally {

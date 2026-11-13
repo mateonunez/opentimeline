@@ -18,7 +18,7 @@ import { trackRecords } from './track-record.ts'
 // The eligibility seam is server-owned. Policy inputs never confer access; a private space's story exists only for
 // its members (ADR 0073), so every candidate and interest passes `visible` for the joined viewer. Activity facts count
 // inside candidate conversations, already visible, whose contributions all share their story's space: they skip it.
-const eligible = (
+export const eligible = (
   alias: string,
   spaceChecked = false,
   scoped = false,

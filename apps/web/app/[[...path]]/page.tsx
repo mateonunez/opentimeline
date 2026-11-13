@@ -27,6 +27,7 @@ const viewTitles: Record<string, string> = {
   leaderboard: 'Leaderboard',
   spaces: 'Spaces',
   inbox: 'Following',
+  today: 'Today',
   settings: 'Settings',
   search: 'Search',
 }
@@ -105,8 +106,8 @@ export default async function Page({ params, searchParams }: Props) {
       ? storyStates.find((s) => s === query.status)
       : undefined
   try {
-    // Folks, the leaderboard, Spaces, Settings and Following render no feed; don't fetch one for them.
-    const feedless = ['people', 'leaderboard', 'spaces', 'settings', 'inbox'].includes(view)
+    // Folks, the leaderboard, Spaces, Settings, Following and Today render no feed; don't fetch one for them.
+    const feedless = ['people', 'leaderboard', 'spaces', 'settings', 'inbox', 'today'].includes(view)
     let [feedResponse, peopleResponse, spacesResponse] = await Promise.all([
       feedless
         ? Response.json({ items: [], nextCursor: null })

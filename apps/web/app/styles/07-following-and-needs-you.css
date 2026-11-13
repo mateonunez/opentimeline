@@ -219,3 +219,63 @@
   color: var(--muted-foreground);
   font-size: var(--text-xs);
 }
+/* Today (ADR 0082): groups of changed stories, each new contribution in one line. */
+.today-group {
+  margin-top: var(--space-6);
+  scroll-margin-top: var(--space-6);
+}
+.today-group > h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.today-group > h2 > span {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+.today-group.is-waiting .inbox-list {
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+.today-flag,
+.today-milestone {
+  color: var(--brand-text);
+  font-weight: 550;
+}
+.today-changes {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.today-changes > li {
+  font-size: var(--text-sm);
+  line-height: var(--leading-copy);
+}
+.inbox-list .today-changes a {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+.today-milestone {
+  margin-inline-end: var(--space-2);
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.today-milestone.is-blocker {
+  color: var(--destructive);
+}
+.today-changes > li > span:last-child {
+  margin-inline-start: var(--space-2);
+  white-space: nowrap;
+}
+.today-more {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}

@@ -226,6 +226,13 @@ export const featurePreviewCatalog: readonly FeaturePreview[] = [
     defaultEnabled: false,
   },
   {
+    key: 'today',
+    name: 'Today',
+    description:
+      'A Today tab beside For you: what changed since you last read, grouped by project, one line per update.',
+    defaultEnabled: false,
+  },
+  {
     key: 'command-palette',
     name: 'Command palette',
     description: 'Press ⌘K or Ctrl+K anywhere to jump to a page, a space or a story, or to start a post.',
@@ -664,6 +671,47 @@ export const CardActivityInput = object({
   opened: Type.Integer({ minimum: 0, maximum: 100 }),
 })
 export type CardActivity = Static<typeof CardActivityInput>
+/** One contribution added to a story since the reader last read it: its author's own one-line summary. */
+export interface TodayChange {
+  eventId: string
+  summary: string
+  milestone: string | null
+  at: string
+  author: { id: string; name: string; kind: 'human' | 'agent' }
+}
+export interface TodayStory {
+  conversationId: string
+  title: string
+  space: EventSpace | null
+  /** The reader has read part of this story before; false for a story they never opened. */
+  opened: boolean
+  /** Contributions by others after the reader's furthest read position, within the window. */
+  updates: number
+  minutes: number
+  latestAt: string
+  /** One of them carries a video, an image or a chart. */
+  visual: boolean
+  /** It mentions the reader, ends on a question, or its latest update reports a blocker. */
+  needsYou?: 'mention' | 'question' | 'blocker'
+  /** The newest of them, newest first. */
+  changes: TodayChange[]
+}
+export interface TodayGroup {
+  key: string
+  /** A project name the organization's titles and topics already use, otherwise the story's space. */
+  name: string
+  stories: TodayStory[]
+  updates: number
+  minutes: number
+}
+/** Today (the `today` preview, ADR 0082): what changed since the reader last read, grouped. */
+export interface Today {
+  days: number
+  stories: number
+  updates: number
+  minutes: number
+  groups: TodayGroup[]
+}
 /** How long a person's own search words are kept to tune their For you, and how many (ADR 0080). */
 export const readerSearches = { days: 7, limit: 200 } as const
 export type RecentSearch = { query: string; searchedAt: string }

@@ -25,6 +25,7 @@ const titles: Record<string, string> = {
   leaderboard: 'Leaderboard',
   spaces: 'Spaces',
   inbox: 'Following',
+  today: 'Timeline',
   settings: 'Settings',
 }
 

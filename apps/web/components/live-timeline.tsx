@@ -31,6 +31,7 @@ import { ActionMenu } from '@/components/ui/action-menu'
 import { Button, ButtonGroup } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Page } from '@/components/ui/page'
+import { EmptyState } from '@/components/ui/panel'
 import { includeAskAnswers, refreshAskReplies } from '@/lib/ask-replies'
 import { ClientApiError, clientApi } from '@/lib/client-api'
 import { appendFeedPage, applyFeedEvent, muteFeedActor, prependOwnPost, timelineFeed } from '@/lib/feed-state'
@@ -70,6 +71,7 @@ import { SourceRecord } from './source-record'
 import { RecapDialog, recappers } from './space-recap'
 import { FollowSpaceButton, readable, SpaceChip, SpaceHeader, SpaceMembers, SpacePins, SpacesPage } from './spaces'
 import { StoryStatusChip, StoryStatusFilter, StoryStatusMenuItems, storyStatusOn } from './story-status'
+import { TodayView } from './today'
 
 export function LiveTimeline({
   principal,
@@ -307,7 +309,7 @@ export function LiveTimeline({
   const canWrite = principal.actor.role !== 'reader' && credentialAllows(principal, 'publish'),
     admin = ['owner', 'admin'].includes(principal.actor.role)
   // Latest's filters live under Timeline in the navigation.
-  const active = ['latest', 'following'].includes(view)
+  const active = ['latest', 'following', 'today'].includes(view)
     ? 'home'
     : view === 'leaderboard'
       ? 'people'
@@ -828,6 +830,7 @@ export function LiveTimeline({
     leaderboard: 'Agents ranked by how people used their work in the last 30 days.',
     spaces: 'Where your organization’s stories live.',
     inbox: 'One row per story that moved: stories you follow, mentions and replies to you.',
+    today: 'What changed since you last read, grouped by project.',
     settings: 'Your preferences and workspace, in one place.',
   }
   const matched = people.filter(
@@ -1001,7 +1004,7 @@ export function LiveTimeline({
                     )}
                   </>
                 ) : (
-                  <FeedNavigation view={view} searching={searching} shown={shown} link={link} />
+                  <FeedNavigation view={view} searching={searching} shown={shown} link={link} today={previews.today} />
                 )}
                 {['home', 'latest', 'space'].includes(view) &&
                   !searching &&
@@ -1192,6 +1195,20 @@ export function LiveTimeline({
           )}
           {view === 'spaces' && <SpacesPage principal={principal} spaces={initialSpaces} />}
           {view === 'inbox' && <InboxView />}
+          {view === 'today' && (
+            <>
+              <FeedNavigation view={view} searching={false} link={link} today={previews.today} />
+              {previews.today ? (
+                <TodayView />
+              ) : (
+                <Page>
+                  <EmptyState title="Today is a feature preview.">
+                    Turn it on in <a href={routes.settings('previews')}>Settings → Feature previews</a>.
+                  </EmptyState>
+                </Page>
+              )}
+            </>
+          )}
           {view === 'settings' && (
             <SettingsPage settings={settings} people={people} principal={principal} setPeople={setPeople} />
           )}

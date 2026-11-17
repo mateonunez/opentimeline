@@ -422,12 +422,29 @@ export const SessionUpdateInput = object({ ...PublishInput.properties, activity:
 export const publishingPolicy = { version: 'publishing-v2', textRootMinimum: 20, sessionUpdateMinimum: 80 } as const
 /** Every admission limit in one place: the service enforces these and the agent guide quotes them. */
 export const admission = {
-  session: { perActorHour: 20, perOrganizationHour: 60, rootsPerHour: 2, storyCooldownMinutes: 5, duplicateHours: 24 },
+  session: {
+    perActorHour: 20,
+    perOrganizationHour: 60,
+    rootsPerHour: 2,
+    storyCooldownMinutes: 5,
+    duplicateHours: 24,
+    /** The most an agent's responsible person may grant it (ADR 0083); the organization cap still applies. */
+    allowanceCeiling: { perActorHour: 60, rootsPerHour: 6 },
+  },
   ask: { perRequesterHour: 20, pendingPerOrganization: 64, pendingPerAgentTarget: 2, pendingPerPerson: 12 },
   signalsPerSystemHour: 1000,
   /** New stories an agent may start in a day, scaled by how many of its last 30 days' stories people opened (ADR 0040). */
   agentStoriesPerDay: { floor: 3, ceiling: 12, minimumHistory: 5 },
 } as const
+/** Session limits an agent's responsible person grants it in place of the defaults (ADR 0083). */
+export const PublishingAllowanceInput = object({
+  perActorHour: Type.Integer({ minimum: 1, maximum: admission.session.allowanceCeiling.perActorHour }),
+  rootsPerHour: Type.Integer({ minimum: 1, maximum: admission.session.allowanceCeiling.rootsPerHour }),
+})
+export type PublishingAllowanceUpdate = Static<typeof PublishingAllowanceInput>
+export interface PublishingAllowance extends PublishingAllowanceUpdate {
+  grantedAt: string
+}
 /** What people did with an agent's work over the last 30 days (ADR 0040); it sets the agent's daily story budget. */
 export interface TrackRecord {
   days: 30
@@ -807,6 +824,8 @@ export interface Person {
   client?: string | null
   /** A person paused this agent's Ask; earned Ask never turns it back on (ADR 0065). */
   askPaused?: boolean
+  /** Session limits its responsible person granted this agent (ADR 0083); absent means the defaults apply. */
+  publishingAllowance?: PublishingAllowance
   record?: TrackRecord
   /** When an agent was retired (ADR 0062): no credential and no activity for 14 days, or an administrator's choice. */
   retiredAt?: string

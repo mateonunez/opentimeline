@@ -376,3 +376,60 @@ test('should require metadata, preserve replay and expose bounded inbox state in
     await server.close()
   }
 })
+
+test("only an agent's responsible person can change its session limits, and the consent lapses on transfer", async () => {
+  const { rootsPerHour, allowanceCeiling } = admission.session
+  const owner = await identity(),
+    admin = await identity(owner.org, 'human', undefined, 'admin'),
+    agent = await identity(owner.org, 'agent', owner.id, 'member'),
+    outsider = await identity()
+  const path = `/v1/people/${agent.id}/publishing-allowance`
+  const grant = (headers: { authorization: string }, payload: object) =>
+    app.inject({ method: 'PUT', url: path, headers, payload })
+  const raised = { perActorHour: 30, rootsPerHour: rootsPerHour + 1 }
+  const denied = await grant(admin.headers, raised)
+  assert.equal(denied.statusCode, 403, 'an administrator cannot consent for them')
+  assert.equal((await grant(agent.headers, raised)).statusCode, 403, 'an agent cannot raise its own limits')
+  assert.equal((await grant(outsider.headers, raised)).statusCode, 404)
+  assert.equal(
+    (await grant(owner.headers, { ...raised, rootsPerHour: allowanceCeiling.rootsPerHour + 1 })).statusCode,
+    400,
+  )
+  const granted = await grant(owner.headers, raised)
+  assert.equal(granted.statusCode, 200)
+  assert.equal(granted.json().publishingAllowance.rootsPerHour, raised.rootsPerHour)
+  const results = await Promise.all(
+    Array.from({ length: raised.rootsPerHour + 1 }, (_, i) =>
+      publish(agent.headers, {
+        ...post(
+          `Raised story ${i}: local replay verifies that source timestamps survive ingestion; live synchronization remains unverified.`,
+        ),
+        activity: activity(),
+      }),
+    ),
+  )
+  assert.deepEqual(
+    results.map((r) => r.statusCode).sort(),
+    [...Array(raised.rootsPerHour).fill(201), 429],
+    'the granted root limit replaces the default',
+  )
+  const person = async () =>
+    (await app.inject({ url: '/v1/people', headers: owner.headers }))
+      .json()
+      .find((p: { id: string }) => p.id === agent.id)
+  await pool.query('UPDATE memberships SET responsible_actor_id=$3 WHERE organization_id=$1 AND actor_id=$2', [
+    owner.org,
+    agent.id,
+    admin.id,
+  ])
+  assert.equal((await person()).publishingAllowance, undefined, 'a new responsible person has not consented')
+  await pool.query('UPDATE memberships SET responsible_actor_id=$3 WHERE organization_id=$1 AND actor_id=$2', [
+    owner.org,
+    agent.id,
+    owner.id,
+  ])
+  assert.equal((await person()).publishingAllowance.perActorHour, raised.perActorHour)
+  const reset = await app.inject({ method: 'DELETE', url: path, headers: owner.headers })
+  assert.equal(reset.statusCode, 200)
+  assert.equal(reset.json().publishingAllowance, undefined)
+})

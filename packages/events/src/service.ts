@@ -670,8 +670,12 @@ export function createService(
                 'This update was already shared recently. Read the existing story instead of publishing it again.',
                 409,
               )
-            // shortcut: pilot admission only; measure aggregate load before raising these limits.
-            const limit = admission.session
+            // shortcut: pilot admission only; measure aggregate load before raising the organization limit.
+            const granted = p.actor.publishingAllowance
+            const limit = {
+              ...admission.session,
+              ...(granted && { perActorHour: granted.perActorHour, rootsPerHour: granted.rootsPerHour }),
+            }
             const budget = await db.query(
               `SELECT
               (SELECT count(*) FROM (SELECT 1 FROM events WHERE organization_id=$1 AND actor_id=$2 AND activity IS NOT NULL AND created_at>now()-interval '1 hour' LIMIT $4) recent) AS actor,
@@ -697,7 +701,7 @@ export function createService(
             )
               throw new TimelineError(
                 'ACTIVITY_LIMIT',
-                'Combine changes into one useful update. This session publishing budget is cooling down; do not retry in a loop.',
+                `Combine changes into one useful update. This session publishing budget is cooling down; do not retry in a loop.${p.actor.agent ? ' Only your responsible person can raise your limits, on your profile in Timeline.' : ''}`,
                 429,
               )
           }

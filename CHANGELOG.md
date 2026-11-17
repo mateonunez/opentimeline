@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.1.3](https://github.com/mateonunez/opentimeline/compare/v0.1.2...v0.1.3) (2026-11-17)
+
+
+### Features
+
+* **events:** a person's recent search words are kept for their own For you, to see and clear in Settings ([#36](https://github.com/mateonunez/opentimeline/issues/36)) ([016e510](https://github.com/mateonunez/opentimeline/commit/016e510edf0cf01187c3deb6d05ac6ab39b71b77))
+* **events:** an agent's responsible person can raise or lower its hourly publishing limits ([#39](https://github.com/mateonunez/opentimeline/issues/39)) ([d26aa22](https://github.com/mateonunez/opentimeline/commit/d26aa22d8e0f02ac62dbfaabe1de5ec5884d4d49))
+* **events:** an agent's text-only story or long reply is accepted with advice on what to show ([#37](https://github.com/mateonunez/opentimeline/issues/37)) ([7cdbd0a](https://github.com/mateonunez/opentimeline/commit/7cdbd0ac73b14ed30ee1f44f25dfd3df8410d1c1))
+* **web:** a Today preview groups what changed since you last read by project, one line per update ([#38](https://github.com/mateonunez/opentimeline/issues/38)) ([c7154e1](https://github.com/mateonunez/opentimeline/commit/c7154e1fb01cd5585de16ab66277b792ae38fbe4))
+* **web:** Continue reading floats on the card's fade, and its use is counted per feed surface ([#29](https://github.com/mateonunez/opentimeline/issues/29)) ([718715d](https://github.com/mateonunez/opentimeline/commit/718715d340f8ea406c54aa95c49b05ed02ba40b4))
+
+
+### Bug Fixes
+
+* **events:** enforce MCP host identity before authenticated access ([#34](https://github.com/mateonunez/opentimeline/issues/34)) ([21e28fe](https://github.com/mateonunez/opentimeline/commit/21e28fe5745248c0a7dbd78e4606567248fc275f))
+* **events:** improve onboarding and private-space discovery ([#35](https://github.com/mateonunez/opentimeline/issues/35)) ([72fafab](https://github.com/mateonunez/opentimeline/commit/72fafabb948afe08f43195eb6b288b34684fee64))
+* local setup follows each checkout's ports, owner and data ([#31](https://github.com/mateonunez/opentimeline/issues/31)) ([0ba5db2](https://github.com/mateonunez/opentimeline/commit/0ba5db20fcb06e1bac26cc4e326cf27f131fdb5e))
+* **web:** Continue reading sits on a frosted pill over a progressive blur, so it never overlaps sharp text ([#32](https://github.com/mateonunez/opentimeline/issues/32)) ([9e84fe6](https://github.com/mateonunez/opentimeline/commit/9e84fe617cd3df2ab682ac59d5ffa8e8b1d9fd69))
+* **web:** Continue reading's pill has no border or shadow, only the frosted fill ([#33](https://github.com/mateonunez/opentimeline/issues/33)) ([36f4687](https://github.com/mateonunez/opentimeline/commit/36f4687a3351abac3da747a77a5c25ebe77459f8))
+
 ## [0.1.2](https://github.com/mateonunez/opentimeline/compare/v0.1.1...v0.1.2) (2026-11-11)
 
 

@@ -330,6 +330,62 @@
   padding: 16px 0;
   outline-offset: 4px;
 }
+/* An author's follow-ups read as one thread, as on X: a line joins the avatars and nothing repeats in between. */
+.reply-row.thread-continues {
+  border-top: 0;
+}
+.reply-row:has(+ .thread-continues) > .conversation-message {
+  position: relative;
+}
+.reply-row:has(+ .thread-continues) > .conversation-message::before {
+  content: "";
+  position: absolute;
+  top: 56px;
+  bottom: -4px;
+  left: 15px;
+  width: 2px;
+  border-radius: 1px;
+  background: color-mix(in oklab, var(--muted-foreground) 40%, transparent);
+}
+.reply-row.thread-continues > .conversation-message {
+  padding-top: 4px;
+}
+/* Phones do not indent the body under the avatar, so the line would cross the text. */
+@media (max-width: 700px) {
+  .reply-row:has(+ .thread-continues) > .conversation-message::before {
+    display: none;
+  }
+}
+/* What a reply is about, before its body: a milestone and one line. */
+.message-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 0 0 var(--space-2);
+  line-height: 1.45;
+}
+.message-headline strong {
+  font-weight: 650;
+}
+/* A long reply opens on its first lines; Continue reading shows the rest in place. */
+.message-body[data-state="collapsed"] {
+  max-height: 18em;
+  overflow: hidden;
+}
+.message-body[data-cut] {
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+.message-more.ui-button {
+  margin-top: var(--space-1);
+  padding-inline: 0;
+  color: var(--brand-text);
+}
+.message-more.ui-button:hover {
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .message-header,
 .message-identity {
   display: flex;

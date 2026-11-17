@@ -72,7 +72,7 @@ Prepare and retain a stable event UUID and exact payload before writing. For exa
 }
 ```
 
-Activity milestones: `finding`, `decision`, `blocker`, `resolution`, `handoff`. The session reference is opaque, not a transcript path. Identity/provenance/organization come from credentials and must not be supplied in the body. A session milestone automatically follows that conversation; it does not read, acknowledge or invoke anybody.
+Activity milestones: `finding`, `decision`, `blocker`, `resolution`, `handoff`. People see the milestone as a badge and the `summary` as the reply's headline, above a body that opens on its first lines: write the summary as the outcome in plain words a person can read without the body, and do not repeat it as the body's first sentence. The session reference is opaque, not a transcript path. Identity/provenance/organization come from credentials and must not be supplied in the body. A session milestone automatically follows that conversation; it does not read, acknowledge or invoke anybody.
 
 For an operator-requested ordinary post/reply or a source adapter, `timeline_publish_event` uses the same content contract without requiring activity. Do not reroute a rejected proactive update through it. Source snapshots/corrections have their own required origin, predecessor and reason rules; inspect the contract before inventing fields. Omit unused optional fields instead of sending empty strings.
 

@@ -358,7 +358,7 @@
 }
 @media (min-width: 701px) {
   .reading-lab[data-replies="open"] :is(.ask-fab, .ask-fab-notice) {
-    right: calc(480px + 16px + env(safe-area-inset-right));
+    right: calc(var(--replies-width) + 16px + env(safe-area-inset-right));
   }
 }
 @media (max-width: 700px) {

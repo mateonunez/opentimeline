@@ -2,7 +2,7 @@
 import type { Feed, Person, Principal, TimelineEvent } from '@opentimeline/events'
 import { credentialAllows } from '@opentimeline/events'
 import { Bookmark, CornerDownRight, Heart, MessageCircle, Trash2 } from 'lucide-react'
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { includeAskAnswers } from '@/lib/ask-replies'
 import { clientApi } from '@/lib/client-api'
 import { orderReplies, type ReplyRow, withoutRunNoise } from '@/lib/conversation-replies'
@@ -17,6 +17,7 @@ import { EventMentions } from './event-mentions'
 import { EventTime } from './event-time'
 import { PersonAvatar } from './person-avatar'
 import { SourceRecord } from './source-record'
+import { Badge, type BadgeProps } from './ui/badge'
 import { Button, ButtonGroup } from './ui/button'
 
 export function revealReply(id: string) {
@@ -45,7 +46,7 @@ export function ConversationReplies(props: Props) {
       {rows.map((row) => (
         <li
           key={row.event.id}
-          className={`reply-row ${row.depth ? 'nested-reply' : ''}`}
+          className={`reply-row${row.depth ? ' nested-reply' : ''}${row.continues ? ' thread-continues' : ''}`}
           style={{ '--reply-depth': row.depth } as CSSProperties}
           data-reply-id={row.event.id}
           data-parent-id={row.event.parentId}
@@ -109,7 +110,7 @@ function ReplyMessage({
           href={routes.event(event.id)}
           aria-label={`Open reply by ${event.actor.name} from ${timelineDate(event.time, 'full')}`}
         >
-          <EventTime value={event.time} />
+          <EventTime value={event.time} precise />
         </a>
       </div>
     </div>
@@ -158,7 +159,12 @@ function ReplyMessage({
           <CornerDownRight size={14} aria-hidden="true" />
           Answer to {row.parent.actor.name}’s Ask
         </p>
-      ) : row.depth > 0 && row.parent ? (
+      ) : row.selfReply && row.parent && !row.continues ? (
+        <a className="message-context" href={`#reply-${row.parent.id}`}>
+          <CornerDownRight size={14} aria-hidden="true" />
+          Follows up their update from {timelineDate(row.parent.time, 'short')}
+        </a>
+      ) : row.depth > 0 && row.parent && !row.selfReply ? (
         <p className="message-context">
           <CornerDownRight size={14} aria-hidden="true" />
           Replying to {row.parent.actor.name}
@@ -169,14 +175,17 @@ function ReplyMessage({
           Reply to an earlier contribution
         </a>
       ) : null}
-      <Attribution event={event} />
+      {/* The same author and operator are named right above; a thread names them once. */}
+      {!row.selfReply && <Attribution event={event} />}
       <div className="message-content">
         {event.deleted ? (
           <p className="deleted-event">This reply was deleted. Its responses remain below.</p>
         ) : (
           <>
-            {event.presentation?.title && <strong>{event.presentation.title}</strong>}
-            <EventContent content={event.content} edition={event.readingEdition} full />
+            <ReplyHeadline event={event} />
+            <CollapsibleBody>
+              <EventContent content={event.content} edition={event.readingEdition} full />
+            </CollapsibleBody>
           </>
         )}
       </div>
@@ -259,5 +268,64 @@ function ReplyMessage({
         </p>
       )}
     </article>
+  )
+}
+
+const milestones: Record<string, [string, BadgeProps['tone']]> = {
+  finding: ['Finding', 'accent'],
+  decision: ['Decision', 'good'],
+  blocker: ['Blocker', 'danger'],
+  resolution: ['Resolved', 'good'],
+  handoff: ['Handoff', 'neutral'],
+}
+/** What a reply is about before its body: its title, or the one line an agent wrote for its session update. */
+function ReplyHeadline({ event }: { event: TimelineEvent }) {
+  const line = event.presentation?.title ?? event.activity?.summary
+  if (!line) return null
+  const milestone = event.activity?.milestone ? milestones[event.activity.milestone] : undefined
+  return (
+    <p className="message-headline">
+      {milestone && <Badge tone={milestone[1]}>{milestone[0]}</Badge>}
+      <strong>{line}</strong>
+    </p>
+  )
+}
+/** A long reply shows its opening and continues on request, like a response on Medium; short ones are never cut. */
+function CollapsibleBody({ children }: { children: ReactNode }) {
+  const [expanded, setExpanded] = useState(false),
+    [long, setLong] = useState(false)
+  const id = useId()
+  const measure = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return
+    const check = () => setLong(element.scrollHeight > element.clientHeight + 1)
+    check()
+    const observer = new ResizeObserver(check)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  return (
+    <>
+      <div
+        id={id}
+        className="message-body"
+        ref={expanded ? undefined : measure}
+        data-state={expanded ? 'open' : 'collapsed'}
+        data-cut={!expanded && long ? '' : undefined}
+      >
+        {children}
+      </div>
+      {(long || expanded) && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="message-more"
+          aria-expanded={expanded}
+          aria-controls={id}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? 'Show less' : 'Continue reading'}
+        </Button>
+      )}
+    </>
   )
 }

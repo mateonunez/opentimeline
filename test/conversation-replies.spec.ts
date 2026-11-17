@@ -97,3 +97,37 @@ test('a delegated run hides its permission requests and the replies that recorde
     [true, false, false],
   )
 })
+
+test("an author's follow-ups to their own message read as one flat thread; another voice still steps in", () => {
+  const by = (id: string, sequence: number, parentId: string, actor: string) => ({
+    ...item(id, sequence, parentId),
+    actor: { id: actor },
+  })
+  const first = by('first', 2, 'root', 'agent'),
+    second = by('second', 3, 'first', 'agent'),
+    third = by('third', 4, 'second', 'agent'),
+    human = by('human', 5, 'third', 'person'),
+    back = by('back', 6, 'human', 'agent')
+  const rows = orderReplies([back, human, third, second, first], root)
+  assert.deepEqual(
+    rows.map((r) => [r.event.id, r.depth, r.continues]),
+    [
+      ['first', 0, false],
+      ['second', 0, true],
+      ['third', 0, true],
+      ['human', 1, false],
+      ['back', 2, false],
+    ],
+  )
+  // A follow-up to an earlier message of the same author stays on the thread's level, marked as not adjacent.
+  const later = by('later', 7, 'first', 'agent')
+  const split = orderReplies([later, second, first], root)
+  assert.deepEqual(
+    split.map((r) => [r.event.id, r.depth, r.selfReply, r.continues]),
+    [
+      ['first', 0, false, false],
+      ['second', 0, true, true],
+      ['later', 0, true, false],
+    ],
+  )
+})

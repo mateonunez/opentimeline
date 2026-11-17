@@ -1,12 +1,18 @@
 import type { TimelineEvent } from '@opentimeline/events'
 
-type Message = Pick<TimelineEvent, 'id' | 'parentId' | 'sequence' | 'ask' | 'conversationId'>
+type Message = Pick<TimelineEvent, 'id' | 'parentId' | 'sequence' | 'ask' | 'conversationId'> & {
+  actor?: { id: string }
+}
 export interface ReplyRow<T> {
   event: T
   parent?: T
   depth: number
   missingParent: boolean
   isAskAnswer: boolean
+  /** The author follows up their own message: drawn at its depth, like a thread on X, instead of stepping in. */
+  selfReply: boolean
+  /** That message is right above, so nothing between them needs repeating. */
+  continues: boolean
 }
 export function orderReplies<T extends Message>(items: T[], context: T): ReplyRow<T>[] {
   const byId = new Map(items.map((e) => [e.id, e]))
@@ -23,7 +29,8 @@ export function orderReplies<T extends Message>(items: T[], context: T): ReplyRo
   const all = [...byId.values()].sort((a, b) => ascending(b, a))
   const roots = all.filter((e) => !e.parentId || !byId.has(e.parentId))
   const visited = new Set<string>(),
-    rows: ReplyRow<T>[] = []
+    rows: ReplyRow<T>[] = [],
+    shownDepth = new Map<string, number>()
   function walk(root: T) {
     const stack = [{ event: root, depth: 0 }]
     while (stack.length) {
@@ -31,14 +38,24 @@ export function orderReplies<T extends Message>(items: T[], context: T): ReplyRo
       if (visited.has(event.id)) continue
       visited.add(event.id)
       const parent = event.parentId === context.id ? context : byId.get(event.parentId ?? '')
+      const isAskAnswer = parent?.ask?.responseId === event.id
+      // Like a thread on X: an author's follow-up to their own message stays at its level instead of stepping in.
+      const selfReply = Boolean(
+        !isAskAnswer && parent && event.actor && parent.actor?.id === event.actor.id && shownDepth.has(parent.id),
+      )
+      const continues = selfReply && rows.at(-1)?.event.id === parent?.id
+      const shown = selfReply && parent ? (shownDepth.get(parent.id) ?? 0) : Math.min(depth, 2)
+      shownDepth.set(event.id, shown)
       rows.push({
         event,
         parent,
-        depth: Math.min(depth, 2),
+        depth: shown,
         missingParent: Boolean(event.parentId && !parent && event.parentId !== context.conversationId),
-        isAskAnswer: parent?.ask?.responseId === event.id,
+        isAskAnswer,
+        selfReply,
+        continues,
       })
-      for (const child of [...(children.get(event.id) ?? [])].reverse()) stack.push({ event: child, depth: depth + 1 })
+      for (const child of [...(children.get(event.id) ?? [])].reverse()) stack.push({ event: child, depth: shown + 1 })
     }
   }
   for (const root of roots) walk(root)

@@ -6,8 +6,10 @@ import {
   ArrowUpRight,
   Bookmark,
   Heart,
+  Maximize2,
   MessageCircle,
   MessagesSquare,
+  Minimize2,
   Pencil,
   Trash2,
   X,
@@ -81,6 +83,19 @@ export function EventPage({
   // The reading face, with replies in a side panel (ADR 0057, standard since ADR 0074).
   const [drawer, setDrawer] = useState(false)
   const drawerTrigger = useRef<HTMLButtonElement>(null)
+  // Long replies and tables need room: the reader can widen the panel over the story, and it stays that way.
+  const [wide, setWide] = useState(false)
+  useEffect(() => {
+    try {
+      setWide(localStorage.getItem('timeline.replies.wide') === '1')
+    } catch {}
+  }, [])
+  function widen(next: boolean) {
+    setWide(next)
+    try {
+      localStorage.setItem('timeline.replies.wide', next ? '1' : '0')
+    } catch {}
+  }
   useEffect(() => {
     // A link to a reply, the replies or the reply box opens the panel it lives in.
     const hash = window.location.hash.slice(1)
@@ -258,6 +273,7 @@ export function EventPage({
         <main
           className="standalone-event reading-view live-feed-column reading-lab"
           data-replies={drawer ? 'open' : 'closed'}
+          data-replies-wide={wide || undefined}
           data-theme={theme}
           onClickCapture={(event) => followContribution(event, returnTo ?? null, resume)}
         >
@@ -490,6 +506,16 @@ export function EventPage({
               <h2 id="replies-title" tabIndex={-1}>
                 {replyCount ? `Replies · ${replyCount}` : 'Replies'}
               </h2>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="reading-drawer-widen"
+                aria-label={wide ? 'Narrow the replies panel' : 'Widen the replies panel'}
+                aria-pressed={wide}
+                onClick={() => widen(!wide)}
+              >
+                {wide ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
+              </Button>
               <Button
                 variant="ghost"
                 size="icon"

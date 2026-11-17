@@ -551,11 +551,18 @@
   font-family: var(--sans);
 }
 /* Replies in a side panel, opened from the story; the story keeps the page. */
+.reading-lab {
+  --replies-width: min(480px, 100vw);
+}
+/* Widened, the panel gives long replies and tables a reading measure; the story stays behind it. */
+.reading-lab[data-replies-wide] {
+  --replies-width: min(880px, 100vw);
+}
 .reading-lab[data-replies] > .reading-replies {
   position: fixed;
   inset: 0 0 0 auto;
   z-index: 40;
-  width: min(480px, 100vw);
+  width: var(--replies-width);
   padding: 0 0 var(--space-10);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -584,6 +591,14 @@
   min-height: 60px;
   background: var(--background);
   border-bottom: 1px solid var(--border);
+}
+.reading-lab .reading-drawer-widen {
+  margin-left: auto;
+}
+@media (max-width: 700px) {
+  .reading-lab .reading-drawer-widen {
+    display: none;
+  }
 }
 .reading-lab .reading-replies-head h2:focus-visible {
   outline: 2px solid var(--ring);

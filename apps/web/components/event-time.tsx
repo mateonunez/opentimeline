@@ -34,10 +34,15 @@ export function useTimelineNow() {
   return useSyncExternalStore(subscribe, snapshot, serverSnapshot)
 }
 
-export function EventTime({ value }: { value: string }) {
+/** `precise` keeps the hour once the relative window ends, for replies read in sequence ("12 Nov, 18:42"). */
+export function EventTime({ value, precise = false }: { value: string; precise?: boolean }) {
   const current = useTimelineNow()
   const exact = timelineDate(value, 'full')
-  const label = current === null ? timelineDate(value, 'date') : relativeTimelineDate(value, current)
+  const relative = current === null ? null : relativeTimelineDate(value, current)
+  const label =
+    precise && (relative === null || relative === timelineDate(value, 'date'))
+      ? timelineDate(value, 'short')
+      : (relative ?? timelineDate(value, 'date'))
   return (
     <time dateTime={value} title={exact}>
       <span aria-hidden="true">{label}</span>

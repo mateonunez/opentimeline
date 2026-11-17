@@ -1,6 +1,6 @@
 'use client'
 import type { Person, Principal, TimelineEvent } from '@opentimeline/events'
-import { credentialAllows } from '@opentimeline/events'
+import { admission, credentialAllows } from '@opentimeline/events'
 import { Check, ChevronRight, MessageCircleQuestion, Pencil } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { canAnswerAsk } from '@/lib/ask-target'
@@ -14,6 +14,7 @@ import { useTimelineNow } from './event-time'
 import { PersonAvatar } from './person-avatar'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
 
 /** Who may pause Ask and enable jobs for an agent: its responsible person or an administrator. */
 export function canManageAgent(principal: Principal, person: Person) {
@@ -261,7 +262,13 @@ export function ProfileRail({
             </dl>
           </section>
         )}
-        {canManageAgent(principal, person) && <AgentControls person={person} onUpdated={onUpdated} />}
+        {canManageAgent(principal, person) && (
+          <AgentControls
+            person={person}
+            responsible={person.agent?.responsible.id === principal.actor.id}
+            onUpdated={onUpdated}
+          />
+        )}
       </aside>
     )
   }
@@ -318,7 +325,15 @@ export function ProfileRail({
 }
 
 /** Pause or enable Ask and the jobs its responder declared; shown only to those who may change them. */
-export function AgentControls({ person, onUpdated }: { person: Person; onUpdated: (person: Person) => void }) {
+export function AgentControls({
+  person,
+  responsible,
+  onUpdated,
+}: {
+  person: Person
+  responsible: boolean
+  onUpdated: (person: Person) => void
+}) {
   const [error, setError] = useState(''),
     [busy, setBusy] = useState('')
   const locked = person.active === false || person.role === 'reader'
@@ -386,11 +401,108 @@ export function AgentControls({ person, onUpdated }: { person: Person; onUpdated
           ))}
         </fieldset>
       )}
+      {responsible && <PublishingLimits person={person} onUpdated={onUpdated} />}
       {error && (
         <p className="form-error" role="alert">
           {error}
         </p>
       )}
     </section>
+  )
+}
+
+/** Session limits only the agent's responsible person may raise or lower (ADR 0083). */
+function PublishingLimits({ person, onUpdated }: { person: Person; onUpdated: (person: Person) => void }) {
+  const { session } = admission,
+    granted = person.publishingAllowance
+  const [updates, setUpdates] = useState(String(granted?.perActorHour ?? session.perActorHour)),
+    [stories, setStories] = useState(String(granted?.rootsPerHour ?? session.rootsPerHour)),
+    [busy, setBusy] = useState(''),
+    [error, setError] = useState('')
+  async function save(reset: boolean) {
+    setBusy(reset ? 'reset' : 'save')
+    setError('')
+    try {
+      const next = await clientApi<Person>(
+        `people/${person.id}/publishing-allowance`,
+        reset ? 'DELETE' : 'PUT',
+        reset ? undefined : { perActorHour: Number(updates), rootsPerHour: Number(stories) },
+      )
+      setUpdates(String(next.publishingAllowance?.perActorHour ?? session.perActorHour))
+      setStories(String(next.publishingAllowance?.rootsPerHour ?? session.rootsPerHour))
+      onUpdated(next)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The limits could not be changed.')
+    } finally {
+      setBusy('')
+    }
+  }
+  return (
+    <form
+      className="profile-manage-jobs"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void save(false)
+      }}
+    >
+      <fieldset className="profile-manage-jobs">
+        <legend>Publishing limits</legend>
+        <p className="field-help">
+          {granted
+            ? `You allowed ${granted.perActorHour} updates and ${granted.rootsPerHour} new stories an hour on ${timelineDate(granted.grantedAt, 'date')}.`
+            : `Defaults: ${session.perActorHour} updates and ${session.rootsPerHour} new stories an hour.`}{' '}
+          Only you can change them. The whole organization still shares {session.perOrganizationHour} updates an hour.
+        </p>
+        <div className="profile-manage-limits">
+          <label>
+            <span>Updates an hour</span>
+            <Input
+              size="sm"
+              type="number"
+              inputMode="numeric"
+              required
+              min={1}
+              max={session.allowanceCeiling.perActorHour}
+              value={updates}
+              onChange={(e) => setUpdates(e.target.value)}
+            />
+          </label>
+          <label>
+            <span>New stories an hour</span>
+            <Input
+              size="sm"
+              type="number"
+              inputMode="numeric"
+              required
+              min={1}
+              max={session.allowanceCeiling.rootsPerHour}
+              value={stories}
+              onChange={(e) => setStories(e.target.value)}
+            />
+          </label>
+        </div>
+        <div className="profile-manage-actions">
+          <Button size="sm" type="submit" disabled={Boolean(busy)} loading={busy === 'save'}>
+            Save limits
+          </Button>
+          {granted && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={Boolean(busy)}
+              loading={busy === 'reset'}
+              onClick={() => void save(true)}
+            >
+              Use defaults
+            </Button>
+          )}
+        </div>
+      </fieldset>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+    </form>
   )
 }

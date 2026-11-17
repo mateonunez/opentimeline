@@ -429,6 +429,22 @@
   font-size: var(--text-sm);
   font-weight: 600;
 }
+.profile-manage-limits {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+.profile-manage-limits label {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+}
+.profile-manage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
 /* Narrow screens have no rail: the profile's facts follow its header, before the contributions. */
 @media (max-width: 1100px) {
   .view-profile .live-columns {

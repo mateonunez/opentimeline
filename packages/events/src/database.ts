@@ -53,6 +53,7 @@ const migrations = [
   [49, '049-card-stats.sql'],
   [50, '050-story-status.sql'],
   [51, '051-reader-searches.sql'],
+  [52, '052-publishing-allowance.sql'],
 ] as const
 export function database(url = process.env.DATABASE_URL) {
   if (!url) throw new Error('DATABASE_URL is required. Run pnpm local:setup first.')

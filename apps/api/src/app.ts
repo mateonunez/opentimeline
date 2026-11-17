@@ -49,6 +49,8 @@ import {
   type ProfileUpdate,
   type Publish,
   PublishInput,
+  PublishingAllowanceInput,
+  type PublishingAllowanceUpdate,
   RankedFeedQuery,
   type Reading,
   ReadingInput,
@@ -780,6 +782,14 @@ export async function buildApp(
         '/people/:id/ask',
         { schema: { params, body: FlagInput } },
         async (r, s) => send(r, s, await api.timeline.setAskEnabled(r.principal, r.params.id, r.body.active)),
+      )
+      api.put<{ Params: { id: string }; Body: PublishingAllowanceUpdate }>(
+        '/people/:id/publishing-allowance',
+        { schema: { params, body: PublishingAllowanceInput } },
+        async (r, s) => send(r, s, await api.timeline.setPublishingAllowance(r.principal, r.params.id, r.body)),
+      )
+      api.delete<{ Params: { id: string } }>('/people/:id/publishing-allowance', { schema: { params } }, async (r, s) =>
+        send(r, s, await api.timeline.setPublishingAllowance(r.principal, r.params.id, null)),
       )
       api.put<{ Params: { id: string; name: string }; Body: { active: boolean } }>(
         '/people/:id/ask/jobs/:name',

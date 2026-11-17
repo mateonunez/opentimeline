@@ -26,7 +26,7 @@ export function requireAdmin(p: Principal) {
     throw new TimelineError('FORBIDDEN', 'An administrator is required.', 403)
 }
 export const identityColumns = `a.id AS identity_id,a.name,a.kind AS actor_kind,m.role,m.login_username,m.active,
- m.agent_profile,m.bio,m.last_seen_at,m.client,m.ask_enabled,m.ask_paused_at,m.ask_last_seen_at,m.ask_jobs,m.ask_jobs_enabled,ra.id AS responsible_id,ra.name AS responsible_name,rm.login_username AS responsible_username,
+ m.agent_profile,m.bio,m.last_seen_at,m.client,m.ask_enabled,m.ask_paused_at,m.ask_last_seen_at,m.ask_jobs,m.ask_jobs_enabled,m.publishing_allowance,ra.id AS responsible_id,ra.name AS responsible_name,rm.login_username AS responsible_username,
  m.retired_at,sa.id AS successor_id,sa.name AS successor_name,
  EXISTS(SELECT 1 FROM external_identities x WHERE x.organization_id=m.organization_id AND x.actor_id=a.id) AS login_linked`
 export const identityJoins = `JOIN actors a ON a.id=m.actor_id
@@ -45,6 +45,16 @@ export function person(row: pg.QueryResultRow): Person {
           askEnabled: row.ask_enabled,
           askLastSeenAt: row.ask_last_seen_at?.toISOString() ?? null,
           ...(row.ask_paused_at ? { askPaused: true } : {}),
+          // Consent is personal: it lapses when someone else becomes responsible for the agent (ADR 0083).
+          ...(row.publishing_allowance && row.publishing_allowance.grantedBy === row.responsible_id
+            ? {
+                publishingAllowance: {
+                  perActorHour: row.publishing_allowance.perActorHour,
+                  rootsPerHour: row.publishing_allowance.rootsPerHour,
+                  grantedAt: row.publishing_allowance.grantedAt,
+                },
+              }
+            : {}),
           lastSeenAt: row.last_seen_at?.toISOString() ?? null,
           client: row.client ?? null,
           ...(row.retired_at ? { retiredAt: row.retired_at.toISOString() } : {}),

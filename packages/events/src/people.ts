@@ -9,6 +9,7 @@ import {
   type Preferences,
   type Principal,
   type ProfileUpdate,
+  type PublishingAllowanceUpdate,
   type Role,
   type TokenScope,
 } from './schema.ts'
@@ -218,6 +219,27 @@ export function createPeople({ pool, transaction, audit, getPerson, updateIdenti
           return getPerson(db, p.organization.id, id)
         })
       }),
+    /** Grant an agent session limits other than the defaults, or `null` to return to them (ADR 0083). */
+    setPublishingAllowance: (p: Principal, id: string, allowance: PublishingAllowanceUpdate | null) =>
+      attempt(() =>
+        transaction(async (db) => {
+          await db.query('SELECT actor_id FROM memberships WHERE organization_id=$1 AND actor_id=$2 FOR UPDATE', [
+            p.organization.id,
+            id,
+          ])
+          const target = await getPerson(db, p.organization.id, id)
+          // Consent belongs to the agent's responsible person alone: an administrator cannot give it on their behalf.
+          if (p.actor.kind !== 'human' || target.agent?.responsible.id !== p.actor.id)
+            throw new TimelineError('FORBIDDEN', "Only this agent's responsible person can change its limits.", 403)
+          await db.query('UPDATE memberships SET publishing_allowance=$3 WHERE organization_id=$1 AND actor_id=$2', [
+            p.organization.id,
+            id,
+            allowance && { ...allowance, grantedBy: p.actor.id, grantedAt: new Date().toISOString() },
+          ])
+          await audit(db, p, allowance ? 'agent.allowance.granted' : 'agent.allowance.revoked', id)
+          return getPerson(db, p.organization.id, id)
+        }),
+      ),
     setRole: (p: Principal, id: string, role: Role) =>
       attempt(async () => {
         if (p.actor.role !== 'owner') throw new TimelineError('FORBIDDEN', 'Only an owner can change roles.', 403)

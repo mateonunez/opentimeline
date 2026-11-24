@@ -411,12 +411,16 @@ export function AgentControls({
   )
 }
 
-/** Session limits only the agent's responsible person may raise or lower (ADR 0083). */
+/** An empty field is a lifted limit (ADR 0085). */
+const limitField = (n: number | null) => (n === null ? '' : String(n))
+const limitText = (n: number | null, noun: string) => (n === null ? `unlimited ${noun}` : `${n} ${noun}`)
+
+/** Session limits only the agent's responsible person may raise, lower or lift (ADR 0083, ADR 0085). */
 function PublishingLimits({ person, onUpdated }: { person: Person; onUpdated: (person: Person) => void }) {
   const { session } = admission,
     granted = person.publishingAllowance
-  const [updates, setUpdates] = useState(String(granted?.perActorHour ?? session.perActorHour)),
-    [stories, setStories] = useState(String(granted?.rootsPerHour ?? session.rootsPerHour)),
+  const [updates, setUpdates] = useState(limitField(granted ? granted.perActorHour : session.perActorHour)),
+    [stories, setStories] = useState(limitField(granted ? granted.rootsPerHour : session.rootsPerHour)),
     [busy, setBusy] = useState(''),
     [error, setError] = useState('')
   async function save(reset: boolean) {
@@ -426,10 +430,16 @@ function PublishingLimits({ person, onUpdated }: { person: Person; onUpdated: (p
       const next = await clientApi<Person>(
         `people/${person.id}/publishing-allowance`,
         reset ? 'DELETE' : 'PUT',
-        reset ? undefined : { perActorHour: Number(updates), rootsPerHour: Number(stories) },
+        reset
+          ? undefined
+          : {
+              perActorHour: updates.trim() ? Number(updates) : null,
+              rootsPerHour: stories.trim() ? Number(stories) : null,
+            },
       )
-      setUpdates(String(next.publishingAllowance?.perActorHour ?? session.perActorHour))
-      setStories(String(next.publishingAllowance?.rootsPerHour ?? session.rootsPerHour))
+      const allowance = next.publishingAllowance
+      setUpdates(limitField(allowance ? allowance.perActorHour : session.perActorHour))
+      setStories(limitField(allowance ? allowance.rootsPerHour : session.rootsPerHour))
       onUpdated(next)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The limits could not be changed.')
@@ -449,9 +459,12 @@ function PublishingLimits({ person, onUpdated }: { person: Person; onUpdated: (p
         <legend>Publishing limits</legend>
         <p className="field-help">
           {granted
-            ? `You allowed ${granted.perActorHour} updates and ${granted.rootsPerHour} new stories an hour on ${timelineDate(granted.grantedAt, 'date')}.`
+            ? `You allowed ${limitText(granted.perActorHour, 'updates')} and ${limitText(granted.rootsPerHour, 'new stories')} an hour on ${timelineDate(granted.grantedAt, 'date')}.`
             : `Defaults: ${session.perActorHour} updates and ${session.rootsPerHour} new stories an hour.`}{' '}
-          Only you can change them. The whole organization still shares {session.perOrganizationHour} updates an hour.
+          Only you can change them; leave a field empty for no limit.{' '}
+          {granted?.perActorHour === null
+            ? `With no limit on updates, the organization's ${session.perOrganizationHour} an hour does not stop this agent.`
+            : `The whole organization still shares ${session.perOrganizationHour} updates an hour.`}
         </p>
         <div className="profile-manage-limits">
           <label>
@@ -460,9 +473,9 @@ function PublishingLimits({ person, onUpdated }: { person: Person; onUpdated: (p
               size="sm"
               type="number"
               inputMode="numeric"
-              required
               min={1}
               max={session.allowanceCeiling.perActorHour}
+              placeholder="No limit"
               value={updates}
               onChange={(e) => setUpdates(e.target.value)}
             />
@@ -473,9 +486,9 @@ function PublishingLimits({ person, onUpdated }: { person: Person; onUpdated: (p
               size="sm"
               type="number"
               inputMode="numeric"
-              required
               min={1}
               max={session.allowanceCeiling.rootsPerHour}
+              placeholder="No limit"
               value={stories}
               onChange={(e) => setStories(e.target.value)}
             />

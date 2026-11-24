@@ -413,6 +413,18 @@ test("only an agent's responsible person can change its session limits, and the 
     [...Array(raised.rootsPerHour).fill(201), 429],
     'the granted root limit replaces the default',
   )
+  const lifted = await grant(owner.headers, { perActorHour: null, rootsPerHour: null })
+  assert.equal(lifted.statusCode, 200)
+  assert.deepEqual(
+    [lifted.json().publishingAllowance.perActorHour, lifted.json().publishingAllowance.rootsPerHour],
+    [null, null],
+  )
+  const beyond = await publish(agent.headers, {
+    ...post('Lifted story: local replay verifies that the granted limits no longer hold this agent back this hour.'),
+    activity: activity(),
+  })
+  assert.equal(beyond.statusCode, 201, 'a lifted limit admits a story past the earlier grant')
+  assert.equal((await grant(owner.headers, raised)).statusCode, 200)
   const person = async () =>
     (await app.inject({ url: '/v1/people', headers: owner.headers }))
       .json()

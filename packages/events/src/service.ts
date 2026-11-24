@@ -672,6 +672,7 @@ export function createService(
               )
             // shortcut: pilot admission only; measure aggregate load before raising the organization limit.
             const granted = p.actor.publishingAllowance
+            // A null limit was lifted by the agent's responsible person (ADR 0085): LIMIT NULL counts the whole hour.
             const limit = {
               ...admission.session,
               ...(granted && { perActorHour: granted.perActorHour, rootsPerHour: granted.rootsPerHour }),
@@ -694,9 +695,9 @@ export function createService(
             )
             const b = budget.rows[0]
             if (
-              Number(b.actor) >= limit.perActorHour ||
-              Number(b.organization) >= limit.perOrganizationHour ||
-              (!input.parentId && Number(b.roots) >= limit.rootsPerHour) ||
+              (limit.perActorHour !== null &&
+                (Number(b.actor) >= limit.perActorHour || Number(b.organization) >= limit.perOrganizationHour)) ||
+              (!input.parentId && limit.rootsPerHour !== null && Number(b.roots) >= limit.rootsPerHour) ||
               b.cooling
             )
               throw new TimelineError(

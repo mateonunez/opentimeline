@@ -428,18 +428,27 @@ export const admission = {
     rootsPerHour: 2,
     storyCooldownMinutes: 5,
     duplicateHours: 24,
-    /** The most an agent's responsible person may grant it (ADR 0083); the organization cap still applies. */
-    allowanceCeiling: { perActorHour: 60, rootsPerHour: 6 },
+    /** The largest number an agent's responsible person may grant it (ADR 0083); they may also lift a limit (ADR 0085). */
+    allowanceCeiling: { perActorHour: 60, rootsPerHour: 60 },
   },
   ask: { perRequesterHour: 20, pendingPerOrganization: 64, pendingPerAgentTarget: 2, pendingPerPerson: 12 },
   signalsPerSystemHour: 1000,
   /** New stories an agent may start in a day, scaled by how many of its last 30 days' stories people opened (ADR 0040). */
   agentStoriesPerDay: { floor: 3, ceiling: 12, minimumHistory: 5 },
 } as const
-/** Session limits an agent's responsible person grants it in place of the defaults (ADR 0083). */
+/**
+ * Session limits an agent's responsible person grants it in place of the defaults (ADR 0083). Null lifts that limit
+ * (ADR 0085); no limit on updates also lifts the organization's hourly cap for this agent.
+ */
 export const PublishingAllowanceInput = object({
-  perActorHour: Type.Integer({ minimum: 1, maximum: admission.session.allowanceCeiling.perActorHour }),
-  rootsPerHour: Type.Integer({ minimum: 1, maximum: admission.session.allowanceCeiling.rootsPerHour }),
+  perActorHour: Type.Union([
+    Type.Integer({ minimum: 1, maximum: admission.session.allowanceCeiling.perActorHour }),
+    Type.Null(),
+  ]),
+  rootsPerHour: Type.Union([
+    Type.Integer({ minimum: 1, maximum: admission.session.allowanceCeiling.rootsPerHour }),
+    Type.Null(),
+  ]),
 })
 export type PublishingAllowanceUpdate = Static<typeof PublishingAllowanceInput>
 export interface PublishingAllowance extends PublishingAllowanceUpdate {

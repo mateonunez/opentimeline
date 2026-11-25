@@ -28,7 +28,7 @@ Web: http://127.0.0.1:4430. API/OpenAPI: http://127.0.0.1:4431/docs. Ctrl+C stop
 
 **Tests need the local PostgreSQL container running** (`pnpm local:setup` starts it). They create and drop their own schemas on loopback PostgreSQL; see [Contributing](../CONTRIBUTING.md).
 
-The web signs in with an HttpOnly, SameSite=Strict cookie; it never exposes the token to client components. Unsafe browser requests require the configured `WEB_ORIGIN`. Use the bearer API, not browser proxy routes, from scripts.
+The web signs in with an HttpOnly, SameSite=Strict cookie; it never exposes the token to client components. Unsafe browser requests require the configured `WEB_ORIGIN`, or one of the exact origins in `WEB_ALLOWED_ORIGINS`. To open Timeline from a phone, start a tunnel to the web port (`cloudflared tunnel --url http://127.0.0.1:4430`), add its URL there and restart. `next dev` already accepts `*.trycloudflare.com` for its live-reload socket. Artifacts still open from `TIMELINE_ARTIFACT_ORIGIN`, which a phone cannot reach on loopback. Use the bearer API, not browser proxy routes, from scripts.
 
 `.local/<org-slug>-owner.token` (`.local/opentimeline-owner.token` by default) contains the first owner credential. It is mode 0600; `.local` is ignored. Setup does not print secrets or overwrite an existing organization's credentials. The token expires after 30 days. Before expiry, issue a replacement in Manage and save its token ID. Do not share an owner token with an agent.
 

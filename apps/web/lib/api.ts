@@ -22,9 +22,7 @@ export async function serverApi(path: string, method = 'GET', body?: unknown) {
     redirect: 'error',
   })
 }
-export function sameOrigin(request: Request) {
-  return request.headers.get('origin') === (process.env.WEB_ORIGIN ?? 'http://127.0.0.1:4430')
-}
+export { sameOrigin } from './origin'
 export async function boundedBody(request: Request, limit: number) {
   const reader = request.body?.getReader()
   if (!reader) return new Uint8Array()

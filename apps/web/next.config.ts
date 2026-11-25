@@ -6,6 +6,8 @@ const config: NextConfig = {
   outputFileTracingRoot: path.join(process.cwd(), '../..'),
   outputFileTracingIncludes: { '/guidelines': ['../../packages/events/policies/*.md'] },
   devIndicators: false,
+  // `next dev` refuses its HMR socket to other hosts, which leaves the page unhydrated behind a tunnel.
+  allowedDevOrigins: ['*.trycloudflare.com'],
   agentRules: false,
   transpilePackages: ['@opentimeline/events'],
   // Inline the display zone into server and browser alike; a value set only at runtime would make SSR and hydration

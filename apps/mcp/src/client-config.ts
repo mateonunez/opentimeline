@@ -14,3 +14,13 @@ export async function clientConfig(file: string): Promise<StdioServer> {
     throw new Error(`${file}: use a generated absolute stdio configuration.`)
   return config
 }
+/**
+ * What names this session's lane (ADR 0086), and the PATH to ask tmux, so a manual call or upload acts as the same lane
+ * identity as its session.
+ */
+export const laneEnv = (env: NodeJS.ProcessEnv) =>
+  Object.fromEntries(
+    ['TIMELINE_LANE', 'TMUX', 'TMUX_PANE', 'PATH'].flatMap((key) =>
+      env[key] === undefined ? [] : [[key, env[key] as string]],
+    ),
+  )

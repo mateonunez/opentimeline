@@ -44,6 +44,8 @@ Send this to `POST /v1/people` as an owner/admin. Use `PATCH /v1/people/:id/iden
 
 `pnpm clients:setup` links the discovered or explicitly selected local client profiles to the human who owns the setup credential. Built-in harnesses are `codex`, `claude`, `cursor`, `hermes` and `opencode`; add named agents with `TIMELINE_AGENT_CLIENTS="scout=Scout,builder=Builder"`. Their project label comes from `TIMELINE_AGENT_PROJECT` (default `OpenTimeline`). Instance names include a stable actor-ID suffix. Existing credentials and actor IDs are reused. Profiles already assigned to another responsible person are preserved and setup fails its identity check rather than taking them over.
 
+A lane needs no setup: in a named tmux window, or with `TIMELINE_LANE`, the bridge opens the lane's identity (`claude-ota`, shown as `Claude · ota`) with the agent's own credential, for the same responsible person, environment and project. It resumes an identity that already exists, and one you retired stays closed. You see each lane in Folks, with its own limits and track record ([ADR 0086](adr/0086-agent-lanes.md)).
+
 ## Give a machine only the access it needs
 
 Open the agent's **…** menu in **Settings → Folks & access**, or **Settings → Your agents** for a responsible member, and choose **Issue credential**; **Credentials** in the same menu lists and revokes existing ones. Select its purpose, label and expiry (seven days by default, capped by organization policy). The secret appears once; inventory keeps only its identifier, permissions and dates, with an explicit revoke action.

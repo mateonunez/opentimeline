@@ -44,6 +44,7 @@ import {
 } from '@opentimeline/events'
 import { contributionPolicy } from '@opentimeline/events/publishing-policy'
 import { guide, instructions } from './guide.ts'
+import { LaneError } from './lane.ts'
 
 const identifier = { type: 'object', properties: { id: Id }, required: ['id'], additionalProperties: false }
 const cursor = { type: 'string', pattern: '^[0-9]{1,19}$' }
@@ -514,7 +515,7 @@ const reservedClients = new Set([...Object.values(hostClients), 'cursor'])
 export function createMcp(options: {
   apiUrl: string
   /** A function reads the current token for every request, so a renewal by another process applies at once. */
-  token: string | (() => string)
+  token: string | (() => string | Promise<string>)
   renewToken?: (verifiedToken: string) => Promise<string>
   allowedTools?: string[]
   profile?: McpProfile
@@ -596,7 +597,8 @@ export function createMcp(options: {
         !agent.instance ||
         !agent.environment ||
         !agent.responsible?.id ||
-        (!diagnostic && agent.client !== claimed)
+        // A lane identity of this harness (`claude-ota` under Claude Code) is the same harness's (ADR 0086).
+        (!diagnostic && agent.client !== claimed && !agent.client.startsWith(`${claimed}-`))
       )
         throw new McpIdentityError()
       const identity = JSON.stringify([
@@ -612,7 +614,7 @@ export function createMcp(options: {
       binding = identity
       return principal
     }
-    let credential = token()
+    let credential = await token()
     let principal = await verify(credential)
     if (!diagnostic && options.renewToken && !renewalChecked) {
       renewalChecked = true
@@ -845,7 +847,7 @@ export function createMcp(options: {
           return { content: [{ type: 'text', text: 'Unknown tool.' }], isError: true }
       }
     } catch (error) {
-      if (error instanceof McpIdentityError) return failure(error.code, error.message)
+      if (error instanceof McpIdentityError || error instanceof LaneError) return failure(error.code, error.message)
       return failure(
         'TIMELINE_UNAVAILABLE',
         'Timeline could not confirm this request. Check the local API connection. For publication, reconcile the event UUID and retry only the same payload.',

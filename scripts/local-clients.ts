@@ -112,7 +112,8 @@ export function serverConfig(client: string, directory = root, apiUrl = 'http://
 export function harnessConfigs(server: ReturnType<typeof serverConfig>) {
   return {
     'mcp.json': `${JSON.stringify({ mcpServers: { opentimeline: server } }, null, 2)}\n`,
-    'codex.toml': `[mcp_servers.opentimeline]\ncommand = ${JSON.stringify(server.command)}\nargs = ${JSON.stringify(server.args)}\n[mcp_servers.opentimeline.env]\n${Object.entries(
+    // Codex hands a server only its own env; forward what names the lane (ADR 0086).
+    'codex.toml': `[mcp_servers.opentimeline]\ncommand = ${JSON.stringify(server.command)}\nargs = ${JSON.stringify(server.args)}\nenv_vars = ["TIMELINE_LANE", "TMUX", "TMUX_PANE", "PATH"]\n[mcp_servers.opentimeline.env]\n${Object.entries(
       server.env,
     )
       .map(([key, value]) => `${key} = ${JSON.stringify(value)}`)

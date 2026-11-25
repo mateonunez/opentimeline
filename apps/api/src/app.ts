@@ -39,6 +39,7 @@ import {
   Id,
   IdentityInput,
   type IdentityUpdate,
+  LaneInput,
   type NewActor,
   OrganizationInput,
   type OrganizationSettings,
@@ -364,6 +365,7 @@ export async function buildApp(
                     [
                       '/events',
                       '/session-updates',
+                      '/me/lanes',
                       '/assets',
                       '/assets/base64',
                       '/assets/video',
@@ -441,6 +443,10 @@ export async function buildApp(
       })
       // Renewal grants nothing beyond the credential's own scopes, so any read-capable credential may ask.
       api.post('/me/credential', async (r, s) => send(r, s, await api.timeline.renewCredential(r.principal), 201))
+      // An agent opens the identity of one of its lanes with its own credential (ADR 0086).
+      api.post<{ Body: { lane: string } }>('/me/lanes', { schema: { body: LaneInput } }, async (r, s) =>
+        send(r, s, await api.timeline.openLane(r.principal, r.body.lane), 201),
+      )
       api.put<{ Body: ProfileUpdate }>('/me/profile', { schema: { body: ProfileInput } }, async (r, s) =>
         send(r, s, await api.timeline.setProfile(r.principal, r.body)),
       )

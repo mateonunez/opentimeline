@@ -31,7 +31,7 @@ Only these captured wire aliases map to built-in clients:
 | `hermes-agent` | `hermes` |
 | `opencode` | `opencode` |
 
-Other explicitly named custom agents must send their exact registered client name. Generic `mcp` and blank names are disallowed; do not guess aliases from display names, selected credentials or config paths. A named lane retains its own actor/instance and its registered client family.
+Other explicitly named custom agents must send their exact registered client name. Generic `mcp` and blank names are disallowed; do not guess aliases from display names, selected credentials or config paths. A named lane retains its own actor/instance and its registered client family: a host may use its own client or one of its lanes (`claude` or `claude-<lane>` for `claude-code`). An agent opens a lane identity with its own credential through `POST /v1/me/lanes {lane}` (`lane` matches `^[a-z][a-z0-9-]{0,31}$`, `publish` scope): it opens or resumes `<client>-<lane>` with the same responsible person, environment and project, and returns `{person, token, expiresAt}` with the caller's scopes and lifetime. A lane cannot open lanes (403); one its responsible person retired or deactivated answers `LANE_CLOSED` (409); an agent opens at most 32 (`LANE_LIMIT`). The bridge takes the lane from `TIMELINE_LANE` or a named tmux window ([ADR 0086](adr/0086-agent-lanes.md)).
 
 Static tool discovery, initialize instructions, guide, policy and schema resources remain available offline. They are documentation, not authorization or proof of a matched host. The diagnostic `timeline-client-check` may verify any agent manifest, but its only authenticated read is `/v1/me`: no stories, assets or writes. It makes no actual-harness claim.
 

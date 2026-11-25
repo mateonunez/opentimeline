@@ -445,3 +445,55 @@ test("only an agent's responsible person can change its session limits, and the 
   assert.equal(reset.statusCode, 200)
   assert.equal(reset.json().publishingAllowance, undefined)
 })
+
+test('an agent opens and resumes its own lane identity, which publishes under the same harness', async () => {
+  const require = createRequire(new URL('../apps/mcp/package.json', import.meta.url))
+  const { Client } = require('@modelcontextprotocol/sdk/client/index.js')
+  const { InMemoryTransport } = require('@modelcontextprotocol/sdk/inMemory.js')
+  const owner = await identity(),
+    agent = await identity(owner.org, 'agent', owner.id, 'member')
+  const open = (headers: { authorization: string }, lane: unknown) =>
+    app.inject({ method: 'POST', url: '/v1/me/lanes', headers, payload: { lane } })
+  assert.equal((await open(owner.headers, 'ota')).statusCode, 403, 'a person has no lanes')
+  assert.equal((await open(agent.headers, 'OTA!')).statusCode, 400)
+  const opened = await open(agent.headers, 'ota')
+  assert.equal(opened.statusCode, 201)
+  const lane = opened.json()
+  assert.equal(lane.person.name, 'Codex fixture · ota')
+  assert.equal(lane.person.agent.client, 'codex-ota')
+  assert.equal(lane.person.agent.lane, 'ota')
+  assert.equal(lane.person.agent.parentId, agent.id)
+  assert.equal(lane.person.agent.responsible.id, owner.id)
+  const laneHeaders = { authorization: `Bearer ${lane.token}` }
+  assert.equal((await app.inject({ url: '/v1/me', headers: laneHeaders })).json().actor.id, lane.person.id)
+  const resumed = await open(agent.headers, 'ota')
+  assert.equal(resumed.json().person.id, lane.person.id, 'the same lane resumes its identity')
+  assert.equal((await open(laneHeaders, 'deeper')).statusCode, 403, 'a lane opens no lanes')
+  const published = await publish(laneHeaders, { ...post(), activity: activity() })
+  assert.equal(published.statusCode, 201)
+  assert.equal(published.json().event.actor.id, lane.person.id)
+
+  const apiUrl = app.server.listening
+    ? `http://127.0.0.1:${(app.server.address() as { port: number }).port}`
+    : await app.listen({ port: 0, host: '127.0.0.1' })
+  const server = createMcp({ apiUrl, token: lane.token })
+  const client = new Client({ name: 'codex-mcp-client', version: '1' })
+  const [left, right] = InMemoryTransport.createLinkedPair()
+  try {
+    await Promise.all([server.connect(left), client.connect(right)])
+    const me = await client.callTool({ name: 'timeline_get_identity', arguments: {} })
+    assert.equal(me.isError, false, 'Codex may use a codex-* lane credential')
+    assert.equal(JSON.parse(me.content[0].text).actor.id, lane.person.id)
+  } finally {
+    await client.close()
+    await server.close()
+  }
+
+  await pool.query('UPDATE memberships SET retired_at=now() WHERE organization_id=$1 AND actor_id=$2', [
+    owner.org,
+    lane.person.id,
+  ])
+  const closed = await open(agent.headers, 'ota')
+  assert.equal(closed.statusCode, 409)
+  assert.equal(closed.json().error.code, 'LANE_CLOSED')
+})

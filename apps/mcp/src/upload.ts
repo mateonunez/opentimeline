@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
-import { clientConfig } from './client-config.ts'
+import { clientConfig, laneEnv } from './client-config.ts'
 
 // Reads only the one file the operator names and uploads it through this client's own stdio MCP identity.
 const [flag, clientId, configFile, file, ...extra] = process.argv.slice(2)
@@ -25,7 +25,11 @@ const tool = /\.(html?|pdf|md|csv|json|txt)$/i.test(file)
     ? 'timeline_upload_video'
     : 'timeline_upload_image'
 const config = await clientConfig(configFile)
-const transport = new StdioClientTransport({ ...config, stderr: 'inherit' })
+const transport = new StdioClientTransport({
+  ...config,
+  env: { ...config.env, ...laneEnv(process.env) },
+  stderr: 'inherit',
+})
 const client = new Client({ name: `timeline-local-upload:${clientId}`, version: '0.1.0' })
 try {
   await client.connect(transport)

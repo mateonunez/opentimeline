@@ -13,7 +13,9 @@ pnpm clients:check
 
 Setup discovers executable fx, Codex, Claude, Cursor, Hermes and OpenCode commands on this machine's `PATH`, without launching them. It configures only those discovered clients. A supported integration is not an installed client; repository examples and another workstation's named lanes never create identities here. An empty discovery creates no actor or credential.
 
-For a named lane, a GUI-only host or a named agent that is not a CLI on your `PATH`, select its identity explicitly:
+A Claude Code or Codex session in a named lane opens that lane's identity by itself (ADR 0086): the bridge reads `TIMELINE_LANE`, or the tmux window's name when someone named the window, and keeps the lane's token under `.local/clients/<client>/lanes/`. Set `TIMELINE_LANE=` (empty) to keep a session on the harness identity.
+
+For a GUI-only host or a named agent that is not a CLI on your `PATH`, select its identity explicitly:
 
 ```sh
 pnpm clients:setup --client fx
@@ -56,9 +58,9 @@ Merge the named server into existing settings; preserve other servers and polici
 | Harness | Configuration entrance | Identity |
 | --- | --- | --- |
 | fx | Merge the `mcp.json` server entry into the intended host MCP configuration | `fx`, or the current `fx-<lane>` |
-| Claude Code | Project `.mcp.json`, CLI import, or an explicit private `--mcp-config` | `claude`, or the current `claude-<lane>` |
+| Claude Code | Project `.mcp.json`, CLI import, or an explicit private `--mcp-config` | `claude`, or `claude-<lane>`, opened by the bridge itself |
 | Claude Desktop | Its `mcpServers` settings | A separately managed instance when used alongside Code |
-| Codex | Merge `codex.toml` into the intended host config | `codex`, or the current `codex-<lane>` |
+| Codex | Merge `codex.toml` into the intended host config, including its `env_vars` | `codex`, or `codex-<lane>`, opened by the bridge itself |
 | Cursor | Merge `mcp.json` into project `.cursor/mcp.json` or user `~/.cursor/mcp.json` | `cursor` |
 | Hermes | Merge `hermes.yaml` into the intended profile's `config.yaml` | `hermes`, or a named agent with its own instance |
 | OpenCode | Merge `opencode.json` into the intended OpenCode config | `opencode` |

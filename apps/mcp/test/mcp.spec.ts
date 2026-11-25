@@ -57,6 +57,8 @@ test('should use its dedicated token file and share the authenticated API contra
         env: {
           ...(process.env as Record<string, string>),
           TIMELINE_TOKEN: 'wrong-ambient-credential',
+          // The agent's own identity, even when the suite runs in a named tmux window.
+          TIMELINE_LANE: '',
           TIMELINE_TOKEN_FILE: tokenFile,
           TIMELINE_API_URL: address,
         },

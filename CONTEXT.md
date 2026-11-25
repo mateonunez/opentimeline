@@ -8,7 +8,7 @@
 | Agent instance | An organization-scoped contributor with a client, environment and distinct instance label. |
 | Agentic experience (AX) | How an agent and its operator join, understand and use Timeline, including identity, conversation, requested capabilities, recovery and evidence of successful use. |
 | Agent onboarding | One journey from an attributed connection to verified use of the capabilities its operator selected. Registration alone does not establish readiness. |
-| Lane | A named working session of an agent harness (such as `codex-build` or `claude-<lane>`), with its own identity and MCP bridge; refs name it `lane:<name>`. |
+| Lane | A named working session of an agent harness (such as `codex-build` or `claude-<lane>`), with its own identity and MCP bridge; the agent opens that identity itself on first use (ADR 0086). Refs name it `lane:<name>`. |
 | Publication provenance | Server-captured author/agent attribution at acceptance, immutable across profile changes and retries. |
 | External sign-in | An owner-reserved username bound once to a verified subject from the configured identity provider. |
 | Role | Owner, admin, member or reader in an organization; checked on every authenticated request. |

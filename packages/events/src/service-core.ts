@@ -371,7 +371,9 @@ export function createCore(pool: pg.Pool) {
       if (![profile.client, profile.instance, profile.project ?? 'project'].every((v) => v.trim()))
         throw new TimelineError('INVALID_IDENTITY', 'Give the client, instance and project meaningful names.')
       await db.query(
-        'UPDATE memberships SET responsible_actor_id=$3,agent_profile=$4 WHERE organization_id=$1 AND actor_id=$2',
+        // A lane identity keeps its lane and opener through an edit (ADR 0086).
+        `UPDATE memberships SET responsible_actor_id=$3,agent_profile=$4::jsonb || jsonb_strip_nulls(jsonb_build_object('lane',agent_profile->'lane','parentId',agent_profile->'parentId'))
+         WHERE organization_id=$1 AND actor_id=$2`,
         [p.organization.id, id, responsibleActorId, JSON.stringify(profile)],
       )
     }

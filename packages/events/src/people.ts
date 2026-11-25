@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { attempt, TimelineError } from './result.ts'
 import {
+  agentLanes,
   deploymentTier,
   type IdentityUpdate,
   type NewActor,
@@ -238,6 +239,102 @@ export function createPeople({ pool, transaction, audit, getPerson, updateIdenti
           ])
           await audit(db, p, allowance ? 'agent.allowance.granted' : 'agent.allowance.revoked', id)
           return getPerson(db, p.organization.id, id)
+        }),
+      ),
+    /**
+     * An agent opens, or resumes, the identity of one of its lanes (ADR 0086): `<client>-<lane>`, with the same responsible
+     * person, environment and project, and a credential with the caller's scopes. A lane its responsible person closed
+     * stays closed.
+     */
+    openLane: (p: Principal, lane: string) =>
+      attempt(() =>
+        transaction(async (db) => {
+          const opener = p.actor.agent
+          if (p.actor.kind !== 'agent' || !opener || !p.tokenId)
+            throw new TimelineError('FORBIDDEN', 'Only an agent can open a lane for itself.', 403)
+          if (opener.parentId) throw new TimelineError('FORBIDDEN', 'A lane cannot open lanes of its own.', 403)
+          // One opener at a time, so two sessions starting together resume the same lane.
+          await db.query('SELECT actor_id FROM memberships WHERE organization_id=$1 AND actor_id=$2 FOR UPDATE', [
+            p.organization.id,
+            p.actor.id,
+          ])
+          const client = `${opener.client}-${lane}`
+          const existing = await db.query(
+            `SELECT m.actor_id,m.active,m.retired_at FROM memberships m JOIN actors a ON a.id=m.actor_id
+             WHERE m.organization_id=$1 AND a.kind='agent' AND m.responsible_actor_id=$2
+               AND m.agent_profile->>'client'=$3 AND m.agent_profile->>'environment'=$4
+             ORDER BY m.active DESC, m.retired_at DESC NULLS FIRST LIMIT 1`,
+            [p.organization.id, opener.responsible.id, client, opener.environment],
+          )
+          let id: string = existing.rows[0]?.actor_id
+          if (id && (!existing.rows[0].active || existing.rows[0].retired_at))
+            throw new TimelineError(
+              'LANE_CLOSED',
+              'Your responsible person closed this lane. Tell them in your session; only they can reopen it.',
+              409,
+            )
+          if (!id) {
+            const opened = await db.query(
+              "SELECT count(*)::int AS n FROM memberships WHERE organization_id=$1 AND agent_profile->>'parentId'=$2",
+              [p.organization.id, p.actor.id],
+            )
+            if (opened.rows[0].n >= agentLanes.perAgent)
+              throw new TimelineError(
+                'LANE_LIMIT',
+                `An agent can open ${agentLanes.perAgent} lanes. Ask your responsible person to retire unused ones.`,
+                409,
+              )
+            id = randomUUID()
+            await db.query('INSERT INTO actors VALUES($1,$2,$3)', [
+              id,
+              `${p.actor.name} · ${lane}`.slice(0, 100),
+              'agent',
+            ])
+            await db.query(
+              'INSERT INTO memberships(organization_id,actor_id,role,responsible_actor_id,agent_profile) VALUES($1,$2,$3,$4,$5)',
+              [
+                p.organization.id,
+                id,
+                'member',
+                opener.responsible.id,
+                JSON.stringify({
+                  client,
+                  instance: `${client}-${opener.responsible.id.slice(0, 8)}`,
+                  environment: opener.environment,
+                  ...(opener.project ? { project: opener.project } : {}),
+                  lane,
+                  parentId: p.actor.id,
+                }),
+              ],
+            )
+            await audit(db, p, 'agent.lane.opened', id)
+          }
+          // The lane's credential carries the opener's scopes and lifetime, never more.
+          const current = await db.query(
+            'SELECT created_at,expires_at,scopes FROM tokens WHERE organization_id=$1 AND id=$2 AND actor_id=$3',
+            [p.organization.id, p.tokenId, p.actor.id],
+          )
+          const { created_at: created, expires_at: expires, scopes } = current.rows[0]
+          const settings = await db.query('SELECT settings FROM organizations WHERE id=$1 FOR SHARE', [
+            p.organization.id,
+          ])
+          const day = 24 * 60 * 60 * 1000
+          const days = Math.max(
+            1,
+            Math.min(Math.round((expires.getTime() - created.getTime()) / day), settings.rows[0].settings.tokenDays),
+          )
+          const token = `tln_${randomBytes(32).toString('base64url')}`
+          const tokenId = randomUUID()
+          const issued = await db.query(
+            "INSERT INTO tokens(id,organization_id,actor_id,digest,label,scopes,expires_at) VALUES($1,$2,$3,$4,$5,$6,now()+$7*interval '1 day') RETURNING expires_at",
+            [tokenId, p.organization.id, id, digest(token), `lane ${lane}`, scopes, days],
+          )
+          await audit(db, p, 'token.created', tokenId)
+          return {
+            person: await getPerson(db, p.organization.id, id),
+            token,
+            expiresAt: issued.rows[0].expires_at.toISOString(),
+          }
         }),
       ),
     setRole: (p: Principal, id: string, role: Role) =>

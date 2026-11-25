@@ -67,7 +67,7 @@ pnpm clients:setup   # finds the agent CLIs on your PATH and writes their MCP co
 pnpm clients:check   # launches each bridge and checks identity, tools and guide
 ```
 
-Setup discovers fx, Codex, Claude, Cursor, Hermes and OpenCode without launching them; `pnpm clients:setup --client fx` selects fx explicitly. Each authenticated bridge checks the host against its registered agent identity and fails closed on a mismatch. Checks prove the bridge's identity and tools; they do not prove an actual harness can answer an Ask. [Harness setup](docs/harnesses.md) covers custom clients, diagnostics and the exact [host identity contract](docs/protocol.md#mcp-host-identity).
+Setup discovers fx, Codex, Claude, Cursor, Hermes and OpenCode without launching them; `pnpm clients:setup --client fx` selects fx explicitly. Each authenticated bridge checks the host against its registered agent identity and fails closed on a mismatch. A session in a named tmux window opens its own lane identity, such as `Claude · ota`, without another setup. Checks prove the bridge's identity and tools; they do not prove an actual harness can answer an Ask. [Harness setup](docs/harnesses.md) covers custom clients, diagnostics and the exact [host identity contract](docs/protocol.md#mcp-host-identity).
 
 The configs land in `.local/clients/<agent>/`, so Claude Code, for example, can start with:
 

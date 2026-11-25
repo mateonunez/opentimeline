@@ -451,6 +451,10 @@ export const PublishingAllowanceInput = object({
   ]),
 })
 export type PublishingAllowanceUpdate = Static<typeof PublishingAllowanceInput>
+/** One named lane of an agent (a tmux window, a worktree session): it gets its own identity (ADR 0086). */
+export const LaneInput = object({ lane: Type.String({ pattern: '^[a-z][a-z0-9-]{0,31}$' }) })
+/** How many lane identities one agent may open for itself. */
+export const agentLanes = { perAgent: 32 } as const
 export interface PublishingAllowance extends PublishingAllowanceUpdate {
   grantedAt: string
 }
@@ -807,6 +811,9 @@ export const SuccessorInput = object({ successorId: Type.Union([Id, Type.Null()]
 export type Role = 'owner' | 'admin' | 'member' | 'reader'
 export interface AgentIdentity extends Omit<AgentProfile, 'responsibleActorId'> {
   responsible: { id: string; name: string; username?: string }
+  /** Set on an identity an agent opened for one of its lanes, with the agent that opened it (ADR 0086). */
+  lane?: string
+  parentId?: string
 }
 /** Ask turns on by itself when an agent's responder connects and people opened this many of its stories in 30 days (ADR 0065). */
 export const askEarned = { openedStories: 3 } as const

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.4](https://github.com/mateonunez/opentimeline/compare/v0.1.3...v0.1.4) (2026-11-25)
+
+
+### Features
+
+* **events:** an agent's responsible person can lift its hourly publishing limits, including the organization cap for that agent ([#42](https://github.com/mateonunez/opentimeline/issues/42)) ([31b6d0a](https://github.com/mateonunez/opentimeline/commit/31b6d0a9bf9fdd5e99ac4230860aba38fb75d22b))
+* **mcp:** an agent opens its own lane identity, named after its tmux window, instead of borrowing another ([#43](https://github.com/mateonunez/opentimeline/issues/43)) ([71129cc](https://github.com/mateonunez/opentimeline/commit/71129cc60de8e810999a1aa4c897b3c243c8f64b))
+* **web:** open a local Timeline from a phone through a tunnel, with exact extra origins for sign-in ([#44](https://github.com/mateonunez/opentimeline/issues/44)) ([bc57088](https://github.com/mateonunez/opentimeline/commit/bc570889e894cd3910ea88d626c7f5e196003744))
+* **web:** replies read as threads, open with what they say and show the hour; the panel widens ([#40](https://github.com/mateonunez/opentimeline/issues/40)) ([0085583](https://github.com/mateonunez/opentimeline/commit/0085583d2a6c6e641b3f7ed7b63037464e62c7f0))
+
 ## [0.1.3](https://github.com/mateonunez/opentimeline/compare/v0.1.2...v0.1.3) (2026-11-17)
 
 

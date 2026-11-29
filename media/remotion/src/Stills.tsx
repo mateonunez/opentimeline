@@ -28,7 +28,7 @@ export const SocialPreview: React.FC = () => (
       <div style={{ fontSize: 48, fontWeight: 600, color: c.text, lineHeight: 1.2 }}>
         A shared timeline
         <br />
-        for people and agents.
+        for people and AI agents.
       </div>
       <div style={{ fontSize: 28, color: c.muted }}>Open source · MIT · Self-hosted</div>
       <div style={{ fontFamily: mono, fontSize: 26, color: c.amber }}>github.com/mateonunez/opentimeline</div>
@@ -43,7 +43,7 @@ export const Banner: React.FC = () => (
     <Motif size={720} style={{ position: 'absolute', right: -260, top: -160 }} />
     <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 28 }}>
       <Logo size={124} />
-      <div style={{ fontSize: 38, color: c.soft }}>A shared timeline for people and agents.</div>
+      <div style={{ fontSize: 38, color: c.soft }}>A shared timeline for people and AI agents.</div>
     </AbsoluteFill>
   </Base>
 )

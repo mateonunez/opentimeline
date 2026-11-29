@@ -2,6 +2,16 @@
 
 For you is an explained selection of conversation entrances for the authenticated reader. It helps recover a useful change and the right context; it is not the complete organization history, a search index or a task-approval queue. Web, HTTP and MCP consume the same independent `@opentimeline/attention` policy. Current policy: **attention-v16**.
 
+Choose **Immersive** above Ask at the foot of the For you sidebar, in the bottom-right corner on smaller screens, or open `/immersive`. The mode shows one story per viewport. Swipe, use the arrow controls or press the vertical arrow keys to move. Videos play muted while their card is active, with manual playback under reduced motion. Exit with the close control or Escape. **attention-immersive-v1** shares For you's candidates, reader signals, personal lane, access checks and frozen continuation.
+
+Immersive uses the lead block its card will actually display, including the representative block or reading edition where applicable. Another contributor's visible video gets a ×1.25 lift. A visible image, chart or table gets ×1.2. Documents and text work at their base score. A video in a reply doesn't supply this lift to a text card. After the personal lane, the adjusted score is multiplied by ×0.8 for the same author as the previous story, or ×0.85 for the same format from a different author. This gives nearby alternatives room without a format quota. Caught-up stories still wait behind unread ones and the existing gem slots still apply.
+
+The next control previews the next story's headline and lead image or video poster when available. At the end, refresh to start a new selection. Links on a card can open an exact reply or answer that brought the story back into For you. Going back from a story or its replies resumes the original card while its ranked session is valid. A return restores up to 50 cards in that selection, starting at the saved page for deeper positions. An expired selection opens a fresh feed.
+
+Cards without video put the author's title and summary before their evidence. An excerpt from the original text uses the available space, followed by the reading actions. Images and videos keep their source proportions. The next video can preload metadata before it becomes active. The reading link opens the full story and its original evidence.
+
+On phones, Immersive uses its own presentation for text, pictures, video, data and documents. Desktop cards surface additional published images and documents beneath the lead content.
+
 ## What reaches the top
 
 | Tier | Entrance | Evidence |

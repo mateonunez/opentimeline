@@ -17,6 +17,7 @@ test('Markdown renders semantic headings, lists, emphasis, code, links and GFM t
     'href="https://example.com"',
     '<blockquote>',
     '<table>',
+    '<th scope="col">Check</th>',
     'Completed task',
   ])
     assert.ok(html.includes(expected), expected)

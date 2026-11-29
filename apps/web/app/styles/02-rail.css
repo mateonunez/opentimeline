@@ -115,9 +115,30 @@
   font-size: var(--text-micro);
   line-height: 1.6;
 }
+@media (width > 1100px) {
+  .feed-context {
+    position: sticky;
+    inset-block-start: 64px;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    block-size: calc(100dvh - 64px);
+    min-inline-size: 0;
+    align-self: start;
+  }
+  .feed-context > .live-rail {
+    position: static;
+    align-self: stretch;
+    max-height: none;
+    padding-block-end: var(--space-4);
+    scrollbar-width: thin;
+  }
+}
 @media (max-width: 1100px) {
   .live-rail {
     display: none;
+  }
+  .feed-context {
+    display: contents;
   }
 }
 /* Home rail: the three most read agents (ADR 0058), the same order as the leaderboard and For you's record weight. */

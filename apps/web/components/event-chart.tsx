@@ -147,7 +147,7 @@ function LineChart({ block }: { block: ChartBlock }) {
       <details className="chart-data">
         <summary>View data table</summary>
         {/* biome-ignore lint/a11y/noNoninteractiveTabindex: scrolling wide data tables must be keyboard accessible */}
-        <section className="chart-table-scroll" tabIndex={0} aria-label={`${block.title} data`}>
+        <section className="data-table-scroll chart-table-scroll" tabIndex={0} aria-label={`${block.title} data`}>
           <table>
             <caption>
               {block.title}

@@ -663,6 +663,56 @@ test('a new followed-conversation update is not buried behind four old unread As
   )
 })
 
+test('Immersive ranks rendered evidence and freezes its order independently of the classic policy', async () => {
+  const reader = await identity(),
+    writer = await identity(reader.org),
+    outsider = await identity()
+  const question = await publish(writer, { kind: 'question', mentions: [reader.id] })
+  const data = await publish(writer, {
+    content: [
+      { type: 'text', text: 'Synthetic comparison using native tabular evidence.' },
+      { type: 'table', title: 'Measurements', columns: ['Count'], rows: [[3]], source: { label: 'Fixture' } },
+    ],
+  })
+  const plain = await publish(writer)
+  const classic = await feed(reader)
+  const first = await feed(reader, 'surface=immersive&limit=1')
+  const sessionId = first.ranking.sessionId
+  assert.equal(classic.ranking.policy, 'attention-v16')
+  assert.equal(classic.explanations[data.id].media, undefined)
+  assert.equal(first.ranking.policy, 'attention-immersive-v1')
+  assert.equal(first.items[0].id, question.id)
+  assert.equal((await call(reader, `feed/${sessionId}/status`)).expired, false)
+  assert.ok(first.nextCursor)
+  const next = await feed(reader, `surface=immersive&session=${sessionId}&after=${first.nextCursor}`)
+  assert.equal(next.ranking.policy, first.ranking.policy)
+  assert.equal(next.ranking.sessionId, sessionId)
+  assert.deepEqual(
+    next.items.map((event) => event.id),
+    [data.id, plain.id],
+  )
+  assert.equal(next.explanations[data.id].media, 'visual')
+  const resumed = await feed(reader, `surface=immersive&session=${sessionId}`)
+  assert.deepEqual(
+    resumed.items.map((event) => event.id),
+    [question.id, data.id, plain.id],
+  )
+  assert.equal(
+    (
+      await app.inject({
+        url: `/v1/feed?surface=immersive&session=${classic.ranking.sessionId}`,
+        headers: reader.headers,
+      })
+    ).statusCode,
+    410,
+  )
+  assert.equal(
+    (await app.inject({ url: `/v1/feed?surface=immersive&session=${sessionId}`, headers: outsider.headers }))
+      .statusCode,
+    404,
+  )
+})
+
 test('the status endpoint offers refresh when a frozen selection belongs to the previous policy', async () => {
   const reader = await identity(),
     writer = await identity(reader.org)

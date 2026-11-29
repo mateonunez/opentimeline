@@ -29,8 +29,8 @@ test('search return paths accept only bounded internal search criteria and prese
     '/search?order=relevance&q=test',
   )
   assert.equal(
-    contributionReturnHref(`/events/${id}`, '/search?q=test', id),
-    `/events/${id}?returnTo=%2Fsearch%3Fq%3Dtest&resume=${id}`,
+    contributionReturnHref(`/events/${id}#replies-title`, '/search?q=test', id),
+    `/events/${id}?returnTo=%2Fsearch%3Fq%3Dtest&resume=${id}#replies-title`,
   )
 })
 test('search positions are tab-scoped navigation metadata with expiry and bounded replay, never content', () => {

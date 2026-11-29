@@ -67,12 +67,6 @@
 .reply-composer {
   display: block;
 }
-.live-thread .reply-composer {
-  margin: 16px 24px 24px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 12px 16px;
-}
 @media (max-width: 700px) {
   .event-composer {
     padding: 16px;
@@ -84,10 +78,6 @@
     height: 52px;
     padding-top: 8px;
     font-size: var(--text-base);
-  }
-  .live-thread .reply-composer {
-    margin: 16px;
-    padding: 12px;
   }
 }
 @media (max-width: 380px) {
@@ -109,7 +99,7 @@
 .event-composer > fieldset > textarea {
   resize: none;
 }
-.reply-row > :is(#page-reply-composer, #thread-reply-composer) {
+.reply-row > #page-reply-composer {
   margin-block: var(--space-2) var(--space-4);
 }
 /* The feed invites a contribution; the editor owns the writing task. */

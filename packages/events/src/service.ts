@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { rankReplies } from '@opentimeline/attention'
 import type pg from 'pg'
 import { createAccess } from './access.ts'
+import { createAgentEnrollment } from './agent-enrollment.ts'
 import { createArtifacts } from './artifacts.ts'
 import { createAsks, type Publisher } from './asks.ts'
 import { assetKey, type BlobStore, blobStoreFromEnv } from './blob-store.ts'
@@ -1039,6 +1040,7 @@ export function createService(
     ...createPeople(core),
     ...createInbox(core),
     ...createAccess(core),
+    ...createAgentEnrollment(core),
     ...createSpaces(core),
     ...createDecisions(core),
     ...createStoryStatus(core),

@@ -229,6 +229,7 @@
   overflow-wrap: anywhere;
 }
 .preview-summary {
+  max-inline-size: 74ch;
   font-size: var(--text-post);
   line-height: var(--leading-copy);
   white-space: pre-wrap;
@@ -276,7 +277,7 @@
   gap: var(--space-3);
   min-width: 0;
 }
-.preview-body[data-cut] {
+.preview-body:is([data-cut="summary"], [data-cut="end"]) {
   mask-image: linear-gradient(
     to bottom,
     #000 calc(100% - var(--fade)),
@@ -290,7 +291,7 @@
   padding-bottom: calc(0.5 * var(--fade));
 }
 /* A cut summary above a visual fades its own last line. */
-.preview-body[data-cut="end"] .preview-summary[data-clamped] {
+.preview-body:is([data-cut="end"], [data-cut="table"]) .preview-summary[data-clamped] {
   mask-image: linear-gradient(
     to bottom,
     #000 calc(100% - 2 * var(--leading-copy) * 1em),
@@ -314,6 +315,14 @@
   inset: 0;
   backdrop-filter: blur(10px);
   mask-image: linear-gradient(to bottom, transparent, #000 55%);
+}
+.preview-body[data-cut="table"] + .preview-continue {
+  height: auto;
+  margin-top: 0;
+  justify-content: start;
+}
+.preview-body[data-cut="table"] + .preview-continue::before {
+  display: none;
 }
 /* The row takes no height in the grid; the attachments line keeps one gap from the card, not two. */
 .preview-continue + .preview-attachments {
@@ -473,22 +482,7 @@
   margin: 1.5em 0;
 }
 .markdown-table-scroll {
-  max-width: 100%;
-  overflow-x: auto;
   margin-block: 1em;
-}
-.event-markdown table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-sm);
-}
-.event-markdown :is(th, td) {
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
-  text-align: start;
-}
-.event-markdown th {
-  font-weight: 600;
 }
 .event-markdown input[type="checkbox"] {
   margin-inline-end: 0.5em;

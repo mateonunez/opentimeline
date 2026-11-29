@@ -227,7 +227,13 @@ export async function setup(
         token = issued.token
         await writeFile(tokenFile, `${token}\n`, { mode: 0o600, flag: 'wx' })
       }
-      const me = await request('me', token)
+      const me = await request('me', token).catch((error: Error) => {
+        if (!error.message.includes('HTTP 401')) throw error
+        throw new Error(
+          `${entry}: Timeline rejected the saved credential in .local/clients/${entry}/token (HTTP 401: expired or revoked). ` +
+            'No credentials were rotated. To replace it, its responsible person moves that file aside and reruns this setup.',
+        )
+      })
       if (
         me.actor.id !== identity.actorId ||
         me.organization.id !== identity.organizationId ||

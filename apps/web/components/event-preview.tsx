@@ -9,6 +9,7 @@ import { previewOf } from '@/lib/event-preview'
 import { readingMinutes } from '@/lib/reading-time'
 import { routes } from '@/lib/routes'
 import { EventContent } from './event-content'
+import { EventTable } from './event-table'
 import { MarkdownText } from './markdown'
 import { SearchExcerpt } from './search-excerpt'
 import { Button } from './ui/button'
@@ -32,15 +33,15 @@ export function EventPreview({
   const ref = useRef<HTMLDivElement>(null)
   const continueRef = useRef<HTMLButtonElement>(null)
   const contentId = useId()
-  const { content, textBlock, title, summary, attachments, visual, long, hidesMore } = previewOf(
-    event,
-    excerpt,
-    surface === 'search',
-  )
+  const { content, textBlock, title, summary, attachments, visual, long, hidesMore } = previewOf(event, excerpt, {
+    searching: surface === 'search',
+  })
+  const storyHref = routes.event(event.id)
   const minutes = readingMinutes(content)
   // The card already shows its visual; the attachments line counts only what else the post holds.
-  const shownVisual = !excerpt && (visual?.type === 'image' || visual?.type === 'video' || visual?.type === 'chart')
+  const shownVisual = excerpt ? undefined : visual
   const more = clamped || hidesMore
+  const cut = shownVisual?.type === 'table' ? 'table' : clamped && !shownVisual ? 'summary' : 'end'
   const listed = !expanded && !excerpt && visual ? attachments.filter((b) => b !== visual) : attachments
   const files = !expanded ? listed.filter((b) => ['image', 'video', 'artifact'].includes(b.type)) : []
   const otherAttachments = listed.filter((b) => !['image', 'video', 'artifact'].includes(b.type))
@@ -77,12 +78,11 @@ export function EventPreview({
     const card = expanded ? ref.current?.parentElement : null
     if (!card) return
     const opened = (e: MouseEvent) => {
-      if ((e.target as Element).closest(`a[href="${routes.event(event.id)}"], .post-conversation`))
-        countCard(surface, 'opened')
+      if ((e.target as Element).closest(`a[href="${storyHref}"], .post-conversation`)) countCard(surface, 'opened')
     }
     card.addEventListener('click', opened, true)
     return () => card.removeEventListener('click', opened, true)
-  }, [expanded, surface, event.id])
+  }, [expanded, surface, storyHref])
   if (!long)
     return (
       <>
@@ -95,7 +95,7 @@ export function EventPreview({
       <div className="event-preview" ref={ref} id={contentId} tabIndex={-1}>
         {title && (!expanded || event.presentation?.title) && (
           <h2>
-            <Link href={routes.event(event.id)}>{title}</Link>
+            <Link href={storyHref}>{title}</Link>
           </h2>
         )}
         {expanded ? (
@@ -103,7 +103,7 @@ export function EventPreview({
         ) : (
           // The cut fades the bottom of whatever ends the card, the summary or its visual, under Continue reading.
           <>
-            <div className="preview-body" data-cut={more ? (clamped && !shownVisual ? 'summary' : 'end') : undefined}>
+            <div className="preview-body" data-cut={more ? cut : undefined}>
               {excerpt ? (
                 <p className="search-excerpt">
                   <SearchExcerpt
@@ -142,6 +142,7 @@ export function EventPreview({
                   <EventContent content={[{ ...visual, chapters: undefined, transcript: undefined }]} />
                 </div>
               )}
+              {!excerpt && visual?.type === 'table' && <EventTable block={visual} preview />}
               {!excerpt && visual?.type === 'chart' && (
                 <figure className="preview-chart">
                   <figcaption>{visual.title}</figcaption>

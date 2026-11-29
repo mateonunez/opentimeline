@@ -306,11 +306,26 @@
   margin-top: 0;
 }
 /* Ask anywhere (ADR 0048): the floating Ask button, its chat dialog and the selected-text toolbar. */
-.ask-fab {
+.ask-launchers {
   position: fixed;
   z-index: 40;
   right: calc(16px + env(safe-area-inset-right));
   bottom: calc(20px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+.ask-launchers > * {
+  pointer-events: auto;
+}
+.immersive-fab {
+  min-height: var(--tap-target);
+  background: var(--popover);
+}
+.ask-fab {
+  position: relative;
   min-height: 48px;
   padding: 0 20px 0 16px;
   gap: var(--space-2);
@@ -337,11 +352,8 @@
   text-align: center;
 }
 .ask-fab-notice {
-  position: fixed;
-  z-index: 40;
-  right: calc(16px + env(safe-area-inset-right));
-  bottom: calc(80px + env(safe-area-inset-bottom));
-  max-width: min(320px, calc(100% - 32px));
+  max-width: min(320px, calc(100vw - 32px));
+  margin-block-end: var(--space-1);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -352,18 +364,85 @@
 .ask-fab-notice:empty {
   display: none;
 }
-/* The story's replies panel (ADR 0057): Ask moves beside it on wide screens and stays above it on phones. */
-.reading-lab[data-replies="open"] :is(.ask-fab, .ask-fab-notice) {
-  z-index: 41;
+.feed-context > .ask-launchers {
+  gap: var(--space-1);
 }
-@media (min-width: 701px) {
-  .reading-lab[data-replies="open"] :is(.ask-fab, .ask-fab-notice) {
-    right: calc(var(--replies-width) + 16px + env(safe-area-inset-right));
+.feed-context .ask-launchers > .ui-button {
+  inline-size: 118px;
+  min-block-size: var(--tap-target);
+  justify-content: flex-start;
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.feed-context .ask-launchers > .ui-button:focus-visible {
+  outline-offset: -3px;
+}
+.feed-context .ask-launchers > .ui-button > svg {
+  inline-size: 17px;
+  block-size: 17px;
+}
+.feed-context .immersive-fab {
+  border-color: var(--border);
+  background: var(--surface-sunken);
+}
+.feed-context .immersive-fab:hover {
+  background: var(--accent);
+}
+.feed-context .ask-fab {
+  border-color: color-mix(in srgb, var(--brand) 28%, var(--border));
+  background: color-mix(in srgb, var(--brand) 10%, var(--popover));
+  color: var(--foreground);
+  box-shadow: none;
+}
+.feed-context .ask-fab:hover {
+  background: color-mix(in srgb, var(--brand) 17%, var(--popover));
+  opacity: 1;
+}
+.feed-context .ask-fab > svg {
+  color: var(--brand-text);
+}
+.feed-context .ask-fab-count {
+  position: static;
+  margin-inline-start: auto;
+  background: var(--brand);
+  color: var(--brand-foreground);
+  box-shadow: none;
+}
+@media (width > 1100px) {
+  .feed-context > .ask-launchers {
+    position: relative;
+    inset: auto;
+    padding: var(--space-2) 16px var(--space-3) 0;
+    border-top: 1px solid var(--border);
+  }
+  .feed-context .ask-launchers > .ui-button {
+    inline-size: 100%;
+  }
+  .feed-context .ask-fab-notice {
+    max-inline-size: 100%;
   }
 }
-@media (max-width: 700px) {
-  main.reading-lab[data-replies] > .reading-replies {
-    padding-bottom: 104px;
+@media (max-width: 1100px) {
+  .feed-context > .ask-launchers {
+    padding: var(--space-1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--popover);
+    box-shadow: var(--shadow-popover);
+    pointer-events: auto;
+  }
+  .feed-context .ask-fab-notice {
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-end: calc(100% + var(--space-2));
+    inline-size: max-content;
+    margin: 0;
+  }
+  .live-main:has(.feed-context) {
+    padding-block-end: calc(134px + env(safe-area-inset-bottom));
   }
 }
 .ask-dialog {
@@ -653,17 +732,23 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
+  .feed-context .ask-fab-label {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
   .ask-fab-count {
     position: absolute;
     top: -4px;
     right: -4px;
     box-shadow: 0 0 0 2px var(--background);
   }
-  .live-app .ask-fab {
+  .live-app .ask-launchers {
     bottom: calc(76px + env(safe-area-inset-bottom));
   }
-  .live-app .ask-fab-notice {
-    bottom: calc(140px + env(safe-area-inset-bottom));
+  .live-main:has(.feed-context) {
+    padding-block-end: calc(190px + env(safe-area-inset-bottom));
   }
   .ask-dialog[open] {
     height: calc(100dvh - 24px);

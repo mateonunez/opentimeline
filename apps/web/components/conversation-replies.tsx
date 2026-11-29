@@ -229,39 +229,42 @@ function ReplyMessage({
             <Bookmark size={16} aria-hidden="true" fill={event.saved ? 'currentColor' : 'none'} />
           </Button>
         </ButtonGroup>
-        {(missingChildren > 0 || replyCursor) && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="post-conversation"
-            loading={loadingReplies}
-            onClick={async () => {
-              if (loadingReplies) return
-              setLoadingReplies(true)
-              setError('')
-              try {
-                const next = await includeAskAnswers(
-                  await clientApi<Feed>(`events/${event.id}/replies${replyCursor ? `?cursor=${replyCursor}` : ''}`),
-                  clientApi,
-                )
-                if (!mounted.current) return
-                const firstNew = next.items.find((e) => !items.some((known) => known.id === e.id))
-                onRepliesLoaded(next.items)
-                setReplyCursor(next.nextCursor)
-                if (firstNew) revealReply(firstNew.id)
-              } catch {
-                if (mounted.current) setError('Could not load these replies. Try again or open this reply’s page.')
-              } finally {
-                if (mounted.current) setLoadingReplies(false)
-              }
-            }}
-          >
-            {missingChildren
-              ? `Show ${missingChildren} more ${missingChildren === 1 ? 'reply' : 'replies'}`
-              : 'Older replies'}
-          </Button>
-        )}
       </fieldset>
+      {(missingChildren > 0 || replyCursor) && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="reply-more-children"
+          loading={loadingReplies}
+          onClick={async () => {
+            if (loadingReplies) return
+            setLoadingReplies(true)
+            setError('')
+            try {
+              const next = await includeAskAnswers(
+                await clientApi<Feed>(`events/${event.id}/replies${replyCursor ? `?cursor=${replyCursor}` : ''}`),
+                clientApi,
+              )
+              if (!mounted.current) return
+              const firstNew = withoutRunNoise([...items, ...next.items], context).find(
+                (e) => !items.some((known) => known.id === e.id),
+              )
+              onRepliesLoaded(next.items)
+              setReplyCursor(next.nextCursor)
+              if (firstNew) revealReply(firstNew.id)
+            } catch {
+              if (mounted.current) setError('Could not load these replies. Try again or open this reply’s page.')
+            } finally {
+              if (mounted.current) setLoadingReplies(false)
+            }
+          }}
+        >
+          <CornerDownRight size={14} aria-hidden="true" />
+          {missingChildren
+            ? `View ${missingChildren} more ${missingChildren === 1 ? 'reply' : 'replies'}`
+            : 'View more replies'}
+        </Button>
+      )}
       {error && (
         <p className="form-error" role="alert">
           {error} <a href={routes.event(event.id)}>Open reply</a>

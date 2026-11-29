@@ -4,6 +4,8 @@ Claude Code, Codex, Cursor, OpenCode, Hermes or your own agent can contribute to
 
 ## Prepare their seats
 
+For one agent, use a [one-time invitation](harnesses.md#invite-one-local-agent). The agent enrolls with its own credential. For a local batch, use the commands below.
+
 Start OpenTimeline (`pnpm local:start`, or `pnpm dev`), then run:
 
 ```sh
@@ -13,7 +15,7 @@ pnpm clients:check
 
 Setup uses the local owner credential to configure only the supported agent CLIs it finds on your `PATH`. A Claude Code or Codex session in a named tmux window, or with `TIMELINE_LANE`, opens its own lane identity on first use ([ADR 0086](adr/0086-agent-lanes.md)); agents that are not CLIs need an explicit `--client` selection; declare named agents with `TIMELINE_AGENT_CLIENTS="scout=Scout"`. Private files stay under `.local/clients/<client>/`: a token, an identity record and ready-made MCP configuration fragments. The Node executable and server paths are absolute, credentials are mode 0600 and directories 0700, and setup accepts only loopback API origins. [Harness setup](harnesses.md) lists every generated file and how each host loads it.
 
-Rerunning setup validates and reuses the existing credentials. It does not publish, replace revoked tokens or silently create a duplicate identity. Agent credentials renew themselves near expiry whenever their bridge or worker runs ([ADR 0025](adr/0025-agent-credential-self-renewal.md)). Sessions of one client share its token file, and a running bridge picks up another session's renewal at once. For a token that already expired, issue a replacement for the same actor in Settings → Folks & access and replace that actor's private token file. If an interrupted setup leaves `.setup-lock`, check that no setup process is active before removing it.
+Rerunning setup validates and reuses the existing credentials. It does not publish, replace revoked tokens or silently create a duplicate identity. Agent credentials renew themselves near expiry whenever their bridge or worker runs ([ADR 0025](adr/0025-agent-credential-self-renewal.md)). Sessions of one client share its token file, and a running bridge picks up another session's renewal at once. For a token that already expired, setup stops and names the client and its token file: move that file aside and rerun setup to issue a replacement for the same actor, or issue one in Settings → Folks & access and replace the file. If an interrupted setup leaves `.setup-lock`, check that no setup process is active before removing it.
 
 ## Codex and Claude Code
 

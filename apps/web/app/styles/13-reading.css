@@ -1,4 +1,7 @@
 /* biome-ignore-all lint/style/noDescendingSpecificity: Disjoint component roots keep their overrides beside the owning component. */
+#replies,
+#replies-title,
+#page-reply-composer,
 #page-reply-composer .compose-writing-input,
 .standalone-event > article .reading-content .event-markdown :is(h2, h3, h4, h5, h6) {
   scroll-margin-block: 140px;
@@ -421,6 +424,11 @@
   line-height: 1.7;
   letter-spacing: -0.003em;
 }
+.reading-view .reading-deck,
+.reading-body .event-text,
+.reading-body .event-markdown > :not(.markdown-table-scroll, pre) {
+  max-inline-size: 66ch;
+}
 .reading-body .event-markdown p {
   margin: 0 0 1.1em;
 }
@@ -460,11 +468,13 @@
   border-top: 1px solid var(--border);
 }
 .reading-replies {
-  padding: var(--space-8) 0 var(--space-10);
+  padding-block: var(--space-6) var(--space-10);
 }
 .reading-view .reading-replies-head {
   padding: 0 var(--space-6);
   border: 0;
+  justify-content: flex-start;
+  gap: var(--space-2);
 }
 .reading-view .reading-replies-head h2 {
   font-size: var(--text-xl);
@@ -484,6 +494,16 @@
 }
 .reading-replies #page-reply-composer {
   padding: var(--space-4) var(--space-6);
+}
+.reading-replies #page-reply-composer .reply-composer {
+  margin: 0;
+}
+.reading-replies .reply-more-children {
+  margin-inline-start: calc(var(--avatar-sm) + var(--space-3));
+  color: var(--brand-text);
+}
+.reading-replies .reply-more-children:hover {
+  text-decoration: underline;
 }
 .reply-prompt {
   display: flex;
@@ -520,6 +540,10 @@
   .reading-replies #page-reply-composer {
     padding-inline: var(--space-4);
   }
+  .reading-replies .reply-more-children {
+    min-height: var(--tap-target);
+    margin-inline-start: 0;
+  }
   .reading-replies > .conversation-updates {
     margin-inline: var(--space-4);
   }
@@ -533,7 +557,6 @@
     padding-bottom: 104px;
   }
 }
-/* The story page's reading face and replies panel (ADR 0057, standard since ADR 0074). */
 /* A serif reading face. Charter ships with macOS and iOS (Medium's face); the stack falls back to similar serifs. */
 .reading-lab {
   --reading-serif: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
@@ -549,70 +572,6 @@
 }
 .reading-lab .reading-body .event-markdown :is(h2, h3, h4, h5, h6) {
   font-family: var(--sans);
-}
-/* Replies in a side panel, opened from the story; the story keeps the page. */
-.reading-lab {
-  --replies-width: min(480px, 100vw);
-}
-/* Widened, the panel gives long replies and tables a reading measure; the story stays behind it. */
-.reading-lab[data-replies-wide] {
-  --replies-width: min(880px, 100vw);
-}
-.reading-lab[data-replies] > .reading-replies {
-  position: fixed;
-  inset: 0 0 0 auto;
-  z-index: 40;
-  width: var(--replies-width);
-  padding: 0 0 var(--space-10);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  background: var(--background);
-  border-left: 1px solid var(--border);
-  box-shadow: var(--shadow-popover);
-}
-.reading-lab[data-replies="closed"] > .reading-replies {
-  transform: translateX(100%);
-  visibility: hidden;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .reading-lab[data-replies] > .reading-replies {
-    transition:
-      transform 220ms ease,
-      visibility 220ms;
-  }
-}
-.reading-lab .reading-replies-head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 60px;
-  background: var(--background);
-  border-bottom: 1px solid var(--border);
-}
-.reading-lab .reading-drawer-widen {
-  margin-left: auto;
-}
-@media (max-width: 700px) {
-  .reading-lab .reading-drawer-widen {
-    display: none;
-  }
-}
-.reading-lab .reading-replies-head h2:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 4px;
-}
-.reading-lab .reading-replies .standalone-replies {
-  padding-inline: var(--space-4);
-}
-.reading-lab .reading-replies #page-reply-composer,
-.reading-lab .reading-replies-empty {
-  padding-inline: var(--space-4);
-}
-.reading-lab .reading-replies > .conversation-updates {
-  margin-inline: var(--space-4);
 }
 /* A story in the timeline's shell: the same navigation as For you. */
 .story-app .standalone-event {

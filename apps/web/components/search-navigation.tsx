@@ -21,7 +21,7 @@ export function followContribution(event: MouseEvent, returnTo: string | null, r
   const url = new URL(link.href, location.origin)
   if (url.origin !== location.origin || !/^\/events\/[0-9a-f-]{36}$/i.test(url.pathname)) return
   event.preventDefault()
-  location.assign(contributionReturnHref(url.pathname + url.search, returnTo, resume))
+  location.assign(contributionReturnHref(url.pathname + url.search + url.hash, returnTo, resume))
 }
 export function rememberSearch(event: MouseEvent, scope: string, count: number) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return

@@ -263,8 +263,9 @@ export function createPeople({ pool, transaction, audit, getPerson, updateIdenti
             `SELECT m.actor_id,m.active,m.retired_at FROM memberships m JOIN actors a ON a.id=m.actor_id
              WHERE m.organization_id=$1 AND a.kind='agent' AND m.responsible_actor_id=$2
                AND m.agent_profile->>'client'=$3 AND m.agent_profile->>'environment'=$4
+               AND m.agent_profile->>'parentId'=$5
              ORDER BY m.active DESC, m.retired_at DESC NULLS FIRST LIMIT 1`,
-            [p.organization.id, opener.responsible.id, client, opener.environment],
+            [p.organization.id, opener.responsible.id, client, opener.environment, p.actor.id],
           )
           let id: string = existing.rows[0]?.actor_id
           if (id && (!existing.rows[0].active || existing.rows[0].retired_at))
@@ -299,7 +300,7 @@ export function createPeople({ pool, transaction, audit, getPerson, updateIdenti
                 opener.responsible.id,
                 JSON.stringify({
                   client,
-                  instance: `${client}-${opener.responsible.id.slice(0, 8)}`,
+                  instance: `${client}-${p.actor.id.slice(0, 8)}`,
                   environment: opener.environment,
                   ...(opener.project ? { project: opener.project } : {}),
                   lane,

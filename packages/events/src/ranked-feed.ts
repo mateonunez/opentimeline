@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
 import {
+  immersivePolicy,
   attentionPolicy as policy,
   type RankedConversation,
   type RankingActivity,
@@ -10,7 +11,7 @@ import {
 } from '@opentimeline/attention'
 import type pg from 'pg'
 import { attempt, TimelineError } from './result.ts'
-import type { Principal, RankedFeed, TimelineEvent } from './schema.ts'
+import { immersiveEvidenceIndex, type Principal, type RankedFeed, type TimelineEvent } from './schema.ts'
 import { inTimeline, visible } from './service-core.ts'
 import { resolveSpace } from './spaces.ts'
 import { trackRecords } from './track-record.ts'
@@ -33,6 +34,14 @@ const fields = `root.conversation_id,root.id AS root_id,root.sequence::text AS r
  COALESCE(root.provenance->'agent'->>'client',root.actor_id::text) AS publisher,
  e.id AS event_id,e.sequence::text AS sequence,root.topics`
 const viewer = 'JOIN memberships viewer ON viewer.organization_id=$1 AND viewer.actor_id=$2 AND viewer.active'
+const currentFeedPolicy = (version: string) => version === policy.version || version === immersivePolicy.version
+
+// One bounded metadata read for candidate roots. The block order must match the reading edition or original card.
+const immersiveFormats = `SELECT e.id,CASE WHEN edition.event_id IS NULL THEN (e.presentation->>'previewBlock')::int END AS preferred,
+ ARRAY(SELECT block.value->>'type' FROM jsonb_array_elements(COALESCE(edition.content,e.content))
+ WITH ORDINALITY block(value,ordinal) ORDER BY block.ordinal) AS types
+ FROM events e LEFT JOIN event_reading_editions edition ON edition.organization_id=e.organization_id AND edition.event_id=e.id
+ WHERE e.organization_id=$1 AND e.id=ANY($3::uuid[]) AND ${visible('e', '$2')}`
 // A contribution shares its root's space, so only the root pays the visibility rule.
 // Discovery has no age cutoff: freshness decay orders it and the feed keeps content while any eligible root exists.
 const shared = (windowed = true, scoped = false) =>
@@ -210,11 +219,18 @@ export function createRankedFeed(
 ) {
   return (
     p: Principal,
-    query: { session?: string; after?: number | string; limit?: number | string; space?: string } = {},
+    query: {
+      session?: string
+      after?: number | string
+      limit?: number | string
+      space?: string
+      surface?: 'immersive'
+    } = {},
   ) =>
     attempt(async (): Promise<RankedFeed> => {
       const started = performance.now()
       let diagnostic: Record<string, number> = {}
+      const immersive = query.surface === 'immersive'
       const limit = Number(query.limit ?? 10),
         after = Number(query.after ?? -1)
       if (
@@ -258,7 +274,11 @@ export function createRankedFeed(
               410,
             )
           session = found.rows[0]
-          if (session.expires_at <= new Date() || session.policy !== policy.version)
+          if (
+            session.expires_at <= new Date() ||
+            !currentFeedPolicy(session.policy) ||
+            (immersive && session.policy !== immersivePolicy.version)
+          )
             throw new TimelineError('FEED_SESSION_EXPIRED', 'This feed session has expired. Refresh For you.', 410)
           if (after >= session.items.length)
             throw new TimelineError('INVALID_FEED_CURSOR', 'Use the ordinal returned by this session.')
@@ -366,14 +386,32 @@ export function createRankedFeed(
           }
           // Agents' track records (ADR 0040); people have none and stay neutral.
           const records = await trackRecords(db, p.organization.id)
+          const formats = new Map<string, RankingCandidate['immersiveFormat']>()
+          if (immersive && candidates.length) {
+            const roots = [...new Set(candidates.map((candidate) => candidate.rootId))]
+            const rows = await db.query<{ id: string; types: string[]; preferred: number | null }>(immersiveFormats, [
+              p.organization.id,
+              p.actor.id,
+              roots,
+            ])
+            for (const row of rows.rows) {
+              const index = immersiveEvidenceIndex(row.types, row.preferred ?? undefined)
+              const kind = index === undefined ? 'text' : row.types[index]
+              if (kind === 'chart' || kind === 'table') formats.set(row.id, 'data')
+              else if (kind === 'artifact') formats.set(row.id, 'document')
+              else if (kind === 'video' || kind === 'image') formats.set(row.id, kind)
+            }
+          }
           for (const c of candidates) {
             c.activity = activity.get(c.conversationId)
             c.feedback = feedback.get(c.conversationId)
+            c.immersiveFormat = formats.get(c.rootId)
             if (inFollowed.has(c.rootId)) c.followedSpace = true
             const record = records.get(c.authorId)
             if (record) c.record = { stories: record.stories, opened: record.opened, minutes: record.readerMinutes }
           }
           const ranked = rankConversations(candidates, {
+            immersive: immersive ? { readerId: p.actor.id } : undefined,
             interests: interests.rows,
             authors: readAuthors.rows.map((r) => ({ authorId: r.author_id, minutes: r.minutes })),
           })
@@ -509,7 +547,7 @@ export function feedUpdates(pool: pg.Pool, p: Principal, sessionId: string) {
       throw new TimelineError('FEED_SESSION_NOT_FOUND', 'Refresh For you to start a new reading session.', 404)
     return {
       available: result.rows[0].available,
-      expired: result.rows[0].expires_at <= new Date() || result.rows[0].policy !== policy.version,
+      expired: result.rows[0].expires_at <= new Date() || !currentFeedPolicy(result.rows[0].policy),
     }
   })
 }

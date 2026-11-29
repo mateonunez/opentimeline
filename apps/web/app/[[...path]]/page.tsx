@@ -12,8 +12,10 @@ import { cookies } from 'next/headers'
 import { notFound, redirect, unstable_rethrow } from 'next/navigation'
 import { cache } from 'react'
 import { AccessRequired } from '@/components/access-required'
+import { ImmersiveFeed } from '@/components/immersive-feed'
 import { LiveTimeline } from '@/components/live-timeline'
 import { serverApi } from '@/lib/api'
+import { immersivePosition, immersivePositionHref } from '@/lib/immersive-navigation'
 import { mediaSearchFilter, parseTimelinePath, profileSearch, routes, spaceSearchFilter } from '@/lib/routes'
 import { sidebarSpacesCookie, sidebarSpacesOpen } from '@/lib/spaces'
 export const dynamic = 'force-dynamic'
@@ -22,6 +24,7 @@ type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }
 const viewTitles: Record<string, string> = {
+  immersive: 'For you',
   saved: 'Saved',
   people: 'Folks',
   leaderboard: 'Leaderboard',
@@ -59,11 +62,14 @@ export default async function Page({ params, searchParams }: Props) {
     segments = (await params).path ?? []
   const route = parseTimelinePath(segments)
   if (!route) notFound()
+  if (route.view === 'home' && query.layout === 'scroll') redirect(routes.feedScroll)
   const jar = await cookies()
   const savedTheme = jar.get('timeline_theme')?.value
   const theme = (query.theme ?? savedTheme) === 'light' ? 'light' : 'dark'
   const searching = route.view === 'search'
   const view = searching ? 'home' : route.view
+  const immersive = route.view === 'immersive'
+  const position = immersive ? immersivePosition(query) : null
   const text = (value: unknown, max: number) =>
     typeof value === 'string' ? [...value.trim()].slice(0, max).join('') : ''
   const uuid = (value: unknown) => (typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(value) ? value : '')
@@ -94,11 +100,36 @@ export default async function Page({ params, searchParams }: Props) {
   } catch {
     return <Unavailable />
   }
-  if (me.status === 401) redirect('/login')
+  if (me.status === 401)
+    redirect(
+      immersive
+        ? `/login?next=${encodeURIComponent(position ? immersivePositionHref(position) : routes.feedScroll)}`
+        : '/login',
+    )
   if (me.status === 403) return <AccessRequired />
   if (me.status === 429) return <Unavailable limited />
   if (!me.body) return <Unavailable />
   const principal: Principal = me.body
+  if (immersive) {
+    try {
+      const selection = await read(
+        position
+          ? `feed?${new URLSearchParams({
+              session: position.session,
+              surface: 'immersive',
+              limit: position.limit,
+              ...(position.after === undefined ? {} : { after: position.after }),
+            })}`
+          : 'feed?surface=immersive',
+      )
+      if (position && [400, 404, 410].includes(selection.status)) redirect(routes.feedScroll)
+      if (selection.status !== 200) return <Unavailable limited={selection.status === 429} />
+      return <ImmersiveFeed initial={selection.body as RankedFeed} principal={principal} position={position} />
+    } catch (error) {
+      unstable_rethrow(error)
+      return <Unavailable />
+    }
+  }
   const profileId = route.profile === 'me' ? principal.actor.id : (route.profile ?? '')
   // A space page lists its stories by status with the `story-status` preview on (ADR 0076).
   const status =

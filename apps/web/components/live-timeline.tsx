@@ -29,10 +29,8 @@ import {
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActionMenu } from '@/components/ui/action-menu'
 import { Button, ButtonGroup } from '@/components/ui/button'
-import { Dialog } from '@/components/ui/dialog'
 import { Page } from '@/components/ui/page'
 import { EmptyState } from '@/components/ui/panel'
-import { includeAskAnswers, refreshAskReplies } from '@/lib/ask-replies'
 import { ClientApiError, clientApi } from '@/lib/client-api'
 import { appendFeedPage, applyFeedEvent, muteFeedActor, prependOwnPost, timelineFeed } from '@/lib/feed-state'
 import { groupReplies } from '@/lib/grouped-replies'
@@ -41,15 +39,12 @@ import { readingMinutes } from '@/lib/reading-time'
 import { mediaSearchLabel, profileSearch, profileTabs, routes } from '@/lib/routes'
 import { settingsNavigation } from '@/lib/settings-navigation'
 import { AppSidebar } from './app-sidebar'
-import { AskStatus, useAskRefresh } from './ask'
+import { AskStatus } from './ask'
 import { AskAnywhere } from './ask-anywhere'
 import { Attribution, ContributorName } from './attribution'
 import { ContributionMenu } from './contribution-menu'
-import { ConversationComposer } from './conversation-composer'
-import { revealReply } from './conversation-replies'
 import { DecisionBadge, DecisionMenuItem, decisionsOn, SpaceDecisions } from './decisions'
 import { EventComposer } from './event-composer'
-import { EventContent } from './event-content'
 import { EventMentions } from './event-mentions'
 import { EventPreview } from './event-preview'
 import { EventTime } from './event-time'
@@ -59,7 +54,6 @@ import { Leaderboard } from './leaderboard'
 import { FeedEmpty, FeedEnd, FeedNavigation, OrganizationRail, SearchContext } from './live-timeline-feed'
 import { PeopleDirectory, SettingsPage } from './live-timeline-pages'
 import { DeleteDialog, LiveNotice, LiveTopbar, MobileNavigation } from './live-timeline-shell'
-import { ThreadConversation } from './live-timeline-thread'
 import { PersonAvatar } from './person-avatar'
 import { ProfileHeader, ProfileRail } from './profile-page'
 import { SearchFilters } from './reading-controls'
@@ -126,14 +120,6 @@ export function LiveTimeline({
     [rawFeed, initialSearchFilters.space, initialSearchFilters.conversationId, initialStatus],
   )
   const [menu, setMenu] = useState(false),
-    [thread, setThread] = useState<TimelineEvent | null>(null),
-    [replies, setReplies] = useState<Feed>({ items: [], nextCursor: null }),
-    [threadBusy, setThreadBusy] = useState(false),
-    [threadError, setThreadError] = useState(''),
-    [threadActionError, setThreadActionError] = useState(''),
-    [replyPageBusy, setReplyPageBusy] = useState(false),
-    [replyPageError, setReplyPageError] = useState(''),
-    [replyTarget, setReplyTarget] = useState<TimelineEvent | null>(null),
     [remove, setRemove] = useState<TimelineEvent | null>(null)
   const [peopleFilter, setPeopleFilter] = useState(initialPeopleFilter)
   const [dialogError, setDialogError] = useState<{ id: string; message: string } | null>(null)
@@ -175,8 +161,6 @@ export function LiveTimeline({
   useEffect(() => {
     if (feedError && !document.querySelector('dialog[open]')) feedErrorRef.current?.focus({ preventScroll: true })
   }, [feedError])
-  const threadRequest = useRef(0)
-  const replyPageRequest = useRef<{ generation: number; cursor: string } | null>(null)
   const view = initialView
   const feedView = ['home', 'latest', 'following', 'saved', 'space'].includes(initialView)
   // A space's page (ADR 0073) is its Latest, with the space's heading and a composer that starts stories there.
@@ -337,18 +321,9 @@ export function LiveTimeline({
           .querySelector<HTMLAnchorElement>('.story-status-filter [aria-current="page"]')
           ?.focus({ preventScroll: true }),
       )
-    setReplies((current) => ({ ...current, items: current.items.map((p) => (p.id === event.id ? event : p)) }))
-    setThread((current) => (current?.id === event.id ? event : current))
   }
   async function action(fn: () => Promise<void>) {
-    const generation = threadRequest.current
-    const report = remove
-      ? (message: string) => setDialogError({ id: remove.id, message })
-      : thread
-        ? (message: string) => {
-            if (generation === threadRequest.current) setThreadActionError(message)
-          }
-        : setError
+    const report = remove ? (message: string) => setDialogError({ id: remove.id, message }) : setError
     report('')
     try {
       await fn()
@@ -356,135 +331,6 @@ export function LiveTimeline({
       report(e instanceof Error ? e.message : 'The action could not be completed.')
     }
   }
-  async function openThread(event: TimelineEvent) {
-    const generation = ++threadRequest.current
-    replyPageRequest.current = null
-    setReplyPageBusy(false)
-    setReplyPageError('')
-    setThread(event)
-    setReplyTarget(null)
-    setThreadBusy(true)
-    setThreadError('')
-    setThreadActionError('')
-    setReplies({ items: [], nextCursor: null })
-    try {
-      const result = await includeAskAnswers(await clientApi<Feed>(`events/${event.id}/replies`), clientApi)
-      if (generation === threadRequest.current) setReplies(result)
-    } catch (e) {
-      if (generation === threadRequest.current)
-        setThreadError(e instanceof Error ? e.message : 'Could not load replies.')
-    } finally {
-      if (generation === threadRequest.current) setThreadBusy(false)
-    }
-  }
-  function focusThreadComposer() {
-    // Two frames: the dialog first focuses its heading when it opens.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLTextAreaElement>('#thread-reply-composer .compose-writing-input')?.focus(),
-      ),
-    )
-  }
-  // One composer: above the replies for the post, directly beneath a reply when answering that reply.
-  function threadComposer(thread: TimelineEvent) {
-    return (
-      <div id="thread-reply-composer">
-        {replyTarget && (
-          <div className="reply-target" role="status">
-            Replying to {replyTarget.actor.name}
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Cancel reply target"
-              onClick={() => {
-                const previous = replyTarget
-                setReplyTarget(null)
-                if (thread.deleted) revealReply(previous.id)
-                else focusThreadComposer()
-              }}
-            >
-              <X size={14} />
-            </Button>
-          </div>
-        )}
-        <ConversationComposer
-          key={`reply-composer-${replyTarget?.id ?? thread.id}`}
-          people={people}
-          principal={principal}
-          event={replyTarget ?? thread}
-          parent={replyTarget ? (replies.items.find((e) => e.id === replyTarget.parentId) ?? thread) : undefined}
-          onPublished={(event) => {
-            setReplies((r) => ({ ...r, items: [event, ...r.items.filter((p) => p.id !== event.id)] }))
-            update({ ...thread, replyCount: thread.replyCount + 1 })
-            setReplyTarget(null)
-            revealReply(event.id)
-            setNotice('Reply published.')
-          }}
-        />
-      </div>
-    )
-  }
-  function closeThread() {
-    ++threadRequest.current
-    replyPageRequest.current = null
-    setReplyPageBusy(false)
-    setThread(null)
-  }
-  async function olderReplies() {
-    if (!thread || !replies.nextCursor || replyPageRequest.current) return
-    const request = { generation: threadRequest.current, cursor: replies.nextCursor }
-    replyPageRequest.current = request
-    setReplyPageBusy(true)
-    setReplyPageError('')
-    try {
-      const next = await includeAskAnswers(
-        await clientApi<Feed>(`events/${thread.id}/replies?cursor=${request.cursor}`),
-        clientApi,
-      )
-      if (request.generation === threadRequest.current) {
-        const firstNew = next.items.find((e) => !replies.items.some((known) => known.id === e.id))
-        setReplies((r) => appendFeedPage(r, next, { cursor: request.cursor }))
-        if (firstNew) revealReply(firstNew.id)
-      }
-    } catch (cause) {
-      if (request.generation === threadRequest.current)
-        setReplyPageError(cause instanceof Error ? cause.message : 'Could not load older replies. Try again.')
-    } finally {
-      if (replyPageRequest.current === request) {
-        replyPageRequest.current = null
-        setReplyPageBusy(false)
-      }
-    }
-  }
-  useAskRefresh(
-    thread?.id,
-    Boolean(thread && [thread, ...replies.items].some((e) => e.ask && ['queued', 'claimed'].includes(e.ask.state))),
-    async () => {
-      if (!thread) return
-      const generation = threadRequest.current
-      try {
-        const [next, refreshed] = await Promise.all([
-          refreshAskReplies(thread.id, replies, clientApi),
-          clientApi<TimelineEvent>(`events/${thread.id}`),
-        ])
-        if (generation !== threadRequest.current) return
-        const updated = {
-          ...refreshed,
-          replyCount: Math.max(refreshed.replyCount, next.items.filter((e) => !e.deleted).length),
-        }
-        setThread((current) => (current?.id === updated.id ? updated : current))
-        setFeed((current) => ({
-          ...current,
-          items: current.items.map((e) => (e.id === updated.id ? { ...e, replyCount: updated.replyCount } : e)),
-        }))
-        setReplies((current) => (current === replies ? next : current))
-        setThreadError('')
-      } catch {
-        if (generation === threadRequest.current)
-          setThreadError('Could not refresh Ask responses. Reopen the conversation to retry.')
-      }
-    },
-  )
   async function refreshFeed(returnToStart = false) {
     if (feedRequest.current) return
     feedRequest.current = true
@@ -573,46 +419,17 @@ export function LiveTimeline({
     await clientApi(`people/${person.id}/follow`, 'PUT', { active: followed })
     setPeople((current) => current.map((p) => (p.id === person.id ? { ...p, followed } : p)))
   }
-  function post(event: TimelineEvent, inDialog = false) {
-    const replyCount = inDialog
-      ? Math.max(event.replyCount, replies.items.filter((e) => !e.deleted).length)
-      : event.replyCount
+  function post(event: TimelineEvent) {
     function postFooter(readControl: ReactNode = null) {
-      // In the feed the conversation is the card's way onward, at the end; in its dialog it is Reply, first.
-      const conversation = (!inDialog || (canWrite && !event.deleted)) && (
-        <button
-          type="button"
-          className={inDialog ? undefined : 'post-conversation'}
-          aria-label={
-            inDialog ? undefined : `Open conversation, ${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}`
-          }
-          onClick={(e) => {
-            e.currentTarget.focus({ preventScroll: true })
-            if (inDialog) {
-              setReplyTarget(null)
-              focusThreadComposer()
-              return
-            }
-            void openThread(event)
-            // Nothing to read yet: go straight to writing.
-            if (!replyCount && canWrite) focusThreadComposer()
-          }}
-        >
-          <MessageCircle size={18} />
-          <span>
-            {inDialog
-              ? 'Reply'
-              : replyCount
-                ? `${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}`
-                : canWrite
-                  ? 'Reply'
-                  : 'Open'}
-          </span>
-        </button>
-      )
+      const replyLabel = event.replyCount
+        ? `${event.replyCount} ${event.replyCount === 1 ? 'reply' : 'replies'}`
+        : canWrite && !event.deleted
+          ? 'Reply'
+          : 'Open conversation'
+      const replyAnchor = !event.replyCount && canWrite && !event.deleted ? 'page-reply-composer' : 'replies-title'
       return (
         <>
-          {!inDialog && ranked?.highlights[event.id] && !(storyReplies && event.replyCount >= 2) && (
+          {ranked?.highlights[event.id] && !(storyReplies && event.replyCount >= 2) && (
             <FeedHighlight
               event={ranked.highlights[event.id]}
               reason={ranked.explanations[event.id]?.reasons[0]?.code}
@@ -632,7 +449,6 @@ export function LiveTimeline({
           )}
           <fieldset className="live-post-actions" aria-label="Post actions">
             {readControl}
-            {inDialog && conversation}
             <ButtonGroup>
               <Button
                 variant="ghost"
@@ -670,7 +486,13 @@ export function LiveTimeline({
                 <span className="action-label">{event.saved ? 'Saved' : 'Save'}</span>
               </Button>
             </ButtonGroup>
-            {!inDialog && conversation}
+            <a
+              className="ui-button ui-button-ghost ui-button-sm post-conversation"
+              href={`${routes.event(event.id)}#${replyAnchor}`}
+            >
+              <MessageCircle size={18} aria-hidden="true" />
+              <span>{replyLabel}</span>
+            </a>
           </fieldset>
         </>
       )
@@ -683,7 +505,7 @@ export function LiveTimeline({
         data-sequence={event.sequence}
         tabIndex={-1}
       >
-        {!inDialog && ranked?.explanations[event.id] && (
+        {ranked?.explanations[event.id] && (
           <FeedReason
             explanation={ranked.explanations[event.id]}
             policy={ranked.ranking.policy}
@@ -767,7 +589,7 @@ export function LiveTimeline({
           </ContributionMenu>
         </div>
         <Attribution event={event} />
-        {event.parentId && !inDialog && (
+        {event.parentId && (
           <a className="contribution-trail" href={routes.event(event.parentId)}>
             <MessageCircle size={14} aria-hidden="true" />
             {feed.stories?.[event.conversationId] ? (
@@ -788,15 +610,6 @@ export function LiveTimeline({
         {event.deleted ? (
           <>
             <p className="deleted-event">This post was deleted. Its conversation remains available.</p>
-            {postFooter()}
-          </>
-        ) : inDialog ? (
-          <>
-            {event.presentation?.title && <h3 className="event-title">{event.presentation.title}</h3>}
-            {!event.readingEdition && event.presentation?.summary && (
-              <p className="event-deck">{event.presentation.summary}</p>
-            )}
-            <EventContent key={event.id} content={event.content} edition={event.readingEdition} full outline />
             {postFooter()}
           </>
         ) : (
@@ -1174,7 +987,13 @@ export function LiveTimeline({
                   }
                 />
               ) : (
-                <OrganizationRail principal={principal} people={people} items={feed.items} link={link} />
+                <OrganizationRail
+                  principal={principal}
+                  people={people}
+                  items={feed.items}
+                  link={link}
+                  actions={forYou && <AskAnywhere principal={principal} people={people} immersive />}
+                />
               )}
             </div>
           )}
@@ -1214,7 +1033,7 @@ export function LiveTimeline({
           )}
         </main>
       </div>
-      {(listView || view === 'inbox') && <AskAnywhere principal={principal} people={people} />}
+      {!forYou && (listView || view === 'inbox') && <AskAnywhere principal={principal} people={people} />}
       <MobileNavigation
         active={active}
         link={link}
@@ -1223,31 +1042,6 @@ export function LiveTimeline({
         principal={principal}
         setError={setError}
       />
-      <Dialog open={Boolean(thread)} onClose={closeThread} title="Conversation" className="live-thread">
-        {thread && (
-          <ThreadConversation
-            thread={thread}
-            post={post}
-            threadActionError={threadActionError}
-            canWrite={canWrite}
-            replyTarget={replyTarget}
-            threadComposer={threadComposer}
-            replies={replies}
-            threadBusy={threadBusy}
-            threadError={threadError}
-            people={people}
-            principal={principal}
-            setReplies={setReplies}
-            setReplyTarget={setReplyTarget}
-            focusThreadComposer={focusThreadComposer}
-            update={update}
-            setRemove={setRemove}
-            replyPageBusy={replyPageBusy}
-            olderReplies={olderReplies}
-            replyPageError={replyPageError}
-          />
-        )}
-      </Dialog>
       <DeleteDialog
         remove={remove}
         setRemove={setRemove}

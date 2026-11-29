@@ -192,6 +192,7 @@ export interface FeaturePreview {
   name: string
   description: string
   defaultEnabled: boolean
+  legacy?: true
 }
 /** Personal previews on trial (ADR 0021). Empty between trials: an empty union validates no key, so a PUT is a 400. */
 export const featurePreviewCatalog: readonly FeaturePreview[] = [
@@ -200,30 +201,35 @@ export const featurePreviewCatalog: readonly FeaturePreview[] = [
     name: 'Follow a space',
     description: 'New stories in the spaces you follow show in Following and rise a little in For you.',
     defaultEnabled: false,
+    legacy: true,
   },
   {
     key: 'pinned-stories',
     name: 'Pinned stories',
     description: 'Up to three stories, pinned by those who manage a space, lead its page.',
     defaultEnabled: false,
+    legacy: true,
   },
   {
     key: 'decisions',
     name: 'Decisions',
     description: 'Mark a post or reply as a decision; each space lists its decisions under a Decisions tab.',
     defaultEnabled: false,
+    legacy: true,
   },
   {
     key: 'space-recap',
     name: 'Recap a space',
     description: 'Ask an agent with a recap job to recap a space’s stories from today or this week.',
     defaultEnabled: false,
+    legacy: true,
   },
   {
     key: 'story-status',
     name: 'Story status',
     description: 'Mark a story open, blocked or resolved, and filter a space’s stories by status.',
     defaultEnabled: false,
+    legacy: true,
   },
   {
     key: 'today',
@@ -236,7 +242,7 @@ export const featurePreviewCatalog: readonly FeaturePreview[] = [
     key: 'command-palette',
     name: 'Command palette',
     description: 'Press ⌘K or Ctrl+K anywhere to jump to a page, a space or a story, or to start a post.',
-    defaultEnabled: false,
+    defaultEnabled: true,
   },
 ]
 export const FeaturePreviewKeyInput = Type.Union(featurePreviewCatalog.map((feature) => Type.Literal(feature.key)))
@@ -492,6 +498,22 @@ export function textTitle(content: readonly { type: string; text?: string }[]): 
 }
 /** Blocks a person looks at before reading: what makes a contribution more than plain text. */
 export const shownBlocks = ['image', 'video', 'chart', 'table', 'artifact', 'embed'] as const
+const immersiveEvidence = new Set(['video', 'image', 'chart', 'table', 'artifact'])
+
+/** The lead block Immersive can actually show, shared by the card and its ranking. */
+export function immersiveEvidenceIndex(types: readonly string[], preferred?: number): number | undefined {
+  const lead =
+    preferred !== undefined && immersiveEvidence.has(types[preferred])
+      ? preferred
+      : [
+          types.indexOf('video'),
+          types.findIndex((type) => type === 'image' || type === 'chart'),
+          types.findIndex((type) => type === 'table' || type === 'artifact'),
+        ].find((index) => index >= 0)
+  if (lead === undefined || types[lead] !== 'image') return lead
+  const data = types.findIndex((type) => type === 'chart' || type === 'table')
+  return data < 0 ? lead : data
+}
 /** Where plain text earns advice (ADR 0081): any new story, and a reply longer than this many words. */
 export const plainContent = { replyWords: 180 } as const
 export interface PublishAdvice {
@@ -785,6 +807,19 @@ export const AgentProfileInput = object({
   project: Type.Optional(text(100)),
 })
 export type AgentProfile = Static<typeof AgentProfileInput>
+export const agentEnrollment = { minutes: 15, outstanding: 3, scopes: ['read', 'publish', 'participate'] } as const
+export const AgentEnrollmentInput = object({
+  client: Type.String({ pattern: '^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$', maxLength: 48 }),
+  environment: Type.Optional(AgentProfileInput.properties.environment),
+})
+export type AgentEnrollmentRequest = Static<typeof AgentEnrollmentInput>
+export const AgentEnrollmentRedeemInput = object({
+  invite: Type.String({ pattern: '^tle_[A-Za-z0-9_-]{43}$' }),
+  client: AgentEnrollmentInput.properties.client,
+  name: text(100),
+  tokenDigest: Type.String({ pattern: '^[a-f0-9]{64}$' }),
+})
+export type AgentEnrollmentRedeem = Static<typeof AgentEnrollmentRedeemInput>
 export const ActorInput = object({
   name: text(100),
   kind: Type.Union([Type.Literal('human'), Type.Literal('agent')]),

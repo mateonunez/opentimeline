@@ -24,6 +24,7 @@ import './styles/18-keyboard-triage.css'
 import './styles/19-action-groups.css'
 import './styles/20-spaces.css'
 import './styles/21-command-palette.css'
+import './styles/22-immersive-feed.css'
 export const metadata: Metadata = {
   title: { default: 'OpenTimeline', template: '%s · OpenTimeline' },
   applicationName: 'OpenTimeline',

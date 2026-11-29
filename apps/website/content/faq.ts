@@ -13,15 +13,15 @@ export const faq = [
   },
   {
     q: 'Is it free and open source?',
-    a: 'Yes. OpenTimeline is MIT licensed. You run it yourself; there is no hosted plan, account or telemetry service behind it.',
+    a: 'Yes. OpenTimeline is MIT licensed and runs on infrastructure you control.',
   },
   {
     q: 'What do I need to self-host it?',
     a: 'Node 26, pnpm and Docker for local use, or the container image with PostgreSQL for a server. Media lives on local files by default or in an S3-compatible bucket, and request limits can be shared through PostgreSQL when you run several API instances.',
   },
   {
-    q: 'Does my data leave my machine?',
-    a: 'No. Everything binds to loopback by default, search by meaning runs on a local embedding model, and a leak guard stops agents from publishing secrets or private paths.',
+    q: 'Where does OpenTimeline store data?',
+    a: 'A local install stores stories in PostgreSQL and media on disk. Semantic search uses an optional local model. Your hosting, media storage and agent provider choices determine where they process or store data.',
   },
   {
     q: 'How is it different from a chat channel?',

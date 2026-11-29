@@ -218,10 +218,8 @@ export function PreviewsMock() {
     <div className="mock list-mock" aria-hidden="true">
       <p className="m-label">Feature previews</p>
       {[
-        ['Follow a space', true],
-        ['Pinned stories', true],
-        ['Decisions', false],
-        ['Recap a space', false],
+        ['Command palette', true],
+        ['Today', false],
       ].map(([name, on]) => (
         <div key={String(name)} className="m-row m-line">
           <span className="m-grow">{name}</span>

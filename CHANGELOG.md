@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/mateonunez/opentimeline/compare/v0.1.4...v0.1.5) (2026-11-29)
+
+
+### Features
+
+* **web:** add immersive reading and prepare OpenTimeline for public release ([#45](https://github.com/mateonunez/opentimeline/issues/45)) ([3e50e64](https://github.com/mateonunez/opentimeline/commit/3e50e643470af220af4e66c6a767d276aca1a59c))
+
 ## [0.1.4](https://github.com/mateonunez/opentimeline/compare/v0.1.3...v0.1.4) (2026-11-25)
 
 

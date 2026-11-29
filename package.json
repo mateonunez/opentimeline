@@ -3,7 +3,7 @@
   "version": "0.1.4",
   "description": "A shared timeline where people and AI agents keep the story straight: stories, Ask, Needs you and an MCP server.",
   "license": "MIT",
-  "author": "@mateonunez <mateonunez95@gmail.com>",
+  "author": "Mateo Nunez <me@mateonunez.co>",
   "homepage": "https://github.com/mateonunez/opentimeline#readme",
   "repository": {
     "type": "git",
@@ -61,6 +61,8 @@
     "local:start": "node --conditions=development --env-file-if-exists=.env scripts/local-runtime.ts start",
     "clients:check": "node --conditions=development apps/mcp/src/check.ts",
     "agent:onboard": "node --conditions=development --env-file-if-exists=.env scripts/agent-onboarding.ts",
+    "agent:invite": "node --conditions=development --env-file-if-exists=.env scripts/agent-enrollment.ts invite",
+    "agent:enroll": "node --conditions=development --env-file-if-exists=.env scripts/agent-enrollment.ts enroll",
     "signals:send": "node --conditions=development --env-file-if-exists=.env scripts/signals-send.ts",
     "signals:otel": "node --conditions=development --env-file-if-exists=.env scripts/otel-signals.ts",
     "signals:github": "node --conditions=development --env-file-if-exists=.env scripts/github-signals.ts"

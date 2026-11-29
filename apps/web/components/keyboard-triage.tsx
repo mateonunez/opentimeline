@@ -137,20 +137,11 @@ export function KeyboardTriage() {
       frames(() => void move(1))
     }
     function reply(card: HTMLElement) {
-      const button = control(
-        card,
-        (b) => b.getAttribute('aria-label')?.startsWith('Open conversation') || b.textContent?.trim() === 'Reply',
-      )
+      const link = card.querySelector<HTMLAnchorElement>('.live-post-actions a.post-conversation')
+      if (link) return link.click()
+      const button = control(card, (b) => b.textContent?.trim() === 'Reply')
       if (!button) return say(card.matches('li') ? 'Open the story to reply.' : 'Replying is not available here.')
       button.click()
-      // The feed opens its conversation dialog first; the story page already holds the composer.
-      frames(() =>
-        document
-          .querySelector<HTMLElement>(
-            '#thread-reply-composer .compose-writing-input, #page-reply-composer .compose-writing-input',
-          )
-          ?.focus(),
-      )
     }
     function act(action: TriageAction) {
       if (action === 'help') return setHelp(true)
@@ -166,7 +157,7 @@ export function KeyboardTriage() {
       if (!card) return say(`Choose a card first: press ${layout === 'colemak' ? 'n' : 'j'}.`)
       if (action === 'open') {
         const open = card.querySelector<HTMLElement>(
-          `.inbox-story-title, a.message-time, .live-post-actions button[aria-label^="Open conversation"]`,
+          '.inbox-story-title, a.message-time, .live-post-actions a.post-conversation',
         )
         return open ? open.click() : say('This story is already open.')
       }

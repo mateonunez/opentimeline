@@ -31,6 +31,7 @@ import { textArtifactBlock } from '@/lib/artifact-preview'
 import { clientApi } from '@/lib/client-api'
 import { timelineDate } from '@/lib/date'
 import { EventChart } from './event-chart'
+import { EventTable } from './event-table'
 import { MarkdownText } from './markdown'
 
 type Props = {
@@ -177,51 +178,7 @@ function Content({
         </div>
       </details>
     )
-  if (block.type === 'table')
-    return (
-      <figure className="content-chart">
-        <figcaption>
-          <strong>{block.title}</strong>
-        </figcaption>
-        {/* biome-ignore lint/a11y/noNoninteractiveTabindex: wide tables need keyboard scrolling */}
-        <section className="chart-table-scroll content-table" tabIndex={0} aria-label={`${block.title} data`}>
-          <table>
-            {/* The figcaption shows the title; the caption names the table for screen readers. */}
-            <caption className="visually-hidden">{block.title}</caption>
-            <thead>
-              <tr>
-                {block.columns.map((c) => (
-                  <th key={c} scope="col">
-                    {c}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {block.rows.map((row, i) => (
-                <tr key={String(i)}>
-                  {row.map((v, j) => (
-                    <td key={block.columns[j]} className={typeof v === 'number' ? 'numeric' : undefined}>
-                      {v === null ? 'Not measured' : v}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-        <footer>
-          Source:{' '}
-          {block.source.url ? (
-            <a href={block.source.url} target="_blank" rel="noreferrer">
-              {block.source.label}
-            </a>
-          ) : (
-            block.source.label
-          )}
-        </footer>
-      </figure>
-    )
+  if (block.type === 'table') return <EventTable block={block} />
   if (block.type === 'chart') return <EventChart block={block} />
   if (block.type === 'text')
     return (
@@ -384,11 +341,27 @@ function Content({
     </figure>
   )
 }
-function VideoContent({ block }: { block: VideoBlock }) {
+export function VideoContent({ block, immersive }: { block: VideoBlock; immersive?: 'active' | 'upcoming' }) {
   const player = useRef<HTMLVideoElement>(null)
   const description = useId()
   const [failed, setFailed] = useState(false),
     [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    const video = player.current
+    if (immersive !== 'active' || failed || !video) return
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    const pauseIfHidden = () => {
+      if (document.hidden || motion.matches) video.pause()
+    }
+    if (!document.hidden && !motion.matches) void video.play().catch(() => {})
+    document.addEventListener('visibilitychange', pauseIfHidden)
+    motion.addEventListener('change', pauseIfHidden)
+    return () => {
+      video.pause()
+      document.removeEventListener('visibilitychange', pauseIfHidden)
+      motion.removeEventListener('change', pauseIfHidden)
+    }
+  }, [immersive, failed])
   return (
     <figure className="content-video">
       {failed ? (
@@ -407,16 +380,16 @@ function VideoContent({ block }: { block: VideoBlock }) {
         </div>
       ) : (
         // A poster stands in until the reader presses play; without one only the header bytes load.
-        // biome-ignore lint/a11y/useMediaCaption: authored transcripts are offered below; captions are not yet a contract field.
         <video
           key={attempt}
           ref={player}
           controls
           playsInline
-          preload={block.posterAssetId ? 'none' : 'metadata'}
+          muted={immersive ? true : undefined}
+          preload={immersive || !block.posterAssetId ? 'metadata' : 'none'}
           poster={block.posterAssetId ? `/api/timeline/assets/${block.posterAssetId}` : undefined}
           // Without a poster, the first frame stands in rather than an empty grey box.
-          src={`/api/timeline/assets/${block.assetId}${attempt ? `?attempt=${attempt}` : ''}${block.posterAssetId ? '' : '#t=0.1'}`}
+          src={`/api/timeline/assets/${block.assetId}${attempt ? `?attempt=${attempt}` : ''}${immersive || block.posterAssetId ? '' : '#t=0.1'}`}
           aria-describedby={description}
           onError={() => setFailed(true)}
         />

@@ -218,7 +218,10 @@ test('setup reuses identities and private credentials, and stops on revocation w
   assert.equal(await readFile(tokenPath, 'utf8'), before)
   assert.equal(await readFile(join(fxDirectory, 'token'), 'utf8'), fxToken)
   revoked = true
-  await assert.rejects(setup(directory, 'http://127.0.0.1:4431', ['codex', 'claude-review-team', 'fx']), /HTTP 401/)
+  await assert.rejects(
+    setup(directory, 'http://127.0.0.1:4431', ['codex', 'claude-review-team', 'fx']),
+    /codex: Timeline rejected the saved credential in \.local\/clients\/codex\/token \(HTTP 401/,
+  )
   assert.equal(mutations, 6)
   assert.equal(await readFile(tokenPath, 'utf8'), before)
   await assert.rejects(stat(join(directory, '.local/clients/.setup-lock')), { code: 'ENOENT' })

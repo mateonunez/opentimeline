@@ -64,6 +64,66 @@ test('authentication and schema reject missing credentials and forged identity',
   assert.equal(result.statusCode, 400)
   assert.equal(result.json().error.code, 'INVALID_INPUT')
 })
+
+test('a bound agent invitation enrolls exactly one own identity with bounded scopes', async () => {
+  const owner = await identity()
+  const sponsor = await identity('admin', owner.org)
+  const reader = await identity('reader', owner.org)
+  const grant = (headers: Record<string, string>) =>
+    app.inject({ method: 'POST', url: '/v1/me/agent-enrollments', headers, payload: { client: 'codex' } })
+  assert.equal((await grant(reader.headers)).statusCode, 403)
+  const invitations = await Promise.all(Array.from({ length: 4 }, () => grant(sponsor.headers)))
+  assert.deepEqual(invitations.map((r) => r.statusCode).sort(), [201, 201, 201, 429])
+  const available = invitations.filter((r) => r.statusCode === 201).map((r) => r.json().invite)
+  const token = `tln_${randomBytes(32).toString('base64url')}`
+  const payload = {
+    invite: available[0],
+    client: 'codex',
+    name: 'Example writer',
+    tokenDigest: createHash('sha256').update(token).digest('hex'),
+  }
+  const redeem = (input: typeof payload | (typeof payload & { organizationId: string })) =>
+    app.inject({ method: 'POST', url: '/v1/agent-enrollments/redeem', payload: input })
+  assert.equal((await redeem({ ...payload, client: 'claude' })).statusCode, 404)
+  assert.equal((await redeem({ ...payload, organizationId: randomUUID() })).statusCode, 400)
+  const results = await Promise.all([redeem(payload), redeem(payload)])
+  assert.deepEqual(results.map((r) => r.statusCode).sort(), [201, 404])
+  const enrolled = results.find((r) => r.statusCode === 201)!.json()
+  assert.equal(enrolled.person.agent.responsible.id, sponsor.id)
+  assert.equal(enrolled.token, undefined)
+  const headers = { authorization: `Bearer ${token}` }
+  const me = (await app.inject({ url: '/v1/me', headers })).json()
+  assert.equal(me.organization.id, owner.org)
+  assert.equal(me.actor.id, enrolled.person.id)
+  assert.deepEqual(me.credential.scopes, ['read', 'publish', 'participate'])
+  assert.equal((await grant(headers)).statusCode, 403)
+  const secondToken = `tln_${randomBytes(32).toString('base64url')}`
+  const second = await redeem({
+    ...payload,
+    invite: available[1],
+    tokenDigest: createHash('sha256').update(secondToken).digest('hex'),
+  })
+  assert.equal(second.statusCode, 201)
+  const openLane = (credential: string) =>
+    app.inject({
+      method: 'POST',
+      url: '/v1/me/lanes',
+      headers: { authorization: `Bearer ${credential}` },
+      payload: { lane: 'review' },
+    })
+  const lane = await openLane(token)
+  const secondLane = await openLane(secondToken)
+  assert.equal(lane.statusCode, 201)
+  assert.equal(secondLane.statusCode, 201)
+  assert.notEqual(lane.json().person.id, secondLane.json().person.id)
+  assert.notEqual(lane.json().person.agent.instance, secondLane.json().person.agent.instance)
+  assert.equal((await openLane(token)).json().person.id, lane.json().person.id)
+  await pool.query("UPDATE memberships SET role='member' WHERE organization_id=$1 AND actor_id=$2", [
+    owner.org,
+    sponsor.id,
+  ])
+  assert.equal((await redeem({ ...payload, invite: available[2] })).statusCode, 404)
+})
 test('bounded event reads preserve order, social state and tombstones without leaking tenants or mutating reads', async () => {
   const owner = await identity(),
     reader = await identity('reader', owner.org),
@@ -620,7 +680,7 @@ test('agent identity is administrator-managed, tenant-scoped and captured immuta
   await pool.query('UPDATE events SET provenance=NULL WHERE organization_id=$1 AND id=$2', [owner.org, payload.id])
   assert.equal((await app.inject({ url: `/v1/events/${payload.id}`, headers })).json().provenance, null)
   await migrate(pool)
-  assert.equal((await pool.query('SELECT version FROM schema_migrations ORDER BY version')).rows.length, 52)
+  assert.equal((await pool.query('SELECT version FROM schema_migrations ORDER BY version')).rows.length, 53)
 })
 
 test('verified external sign-ins bind only invited human accounts and keep membership roles authoritative', async () => {
@@ -1210,7 +1270,7 @@ test('explicit mentions, read positions and acknowledgements retain separate sem
     400,
   )
 })
-test('the preview catalog holds only the previews on trial, off by default, and every other key is unknown', async () => {
+test('the palette is on by default and preview compatibility follows the catalog', async () => {
   const owner = await identity()
   const off = {
     'follow-space': false,
@@ -1218,7 +1278,7 @@ test('the preview catalog holds only the previews on trial, off by default, and 
     decisions: false,
     'space-recap': false,
     'story-status': false,
-    'command-palette': false,
+    'command-palette': true,
     today: false,
   }
   assert.deepEqual((await app.inject({ url: '/v1/feature-previews', headers: owner.headers })).json(), off)

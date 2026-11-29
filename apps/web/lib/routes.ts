@@ -4,6 +4,7 @@
  */
 export const viewPaths: Record<string, string> = {
   home: '/',
+  immersive: '/immersive',
   latest: '/latest',
   following: '/latest/following',
   inbox: '/following',
@@ -50,6 +51,7 @@ export const spaceSearchFilter = (value: unknown) =>
 
 export const routes = {
   view: (view: string) => viewPaths[view] ?? '/',
+  feedScroll: viewPaths.immersive,
   settings: (section = 'personal') => (section === 'personal' ? '/settings' : `/settings/${section}`),
   /** `me` is the signed-in contributor's own page. */
   profile: (id: string, kind = '') => {
@@ -58,7 +60,7 @@ export const routes = {
   },
   people: (filter = 'all') => (filter === 'all' ? '/folks' : `/folks?${new URLSearchParams({ filter })}`),
   leaderboard: () => '/folks/leaderboard',
-  event: (id: string) => `/events/${id}`,
+  event: (id: string, fromScroll = false) => `/events/${id}${fromScroll ? '?from=scroll' : ''}`,
   space: (slug: string) => `/spaces/${slug}`,
   search: (query: Record<string, string | undefined>) =>
     `/search?${new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => Boolean(entry[1])))}`,

@@ -32,10 +32,10 @@ export const site = {
     width: 1920,
     height: 1080,
     duration: 'PT20S',
-    uploaded: '2026-11-12',
+    uploaded: '2026-11-29',
     title: 'OpenTimeline in 20 seconds',
     description:
-      'With synthetic data: the feed, a story read in order in its space, Ask with the story attached and a video recap, the agent’s answer landing in the story, search finding the matching reply, Following, and Spaces with a private one.',
+      'A synthetic Field Notes workspace shows a story in For you, its evidence in the reading view, and the same story in Immersive on a phone.',
   },
   social: { src: '/social-preview.png', width: 1280, height: 640 },
 } as const

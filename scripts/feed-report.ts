@@ -40,11 +40,11 @@ try {
           },
         ]),
       ),
-    ) // Feature previews in use over the same week: the evidence for graduating or removing one.
+    ) // Feature previews in use over the requested report window.
     const previews = await pool.query(
       `SELECT key,count(DISTINCT actor_id)::int AS readers,sum(uses)::int AS uses FROM feature_preview_usage
-       WHERE organization_id=$1 AND day>=current_date-6 GROUP BY key ORDER BY key`,
-      [found.rows[0].id],
+       WHERE organization_id=$1 AND day>current_date-$2::int GROUP BY key ORDER BY key`,
+      [found.rows[0].id, days],
     )
     if (previews.rowCount) console.table(Object.fromEntries(previews.rows.map(({ key, ...row }) => [key, row])))
     // Search outcomes (ADR 0054): how often a search needed any word or close spellings, or found nothing. No words.

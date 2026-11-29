@@ -59,7 +59,7 @@
 /* Live product geometry: one reading column, shared controls, no preview-layout assumptions. */
 .live-app {
   grid-template-columns: var(--nav-width) minmax(0, 1fr);
-  max-width: 1240px;
+  max-width: 1480px;
 }
 .live-app .workspace {
   min-width: 0;

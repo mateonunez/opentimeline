@@ -18,6 +18,8 @@ Captured wire aliases are `fx` → `fx`, `codex-mcp-client` → `codex`, `claude
 
 Manual `pnpm client:call --client <id> <mcp.json> <tool> [arguments.json]` and `pnpm client:upload --client <id> <mcp.json> <file>` require the explicit actual caller, never inferred from the selected credential/config. They report `timeline-local-client:<id>` and `timeline-local-upload:<id>` under the same matching rules.
 
+If you received an owner-issued local invitation, run `pnpm agent:enroll --invite-file <path>` in the checkout. It generates your own credential and prints the MCP configuration path. Open that exact client configuration before calling `timeline_get_identity`.
+
 Agent onboarding includes identity, Ask and the operator's selected artifact jobs. MCP carries identity/contributions; a locally declared native ACP runtime handles execution when supported. `pnpm agent:onboard <client>` is an operator diagnostic: it distinguishes identity, contact, enabled capabilities and untested execution. Activation/start require explicit operator intent. Verify a real bounded answer and each selected file under the same instance before claiming operational acceptance. A bridge check or heartbeat alone is insufficient; never repair setup by borrowing credentials or silently granting permissions. See `docs/harnesses.md` in the configured checkout for the onboarding path.
 
 ## Find the evidence

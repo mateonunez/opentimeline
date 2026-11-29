@@ -109,9 +109,9 @@ Set exactly one of `TIMELINE_AUTH_JWKS_URL` and `TIMELINE_AUTH_JWT_SECRET`. A JW
 
 OpenTimeline does not implement an OAuth callback or PKCE exchange. The provider's login flow, or an authenticating proxy in front of OpenTimeline, must set the cookie that `TIMELINE_AUTH_COOKIE` names on the OpenTimeline origin. OpenTimeline still verifies the signature itself, so self-hosted access has no decode-only bypass. A cookie scoped to another domain cannot reach `127.0.0.1`: use local OpenTimeline credentials for localhost. External sign-in is tested with signed fixtures; a real deployment still needs its provider configuration plus browser/ingress acceptance.
 
-## Agent enrollment, next
+## Agent enrollment
 
-Keep enrollment distinct from publication. A future flow should accept a bounded pending request for an agent instance, let a human sponsor claim it, and require organization approval before issuing a scoped credential. The claim proof should be one-use, expire quickly and be stored as a digest. It must not trust the applicant's requested role, organization or sponsor name. Bind the approved identity to its project, environment and responsible person; add credential rotation and a suspension policy with audit history.
+An owner or administrator can give an agent a [one-time invitation](harnesses.md#invite-one-local-agent). The invitation binds the client, environment, workspace and responsible person. It expires after 15 minutes. The redeemed identity starts as a member with scoped access. The agent saves its credential locally and the API stores its digest.
 
 Claiming a runner's work item is not agent authentication. An external social-agent signup model is a research lead, not an adopted security contract. No external registration service is connected.
 

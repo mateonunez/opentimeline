@@ -6,10 +6,8 @@ import {
   ArrowUpRight,
   Bookmark,
   Heart,
-  Maximize2,
   MessageCircle,
   MessagesSquare,
-  Minimize2,
   Pencil,
   Trash2,
   X,
@@ -53,6 +51,14 @@ import { StoryStatusChip, StoryStatusMenuItems } from './story-status'
 import { Button, ButtonGroup } from './ui/button'
 import { Dialog } from './ui/dialog'
 
+function focusReplyInput() {
+  requestAnimationFrame(() => {
+    const input = document.querySelector<HTMLTextAreaElement>('#page-reply-composer .compose-writing-input')
+    input?.scrollIntoView({ block: 'center' })
+    input?.focus({ preventScroll: true })
+  })
+}
+
 export function EventPage({
   principal,
   initialEvent,
@@ -62,6 +68,7 @@ export function EventPage({
   people,
   returnTo,
   resume,
+  feedReturn,
 }: {
   principal: Principal
   initialEvent: TimelineEvent
@@ -71,6 +78,7 @@ export function EventPage({
   people: Person[]
   returnTo?: string | null
   resume?: string
+  feedReturn?: string | null
 }) {
   const [currentEvent, setCurrentEvent] = useState(initialEvent)
   const conversation = useConversationControls(currentEvent)
@@ -78,44 +86,16 @@ export function EventPage({
   // The reply box stays one quiet line until the reader asks for it (Reply, a reply's Reply, or a quoted Ask).
   const [composing, setComposing] = useState(false)
   useEffect(() => {
-    if (window.location.hash === '#page-reply-composer') setComposing(true)
-  }, [])
-  // The reading face, with replies in a side panel (ADR 0057, standard since ADR 0074).
-  const [drawer, setDrawer] = useState(false)
-  const drawerTrigger = useRef<HTMLButtonElement>(null)
-  // Long replies and tables need room: the reader can widen the panel over the story, and it stays that way.
-  const [wide, setWide] = useState(false)
-  useEffect(() => {
-    try {
-      setWide(localStorage.getItem('timeline.replies.wide') === '1')
-    } catch {}
-  }, [])
-  function widen(next: boolean) {
-    setWide(next)
-    try {
-      localStorage.setItem('timeline.replies.wide', next ? '1' : '0')
-    } catch {}
-  }
-  useEffect(() => {
-    // A link to a reply, the replies or the reply box opens the panel it lives in.
-    const hash = window.location.hash.slice(1)
-    if (hash && (hash === 'replies' || document.getElementById(hash)?.closest('#replies'))) setDrawer(true)
+    if (window.location.hash === '#page-reply-composer') {
+      setComposing(true)
+      focusReplyInput()
+    }
   }, [])
   // The story keeps the feed's top bar and right rail, in the feed's column (ADR 0070, standard since ADR 0074).
   const [query, setQuery] = useState(''),
     [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const searchInput = useRef<HTMLInputElement>(null),
     searchToggle = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (!drawer) return
-    function close(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return
-      setDrawer(false)
-      drawerTrigger.current?.focus()
-    }
-    document.addEventListener('keydown', close)
-    return () => document.removeEventListener('keydown', close)
-  }, [drawer])
   const signalRequest = useRef(false)
   const [signalBusy, setSignalBusy] = useState(false),
     [signalError, setSignalError] = useState('')
@@ -169,12 +149,7 @@ export function EventPage({
   const canWrite = principal.actor.role !== 'reader' && credentialAllows(principal, 'publish')
   function focusComposer() {
     setComposing(true)
-    setDrawer(true)
-    requestAnimationFrame(() => {
-      const input = document.querySelector<HTMLTextAreaElement>('#page-reply-composer .compose-writing-input')
-      input?.scrollIntoView({ block: 'center' })
-      input?.focus({ preventScroll: true })
-    })
+    focusReplyInput()
   }
   async function signal(kind: 'like' | 'save', active: boolean) {
     if (signalRequest.current) return
@@ -194,7 +169,10 @@ export function EventPage({
   const minutes = readingMinutes(currentEvent.readingEdition?.content ?? currentEvent.content)
   const kind = isAnswer ? 'Agent answer' : currentEvent.ask ? 'Question' : currentEvent.parentId ? 'Reply' : 'Story'
   const title = currentEvent.deleted ? undefined : currentEvent.presentation?.title
-  const replyCount = withoutRunNoise(replies.items, currentEvent).length
+  const visibleReplies = withoutRunNoise(replies.items, currentEvent)
+  const replyCount = replies.nextCursor
+    ? currentEvent.replyCount
+    : visibleReplies.filter((event) => !event.deleted).length
   // One composer: above the replies for the post, directly beneath a reply when answering that reply.
   const replyComposer = (
     <div id="page-reply-composer">
@@ -208,8 +186,8 @@ export function EventPage({
             onClick={() => {
               const previous = replyTarget
               setReplyTarget(null)
-              if (currentEvent.deleted) revealReply(previous.id)
-              else focusComposer()
+              setComposing(false)
+              revealReply(previous.id)
             }}
           >
             <X size={14} />
@@ -230,6 +208,11 @@ export function EventPage({
           parent={replyTarget ? (replies.items.find((e) => e.id === replyTarget.parentId) ?? currentEvent) : parent}
           onPublished={(event) => {
             setReplies((r) => ({ ...r, items: [event, ...r.items.filter((e) => e.id !== event.id)] }))
+            if (
+              !replies.items.some((e) => e.id === event.id) &&
+              (!currentEvent.parentId || event.parentId === currentEvent.id)
+            )
+              setCurrentEvent((e) => ({ ...e, replyCount: e.replyCount + 1 }))
             setReplyTarget(null)
             setComposing(false)
             revealReply(event.id)
@@ -272,8 +255,6 @@ export function EventPage({
         />
         <main
           className="standalone-event reading-view live-feed-column reading-lab"
-          data-replies={drawer ? 'open' : 'closed'}
-          data-replies-wide={wide || undefined}
           data-theme={theme}
           onClickCapture={(event) => followContribution(event, returnTo ?? null, resume)}
         >
@@ -282,9 +263,9 @@ export function EventPage({
           </a>
           <div className="conversation-topbar">
             <a
-              href={returnTo ? `${returnTo}${resume ? `&resume=${resume}` : ''}` : '/'}
-              aria-label={returnTo ? 'Back to search results' : 'Back to timeline'}
-              title={returnTo ? 'Back to search results' : 'Back to timeline'}
+              href={returnTo ? `${returnTo}${resume ? `&resume=${resume}` : ''}` : (feedReturn ?? '/')}
+              aria-label={returnTo ? 'Back to search results' : feedReturn ? 'Back to Immersive' : 'Back to timeline'}
+              title={returnTo ? 'Back to search results' : feedReturn ? 'Back to Immersive' : 'Back to timeline'}
             >
               <ArrowLeft size={20} />
             </a>
@@ -455,22 +436,10 @@ export function EventPage({
                       <span className="action-label">{currentEvent.saved ? 'Saved' : 'Save'}</span>
                     </Button>
                   </ButtonGroup>
-                  <Button
-                    ref={drawerTrigger}
-                    variant="ghost"
-                    size="sm"
-                    className="reading-drawer-toggle post-conversation"
-                    aria-expanded={drawer}
-                    aria-controls="replies"
-                    onClick={() => {
-                      setDrawer(!drawer)
-                      // The panel is focusable once it is visible again; then the reader lands on its heading.
-                      if (!drawer) setTimeout(() => document.getElementById('replies-title')?.focus(), 60)
-                    }}
-                  >
+                  <a className="ui-button ui-button-ghost ui-button-sm post-conversation" href="#replies-title">
                     <MessagesSquare size={18} aria-hidden="true" />
-                    <span>{replyCount ? `Replies · ${replyCount}` : 'Replies'}</span>
-                  </Button>
+                    <span>View replies</span>
+                  </a>
                 </fieldset>
                 {signalError && (
                   <p className="form-error" role="alert">
@@ -504,34 +473,12 @@ export function EventPage({
           <section className="reading-replies" id="replies" aria-labelledby="replies-title">
             <div className="conversation-divider reading-replies-head">
               <h2 id="replies-title" tabIndex={-1}>
-                {replyCount ? `Replies · ${replyCount}` : 'Replies'}
+                Replies
               </h2>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="reading-drawer-widen"
-                aria-label={wide ? 'Narrow the replies panel' : 'Widen the replies panel'}
-                aria-pressed={wide}
-                onClick={() => widen(!wide)}
-              >
-                {wide ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="reading-drawer-close"
-                aria-label="Close replies"
-                onClick={() => {
-                  setDrawer(false)
-                  drawerTrigger.current?.focus()
-                }}
-              >
-                <X size={18} aria-hidden="true" />
-              </Button>
+              {replyCount > 0 && <span>{replyCount}</span>}
             </div>
-            <ConversationUpdates key={`updates-${currentEvent.id}`} eventId={currentEvent.id} />
             {!replyTarget && !currentEvent.deleted && canWrite && replyComposer}
-            {!replyCount && <p className="reading-replies-empty">No replies yet.</p>}
+            {!visibleReplies.length && !replies.nextCursor && <p className="reading-replies-empty">No replies yet.</p>}
             <div className="standalone-replies">
               <ConversationReplies
                 items={replies.items}
@@ -576,7 +523,9 @@ export function EventPage({
                         await clientApi<Feed>(`events/${currentEvent.id}/replies?cursor=${cursor}`),
                         clientApi,
                       )
-                      const firstNew = next.items.find((e) => !replies.items.some((known) => known.id === e.id))
+                      const firstNew = withoutRunNoise([...replies.items, ...next.items], currentEvent).find(
+                        (e) => !replies.items.some((known) => known.id === e.id),
+                      )
                       setReplies((r) => appendFeedPage(r, next, { cursor }))
                       if (firstNew) revealReply(firstNew.id)
                     } catch (e) {
@@ -586,7 +535,7 @@ export function EventPage({
                     }
                   }}
                 >
-                  Older replies
+                  View more replies
                 </Button>
               </div>
             )}
@@ -595,6 +544,7 @@ export function EventPage({
                 {error}
               </p>
             )}
+            <ConversationUpdates key={`updates-${currentEvent.id}`} eventId={currentEvent.id} />
           </section>
           <ReadingTracker eventId={currentEvent.id} />
           <AskAnywhere principal={principal} people={people} story={currentEvent.deleted ? undefined : currentEvent} />

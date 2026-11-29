@@ -59,6 +59,15 @@ export const attentionPolicy = {
   gems: { quietHours: 24, maxAgeDays: 30, slots: [3, 9, 17] },
 } as const
 
+export const immersivePolicy = {
+  version: 'attention-immersive-v1',
+  evidence: { video: 1.25, image: 1.2, data: 1.2, document: 1, text: 1 },
+  repeatAuthor: 0.8,
+  repeatFormat: 0.85,
+} as const
+
+export type ImmersiveFormat = keyof typeof immersivePolicy.evidence
+
 export type ReasonCode = 'direct_question' | 'ask_answer' | 'authored' | 'subscribed' | 'followed' | 'discovery'
 export interface RankingReason {
   code: ReasonCode
@@ -96,6 +105,8 @@ export interface RankingCandidate {
   publishedAt: string
   reason: RankingReason
   activity?: RankingActivity
+  /** Lead format of the Immersive card, derived from its displayed content. */
+  immersiveFormat?: ImmersiveFormat
   topics?: readonly string[]
   feedback?: 'more' | 'less'
   /** The author's track record when the author is an agent (ADR 0040): stories started, stories a person opened and
@@ -141,7 +152,7 @@ export interface RankedConversation {
   followedSpace?: true
 }
 export interface RankingResult {
-  policy: typeof attentionPolicy.version
+  policy: typeof attentionPolicy.version | typeof immersivePolicy.version
   items: RankedConversation[]
   diagnostics: { candidates: number; conversations: number; grouped: number; gems: number }
 }
@@ -226,7 +237,12 @@ const diversity = (seen: number) => {
 
 export function rankConversations(
   candidates: readonly RankingCandidate[],
-  options: { now?: string; interests?: readonly TopicInterest[]; authors?: readonly AuthorInterest[] } = {},
+  options: {
+    now?: string
+    interests?: readonly TopicInterest[]
+    authors?: readonly AuthorInterest[]
+    immersive?: { readerId: string }
+  } = {},
 ): RankingResult {
   const now = options.now ? Date.parse(options.now) : Date.now()
   const groups = new Map<string, { candidate: RankingCandidate; reasons: RankingReason[] }>()
@@ -264,11 +280,20 @@ export function rankConversations(
       activity?.visitedAt !== undefined &&
       activity.latestAt !== undefined &&
       Date.parse(activity.latestAt) > Date.parse(activity.visitedAt)
-    const media = activity?.media ? attentionPolicy.media[activity.media] : 1
+    const format =
+      options.immersive?.readerId === group.candidate.authorId ? 'text' : (group.candidate.immersiveFormat ?? 'text')
+    const media = options.immersive
+      ? format === 'video'
+        ? 'video'
+        : format === 'image' || format === 'data'
+          ? 'visual'
+          : undefined
+      : activity?.media
+    const mediaWeight = options.immersive ? immersivePolicy.evidence[format] : media ? attentionPolicy.media[media] : 1
     const record = recordFactor(group.candidate.record)
     const quietFor = now - latestAt(group.candidate)
     // Evidence of value without freshness: people joined or reacted, or someone illustrated it.
-    const valued = (activity?.people ?? 0) > 0 || (activity?.reactions ?? 0) > 0 || activity?.media !== undefined
+    const valued = (activity?.people ?? 0) > 0 || (activity?.reactions ?? 0) > 0 || media !== undefined
     return {
       ...group,
       // Any reason addressed to the reader keeps the whole conversation in the personal lane.
@@ -283,6 +308,7 @@ export function rankConversations(
       read: read > 0,
       interests: matches.sort(compareId),
       continued,
+      media,
       gemCandidate:
         valued &&
         seenSequence === undefined &&
@@ -290,14 +316,14 @@ export function rankConversations(
         group.candidate.feedback !== 'less' &&
         quietFor >= attentionPolicy.gems.quietHours * 3_600_000 &&
         quietFor <= attentionPolicy.gems.maxAgeDays * 86_400_000,
-      quality: engagementOf(activity) * media * record,
+      quality: engagementOf(activity) * mediaWeight * record,
       score:
         scoreCandidate(group.candidate, now) *
         (1 + (attentionPolicy.interests.maxBoost * affinity) / (1 + affinity)) *
         (1 + (attentionPolicy.authors.maxBoost * read) / (1 + read)) *
         followed *
         (group.candidate.followedSpace ? attentionPolicy.followedSpace : 1) *
-        media *
+        mediaWeight *
         record *
         (continued ? attentionPolicy.continued : 1) *
         (group.candidate.feedback ? attentionPolicy.relevance[group.candidate.feedback] : 1),
@@ -319,6 +345,7 @@ export function rankConversations(
   })
   const items: RankedConversation[] = []
   const seen = new Map<string, number>()
+  let previous: RankingCandidate | undefined
   while (ordered.length) {
     const tier = ordered[0].tier
     let index = 0
@@ -326,8 +353,19 @@ export function rankConversations(
       let best = -1
       for (let i = 0; i < ordered.length && ordered[i].tier === tier; i++) {
         const c = ordered[i].candidate
+        const repeat =
+          options.immersive && previous
+            ? previous.authorId === c.authorId
+              ? immersivePolicy.repeatAuthor
+              : (previous.immersiveFormat ?? 'text') === (c.immersiveFormat ?? 'text')
+                ? immersivePolicy.repeatFormat
+                : 1
+            : 1
         const adjusted =
-          ordered[i].score * diversity(seen.get(`a:${c.authorId}`) ?? 0) * diversity(seen.get(`p:${c.publisher}`) ?? 0)
+          ordered[i].score *
+          diversity(seen.get(`a:${c.authorId}`) ?? 0) *
+          diversity(seen.get(`p:${c.publisher}`) ?? 0) *
+          repeat
         if (adjusted > best) {
           index = i
           best = adjusted
@@ -352,7 +390,7 @@ export function rankConversations(
       ...(tier >= 2 && c.feedback ? { feedback: c.feedback } : {}),
       ...(tier >= 2 && fatigued(c.activity) ? { unopened: c.activity!.unopened } : {}),
       ...(tier >= 2 && group.read ? { readAuthor: true as const } : {}),
-      ...(tier >= 2 && c.activity?.media ? { media: c.activity.media } : {}),
+      ...(tier >= 2 && group.media ? { media: group.media } : {}),
       ...(tier >= 2 && group.seen ? { seen: true as const } : {}),
       ...(group.caughtUp ? { caughtUp: true as const } : {}),
       ...(tier >= 2 && group.continued ? { continued: true as const } : {}),
@@ -360,6 +398,7 @@ export function rankConversations(
     })
     seen.set(`a:${c.authorId}`, (seen.get(`a:${c.authorId}`) ?? 0) + 1)
     seen.set(`p:${c.publisher}`, (seen.get(`p:${c.publisher}`) ?? 0) + 1)
+    previous = c
   }
   // Never above the personal lane: a gem takes its slot among the scored stories that follow it.
   const personal = items.filter((i) => i.score === undefined).length
@@ -375,7 +414,7 @@ export function rankConversations(
     promoted++
   }
   return {
-    policy: attentionPolicy.version,
+    policy: options.immersive ? immersivePolicy.version : attentionPolicy.version,
     items: items.slice(0, attentionPolicy.totalLimit),
     diagnostics: {
       candidates: candidates.length,

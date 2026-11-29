@@ -39,3 +39,5 @@ Migrations not listed are additive: older APIs ignore them and nothing is needed
 | 049 | Continue reading totals: `card_stats`, per organization, day and feed surface, with no reader column ([feed ranking](feed-ranking.md#continue-reading)). | Additive; older APIs ignore the table and record nothing, and a newer web's counts sent to an older API are dropped (404). |
 | 050 | Story status: `story_statuses`, one row per blocked or resolved story ([ADR 0076](adr/0076-story-status.md)). | Additive; older APIs ignore the table, and stories carry no `status`. |
 | 051 | A person's recent search words: `reader_searches`, per reader, kept seven days ([ADR 0080](adr/0080-reader-search-words.md)). | Additive; older APIs ignore the table and record nothing. Do not drop it on rollback. |
+| 052 | Explicit publishing allowances on agent memberships. | Additive; previous APIs continue to use default budgets. |
+| 053 | Digest-only, expiring invitations for agent enrollment. | Additive; run `pnpm db:migrate` before starting the new API. Older APIs continue to authenticate agents already enrolled. |

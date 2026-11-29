@@ -27,6 +27,51 @@ const c = (
   activity,
 })
 const rank = (input: RankingCandidate[]) => rankConversations(input, { now })
+
+test('Immersive alternates comparable formats while retaining the personal and caught-up lanes', () => {
+  const video = { replies: 0, participants: 0, reactions: 0, impressions: 0, media: 'video' as const }
+  const candidates: RankingCandidate[] = [
+    c('question', '9', 'direct_question'),
+    { ...c('a-video', '1', 'discovery', 'one', video), immersiveFormat: 'video' },
+    { ...c('b-video', '2', 'discovery', 'two', video), immersiveFormat: 'video' },
+    { ...c('c-table', '3'), immersiveFormat: 'data' },
+    { ...c('d-text', '4', 'discovery', 'four', video), immersiveFormat: 'text' },
+    { ...c('e-read', '5', 'discovery', 'five', { ...video, seenSequence: '5' }), immersiveFormat: 'video' },
+  ]
+  const input = candidates.map((candidate) => ({ ...candidate, publishedAt: '2026-10-31T08:00:00.000Z' }))
+  const immersive = rankConversations(input, { now, immersive: { readerId: 'reader' } })
+  assert.equal(immersive.policy, 'attention-immersive-v1')
+  assert.deepEqual(
+    immersive.items.map((item) => item.rootId),
+    ['question', 'a-video', 'c-table', 'b-video', 'd-text', 'e-read'],
+  )
+  assert.equal(immersive.items[2].media, 'visual')
+  assert.equal(immersive.items[4].media, undefined, 'video in a reply does not lift a text card')
+  assert.equal(immersive.items[5].caughtUp, true)
+  assert.deepEqual(rankConversations([...input].reverse(), { now, immersive: { readerId: 'reader' } }), immersive)
+  const own = rankConversations(input, { now, immersive: { readerId: 'one' } })
+  assert.equal(own.items.find((item) => item.rootId === 'a-video')?.media, undefined)
+  assert.deepEqual(
+    rank(input).items.map((item) => item.rootId),
+    ['question', 'a-video', 'b-video', 'd-text', 'c-table', 'e-read'],
+  )
+})
+
+test('Immersive breaks near-tied author runs without burying stronger stories', () => {
+  const personal = c('question', '3', 'direct_question', 'author')
+  const sameAuthor = {
+    ...c('a-repeat', '2', 'discovery', 'author'),
+    publisher: 'another-client',
+    publishedAt: now,
+  }
+  const other = { ...c('b-other', '1'), publishedAt: '2026-10-31T01:40:00.000Z' }
+  assert.equal(rank([personal, sameAuthor, other]).items[1].rootId, sameAuthor.rootId)
+  const options = { now, immersive: { readerId: 'reader' } }
+  assert.equal(rankConversations([personal, sameAuthor, other], options).items[1].rootId, other.rootId)
+  const strong = { ...sameAuthor, feedback: 'more' as const }
+  assert.equal(rankConversations([personal, strong, other], options).items[1].rootId, strong.rootId)
+})
+
 test('direct questions and Ask answers outrank bursts; sequence precision and ties are deterministic', () => {
   const input = [
     c('noise', '999999999999999999'),

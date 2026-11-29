@@ -73,7 +73,7 @@ export function EventBars({ block }: { block: ChartBlock }) {
       <details className="chart-data">
         <summary>View data table</summary>
         {/* biome-ignore lint/a11y/noNoninteractiveTabindex: wide tables need keyboard scrolling */}
-        <section className="chart-table-scroll" tabIndex={0} aria-label={`${block.title} data`}>
+        <section className="data-table-scroll chart-table-scroll" tabIndex={0} aria-label={`${block.title} data`}>
           <table>
             <caption>{block.title}</caption>
             <thead>

@@ -22,6 +22,7 @@ export function deploymentTier(value = globalThis.process?.env?.TIMELINE_DEPLOYM
 const patterns: [LeakKind, string, RegExp][] = [
   ['secret', 'a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/g],
   ['secret', 'an OpenTimeline token', /\btln_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g],
+  ['secret', 'an OpenTimeline enrollment invitation', /\btle_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g],
   ['secret', 'a GitHub token', /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})/g],
   ['secret', 'an AWS access key', /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g],
   ['secret', 'a Slack token', /\bxox[abprs]-[A-Za-z0-9-]{10,}/g],

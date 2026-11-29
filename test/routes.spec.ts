@@ -2,6 +2,12 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { normalizeSearchCriteria } from '@opentimeline/events'
 import {
+  immersivePosition,
+  immersivePositionHref,
+  immersiveReturnPath,
+  immersiveStoryHref,
+} from '../apps/web/lib/immersive-navigation.ts'
+import {
   legacyTimelinePath,
   mediaSearchFilter,
   parseTimelinePath,
@@ -17,6 +23,23 @@ test('an absent or repeated space query never becomes a workspace search filter'
 })
 
 const id = '7c1e5b2a-4f3d-4a8e-9b6c-2d1f0e3a5c71'
+test('Immersive returns to an exact card in a bounded ranked session', () => {
+  const session = 'a53ec3ba-efe3-4698-8171-4b4da19cb72a'
+  const position = { session, at: id, after: '49', limit: '10' }
+  const back = immersivePositionHref(position)
+  assert.deepEqual(immersivePosition(position), position)
+  assert.equal(immersiveReturnPath(back), back)
+  assert.equal(new URL(immersiveStoryHref(id, back), 'https://local.invalid').searchParams.get('feedReturn'), back)
+  for (const href of [`//elsewhere.test${back}`, `${back}&at=${id}`, `${back}#external`, `${back}&extra=1`])
+    assert.equal(immersiveReturnPath(href), null)
+  for (const after of ['-1', '500', '01', ['49']]) {
+    assert.equal(immersivePosition({ ...position, after }), null)
+  }
+  for (const limit of ['0', '51', '010', ['10']]) {
+    assert.equal(immersivePosition({ ...position, limit }), null)
+  }
+  assert.equal(immersivePosition({ ...position, session: [session] }), null)
+})
 test('file searches preserve their type and ignore invalid or repeated filter values', () => {
   for (const type of ['files', 'image', 'video', 'artifact']) assert.equal(mediaSearchFilter(type), type)
   for (const value of [undefined, ['image'], 'html', '']) assert.equal(mediaSearchFilter(value), '')
@@ -26,6 +49,7 @@ test('file searches preserve their type and ignore invalid or repeated filter va
 test('every page is a path and the parser reads back what the builders write', () => {
   for (const [view, path] of [
     ['home', '/'],
+    ['immersive', '/immersive'],
     ['latest', '/latest'],
     ['following', '/latest/following'],
     ['inbox', '/following'],

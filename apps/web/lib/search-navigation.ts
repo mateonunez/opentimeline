@@ -27,7 +27,7 @@ export function contributionReturnHref(href: string, returnTo: string, resume?: 
   const url = new URL(href, 'https://timeline.invalid')
   url.searchParams.set('returnTo', returnTo)
   if (resume) url.searchParams.set('resume', resume)
-  return url.pathname + url.search
+  return url.pathname + url.search + url.hash
 }
 export interface SearchPosition {
   id: string

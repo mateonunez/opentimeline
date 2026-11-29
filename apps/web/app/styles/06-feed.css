@@ -72,11 +72,6 @@
 .live-alert button {
   background: none;
 }
-.live-replies .live-post {
-  padding-left: 16px;
-  border-left: 2px solid var(--border);
-  margin-bottom: 12px;
-}
 @media (max-width: 700px) {
   .live-page-heading {
     padding: 20px 16px;
@@ -243,9 +238,6 @@
   display: inline-flex;
   align-items: center;
 }
-.live-thread .live-post {
-  padding: 24px;
-}
 @media (max-width: 1100px) {
   .live-columns {
     grid-template-columns: minmax(0, 1fr);
@@ -308,9 +300,6 @@
   .live-post-actions > button svg {
     width: 17px;
     height: 17px;
-  }
-  .live-thread .live-post {
-    padding: 16px;
   }
 }
 @media (max-width: 380px) {

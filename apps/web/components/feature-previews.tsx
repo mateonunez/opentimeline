@@ -20,6 +20,7 @@ export function FeaturePreviews({ principal }: { principal: Principal }) {
     [notice, setNotice] = useState(''),
     [pending, setPending] = useState<{ key: FeaturePreviewKey; enabled: boolean } | null>(null)
   const canEdit = credentialAllows(principal, 'participate')
+  const visible = featurePreviewCatalog.filter((feature) => !feature.legacy || choices?.[feature.key])
   async function load() {
     setBusy(true)
     setError('')
@@ -54,7 +55,7 @@ export function FeaturePreviews({ principal }: { principal: Principal }) {
   return (
     <Panel
       title="Feature previews"
-      description="Try what is still being shaped. Only your account changes; nobody else’s view or permissions."
+      description="Manage experiments and optional shortcuts for your own account."
       footer={
         (error || notice || !canEdit) && (
           <>
@@ -86,13 +87,13 @@ export function FeaturePreviews({ principal }: { principal: Principal }) {
           Loading preview choices…
         </p>
       )}
-      {choices && !featurePreviewCatalog.length && (
+      {choices && !visible.length && (
         <EmptyState icon={<FlaskConical size={20} aria-hidden="true" />}>
           No previews right now. New experiments show up here.
         </EmptyState>
       )}
       {choices &&
-        featurePreviewCatalog.map((feature) => (
+        visible.map((feature) => (
           <PanelRow
             key={feature.key}
             label={feature.name}

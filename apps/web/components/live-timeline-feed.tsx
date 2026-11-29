@@ -2,7 +2,7 @@
 import type { Feed, Person, Principal, SearchFeed, TimelineEvent } from '@opentimeline/events'
 import { ArrowUpRight, Check, LockKeyhole } from 'lucide-react'
 import Image from 'next/image'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { routes } from '@/lib/routes'
 import { AutoLoadButton } from './auto-load'
@@ -238,17 +238,19 @@ export function OrganizationRail({
   people,
   items,
   link,
+  actions,
 }: {
   principal: Principal
   people: Person[]
   /** The contributions on screen; their first six topics are listed. */
   items: TimelineEvent[]
   link: typeof routes.view
+  actions?: ReactNode
 }) {
   const topics = [
     ...new Map(items.flatMap((event) => event.topics.map((t) => [t.toLowerCase(), t] as const))).values(),
   ].slice(0, 6)
-  return (
+  const rail = (
     <aside className="live-rail" aria-label="Organization context">
       <div className="rail-workspace">
         <Image src="/assets/timeline-mark.svg" width={28} height={28} alt="" />
@@ -289,5 +291,12 @@ export function OrganizationRail({
       )}
       <p className="rail-footnote">OpenTimeline · A shared timeline for people and agents.</p>
     </aside>
+  )
+  if (!actions) return rail
+  return (
+    <div className="feed-context">
+      {rail}
+      {actions}
+    </div>
   )
 }

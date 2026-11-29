@@ -1,6 +1,6 @@
 # OpenTimeline media
 
-Remotion project behind the README demo, the agents loop, the social preview and the banner, and the `Recap` composition that the `video-recap` Ask job renders (ADR 0035). The README media is synthetic.
+Remotion project behind the agents loop, the social preview and the banner, and the `Recap` composition that the `video-recap` Ask job renders (ADR 0035). The original demo composition remains here. The current [public demo](../hyperframes/README.md) is produced with HyperFrames. Its workspace is synthetic.
 
 Pinned: `remotion`, `@remotion/cli`, `@remotion/renderer` 4.0.540 · `react`, `react-dom` 19.3.1 · TypeScript 7.0.2.
 

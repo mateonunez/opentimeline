@@ -32,11 +32,8 @@ export function ActionMenu({
       if (!trigger.current || !panel.current) return
       const anchor = trigger.current.getBoundingClientRect()
       const width = panel.current.getBoundingClientRect().width
-      // A dialog or the replies side panel scrolls, so it also clips: the menu stays inside it.
-      const container =
-        root.current?.closest('.ui-dialog-body') ??
-        root.current?.closest('dialog[open]') ??
-        root.current?.closest('.reading-lab[data-replies] > .reading-replies')
+      // A dialog clips its scrolling content, so its menu stays inside it.
+      const container = root.current?.closest('.ui-dialog-body') ?? root.current?.closest('dialog[open]')
       const bounds = container?.getBoundingClientRect()
       const navigation = document.querySelector<HTMLElement>('.mobile-nav')
       const navigationTop = navigation?.checkVisibility() ? navigation.getBoundingClientRect().top : window.innerHeight

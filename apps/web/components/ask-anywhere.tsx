@@ -12,7 +12,7 @@ import {
   textTitle,
 } from '@opentimeline/events'
 import { Value } from '@sinclair/typebox/value'
-import { ArrowUpRight, Check, Copy, MessageCircleQuestion, Plus, Quote, SquarePen, X } from 'lucide-react'
+import { ArrowUpRight, Check, Copy, Maximize2, MessageCircleQuestion, Plus, Quote, SquarePen, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -89,15 +89,30 @@ const sourceTitle = (event?: TimelineEvent) =>
       ? 'Deleted contribution'
       : (event.presentation?.title ?? (textTitle(event.content) ?? highlightPreview(event).text).slice(0, 140))
 
+type AskAnywhereProps = { principal: Principal; people: Person[]; story?: TimelineEvent; immersive?: boolean }
+
 /** The floating Ask button, its chat dialog and the selected-text toolbar (ADR 0048, standard since ADR 0058). */
-export function AskAnywhere(props: { principal: Principal; people: Person[]; story?: TimelineEvent }) {
-  const { principal } = props
+export function AskAnywhere(props: AskAnywhereProps) {
+  const { principal, immersive } = props
   const enabled =
     principal.actor.kind === 'human' && principal.actor.role !== 'reader' && credentialAllows(principal, 'publish')
-  return enabled ? <AskChat {...props} /> : null
+  if (enabled) return <AskChat {...props} />
+  return immersive ? (
+    <div className="ask-launchers">
+      <ImmersiveLauncher />
+    </div>
+  ) : null
 }
 
-function AskChat({ principal, people, story }: { principal: Principal; people: Person[]; story?: TimelineEvent }) {
+function ImmersiveLauncher() {
+  return (
+    <a className="ui-button ui-button-outline ui-button-md immersive-fab" href={routes.feedScroll}>
+      <Maximize2 size={16} aria-hidden="true" /> Immersive
+    </a>
+  )
+}
+
+function AskChat({ principal, people, story, immersive }: AskAnywhereProps) {
   const textId = useId()
   // A story page keeps its own chat; elsewhere one chat starts new stories.
   // Under timeline:draft: so sign-out clears the basket, draft and chat with the other drafts.
@@ -312,28 +327,31 @@ function AskChat({ principal, people, story }: { principal: Principal; people: P
   const locked = busy || uncertain
   return (
     <>
-      <Button
-        variant="solid"
-        className="ask-fab"
-        aria-label={basket.length ? `Ask, ${basket.length} collected` : 'Ask'}
-        aria-haspopup="dialog"
-        onClick={(event) => {
-          event.currentTarget.focus({ preventScroll: true })
-          setDetached(false)
-          setOpen(true)
-        }}
-      >
-        <MessageCircleQuestion size={20} aria-hidden="true" />
-        <span className="ask-fab-label">Ask</span>
-        {basket.length > 0 && (
-          <span className="ask-fab-count" aria-hidden="true">
-            {basket.length}
-          </span>
-        )}
-      </Button>
-      <p className="ask-fab-notice" role="status">
-        {!open && notice}
-      </p>
+      <div className="ask-launchers">
+        <p className="ask-fab-notice" role="status">
+          {!open && notice}
+        </p>
+        {immersive && <ImmersiveLauncher />}
+        <Button
+          variant="solid"
+          className="ask-fab"
+          aria-label={basket.length ? `Ask, ${basket.length} collected` : 'Ask'}
+          aria-haspopup="dialog"
+          onClick={(event) => {
+            event.currentTarget.focus({ preventScroll: true })
+            setDetached(false)
+            setOpen(true)
+          }}
+        >
+          <MessageCircleQuestion size={20} aria-hidden="true" />
+          <span className="ask-fab-label">Ask</span>
+          {basket.length > 0 && (
+            <span className="ask-fab-count" aria-hidden="true">
+              {basket.length}
+            </span>
+          )}
+        </Button>
+      </div>
       <SelectionToolbar principal={principal} />
       <Dialog
         open={open}

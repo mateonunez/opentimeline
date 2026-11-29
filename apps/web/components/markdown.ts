@@ -31,9 +31,15 @@ const components: Components = {
   table: ({ children }) =>
     createElement(
       'div',
-      { className: 'markdown-table-scroll', tabIndex: 0, role: 'group', 'aria-label': 'Post table' },
+      {
+        className: 'data-table-scroll content-table markdown-table-scroll',
+        tabIndex: 0,
+        role: 'group',
+        'aria-label': 'Post table',
+      },
       createElement('table', null, children),
     ),
+  th: ({ children, style }) => createElement('th', { scope: 'col', style }, children),
 }
 
 export function MarkdownText({ text }: { text: string }): ReactNode {

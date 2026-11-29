@@ -5,6 +5,10 @@ import swagger from '@fastify/swagger'
 import swaggerUi from '@fastify/swagger-ui'
 import {
   ActorInput,
+  AgentEnrollmentInput,
+  type AgentEnrollmentRedeem,
+  AgentEnrollmentRedeemInput,
+  type AgentEnrollmentRequest,
   ArtifactAssetInput,
   AskAnswerInput,
   AskFailureInput,
@@ -149,6 +153,7 @@ const HttpFeedQuery = Type.Object(
 const HttpRankedFeedQuery = Type.Object(
   {
     ...RankedFeedQuery.properties,
+    surface: Type.Optional(Type.Literal('immersive')),
     after: Type.Optional(Type.String({ pattern: '^(?:0|[1-9][0-9]?|[1-4][0-9]{2})$' })),
     limit: Type.Optional(Type.String({ pattern: '^(?:[1-9]|[1-4][0-9]|50)$' })),
   },
@@ -269,6 +274,15 @@ export async function buildApp(
     ...(limits === 'postgres' ? { store: postgresRateLimitStore(pool), skipOnError: true } : {}),
   })
   await app.register(timelinePlugin, { pool, embedder: services.embedder })
+  app.post<{ Body: AgentEnrollmentRedeem }>(
+    '/v1/agent-enrollments/redeem',
+    {
+      bodyLimit: 2048,
+      schema: { body: AgentEnrollmentRedeemInput, security: [] },
+      config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    },
+    async (r, s) => send(r, s, await app.timeline.redeemAgentEnrollment(r.body), 201),
+  )
   app.get('/health/live', async () => ({ status: 'ok' }))
   app.get('/health/ready', async (_request, reply) => {
     try {
@@ -443,6 +457,11 @@ export async function buildApp(
       })
       // Renewal grants nothing beyond the credential's own scopes, so any read-capable credential may ask.
       api.post('/me/credential', async (r, s) => send(r, s, await api.timeline.renewCredential(r.principal), 201))
+      api.post<{ Body: AgentEnrollmentRequest }>(
+        '/me/agent-enrollments',
+        { schema: { body: AgentEnrollmentInput }, config: { rateLimit: { max: 12, timeWindow: '1 minute' } } },
+        async (r, s) => send(r, s, await api.timeline.issueAgentEnrollment(r.principal, r.body), 201),
+      )
       // An agent opens the identity of one of its lanes with its own credential (ADR 0086).
       api.post<{ Body: { lane: string } }>('/me/lanes', { schema: { body: LaneInput } }, async (r, s) =>
         send(r, s, await api.timeline.openLane(r.principal, r.body.lane), 201),

@@ -337,33 +337,36 @@ export function createReading(
           close:
             'EXISTS(SELECT 1 FROM unnest($7::text[]) w WHERE char_length(w)>=4 AND public.strict_word_similarity(w,e.search_text)>=0.5)',
         }
-        let mode: keyof typeof matching = continued === 'none' ? 'close' : (continued ?? 'all')
-        let lexical = continued !== 'none'
-        if (q && words?.length && !continued) {
-          lexical = false
-          for (const candidate of ['all', 'any', 'close'] as const) {
-            mode = candidate
-            const found = await pool.query(
-              `WITH bounds AS (SELECT ${typed}) SELECT EXISTS(SELECT 1 FROM events e
-               JOIN memberships viewer ON viewer.organization_id=e.organization_id AND viewer.actor_id=$2 AND viewer.active
-               WHERE ${where} AND ${matching[candidate]}) AS found`,
-              values,
-            )
-            if (found.rows[0].found) {
-              lexical = true
-              break
-            }
-          }
-        }
+        const exists = (candidate: keyof typeof matching) =>
+          `EXISTS(SELECT 1 FROM events e
+            JOIN memberships viewer ON viewer.organization_id=e.organization_id AND viewer.actor_id=$2 AND viewer.active
+            WHERE ${where} AND ${matching[candidate]})`
+        // The CASE preserves fallback precedence in one round trip. Embedding the query does not depend on it.
+        const [wordMode, vectors, vectorNamespace] = await Promise.all([
+          q && words?.length && !continued
+            ? pool
+                .query<{ mode: (typeof modes)[number] }>(
+                  `WITH bounds AS (SELECT ${typed}) SELECT CASE
+                  WHEN ${exists('all')} THEN 'all' WHEN ${exists('any')} THEN 'any'
+                  WHEN ${exists('close')} THEN 'close' ELSE 'none' END AS mode`,
+                  values,
+                )
+                .then((result) => result.rows[0].mode)
+            : (continued ?? 'all'),
+          hybrid ? embedder!.embed([q], 'query') : [],
+          hybrid ? vectorSchema(pool) : null,
+        ])
+        const mode = wordMode === 'none' ? 'close' : wordMode
+        const lexical = wordMode !== 'none'
         // The filters without the words: the semantic lane searches the same scope by meaning.
         const scope = where
         let semantic = ''
         let queryVector: number[] | null = null
         if (hybrid) {
-          const [vector] = await embedder!.embed([q], 'query')
+          const [vector] = vectors
           queryVector = vector
           values.push(vector, embedder!.model)
-          semantic = `SELECT e.id,e.sequence,e.conversation_id,${similaritySql(await vectorSchema(pool), 'x.embedding', `$${values.length - 1}::real[]`)} AS sim
+          semantic = `SELECT e.id,e.sequence,e.conversation_id,${similaritySql(vectorNamespace, 'x.embedding', `$${values.length - 1}::real[]`)} AS sim
             FROM events e JOIN memberships viewer ON viewer.organization_id=e.organization_id AND viewer.actor_id=$2 AND viewer.active
             JOIN event_embeddings x ON x.organization_id=e.organization_id AND x.event_id=e.id AND x.model=$${values.length}
             WHERE ${scope}`

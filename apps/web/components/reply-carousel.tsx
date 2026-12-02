@@ -5,15 +5,19 @@ import Link from 'next/link'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { clientApi } from '@/lib/client-api'
+import { previewOf } from '@/lib/event-preview'
 import { routes } from '@/lib/routes'
 import { askAbout } from './ask-anywhere'
 import { ContributorName } from './attribution'
 import { EventContent } from './event-content'
+import { EventTable } from './event-table'
 import { EventTime } from './event-time'
 import { MarkdownText } from './markdown'
 import { PersonAvatar } from './person-avatar'
 
-/** For you lists stories, not replies: a story with replies loads its latest ten as it nears the screen. */
+const replyPreviewCount = 4
+
+/** Fetch the best replies as a story nears the reader. */
 export function StoryReplies({ event, root, ask }: { event: TimelineEvent; root: ReactNode; ask?: boolean }) {
   const stack = useRef<HTMLDivElement>(null)
   const [replies, setReplies] = useState<TimelineEvent[]>([])
@@ -24,7 +28,7 @@ export function StoryReplies({ event, root, ask }: { event: TimelineEvent; root:
       ([entry]) => {
         if (!entry?.isIntersecting) return
         observer.disconnect()
-        clientApi<Feed>(`events/${event.id}/replies?order=relevant&limit=10`).then(
+        clientApi<Feed>(`events/${event.id}/replies?order=relevant&limit=${replyPreviewCount}`).then(
           (page) => setReplies(page.items.filter((r) => !r.deleted)),
           // The story card stays as it is; its conversation still opens every reply.
           () => undefined,
@@ -35,18 +39,85 @@ export function StoryReplies({ event, root, ask }: { event: TimelineEvent; root:
     observer.observe(el)
     return () => observer.disconnect()
   }, [event.id])
-  if (replies.length < 2)
+  if (!replies.length)
     return (
       <div ref={stack} className="reply-stack">
         {root}
       </div>
     )
   return (
-    <ReplyCarousel replies={replies} total={event.replyCount} story="" rootId={event.id} root={root} ask={ask} ranked />
+    <section className="reply-stack" aria-label="Story and selected replies">
+      {root}
+      <ReplyGrid replies={replies} total={event.replyCount} rootId={event.id} ask={Boolean(ask)} />
+    </section>
   )
 }
 
-/** A story's replies as one card you swipe through: oldest first like a story reel, or best first when ranked. */
+function ReplyGrid({
+  replies,
+  total,
+  rootId,
+  ask,
+}: {
+  replies: TimelineEvent[]
+  total: number
+  rootId: string
+  ask: boolean
+}) {
+  const visible = replies.slice(0, replyPreviewCount)
+  const leadIndex = visible.findIndex((reply) => previewOf(reply, undefined, { evidenceCards: true }).visual)
+  const lead = visible[leadIndex]
+  const more = total > 1
+  const count =
+    total > visible.length
+      ? `Top ${visible.length} of ${total} replies`
+      : `${total} ${total === 1 ? 'reply' : 'replies'}`
+  const card = (reply: TimelineEvent, index: number, featured = false) => (
+    <Slide
+      key={reply.id}
+      reply={reply}
+      position={`${index + 1} of ${visible.length}`}
+      parent={replies.find((item) => item.id === reply.parentId)}
+      rootId={rootId}
+      ask={ask}
+      inGrid
+      lead={featured}
+    />
+  )
+  const compact = (items: TimelineEvent[], offset = 0) =>
+    items.length > 0 && (
+      <div className="reply-grid-items">{items.map((reply, index) => card(reply, offset + index))}</div>
+    )
+  return (
+    <section className="reply-grid" aria-label={count}>
+      <h3 className="reply-grid-heading">{count}</h3>
+      <div className="preview-body" data-cut={more ? 'end' : undefined}>
+        {lead ? (
+          <>
+            {compact(visible.slice(0, leadIndex))}
+            {card(lead, leadIndex, true)}
+            {compact(visible.slice(leadIndex + 1), leadIndex + 1)}
+          </>
+        ) : (
+          compact(visible)
+        )}
+      </div>
+      {more && (
+        <div className="preview-continue">
+          <Link
+            className="ui-button ui-button-ghost ui-button-sm reply-grid-more"
+            href={`${routes.event(rootId)}#replies-title`}
+          >
+            Read all replies
+            <ArrowUpRight size={14} aria-hidden="true" />
+          </Link>
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** A chronological group from Latest, Saved or a space, kept together in a swipeable row. */
 export function ReplyCarousel({
   replies,
   total = replies.length,
@@ -54,31 +125,21 @@ export function ReplyCarousel({
   rootId,
   root,
   ask = false,
-  ranked = false,
 }: {
   replies: TimelineEvent[]
-  /** Replies in the whole story, when the card shows only the latest ones. */
   total?: number
   story: string
   rootId: string
   root?: ReactNode
   /** Ask anywhere is on: each reply offers Ask, and its text can be selected for it. */
   ask?: boolean
-  /** The replies arrive best first for this reader (replies-v1) and keep that order. */
-  ranked?: boolean
 }) {
-  const slides = ranked ? replies : [...replies].reverse()
+  const slides = [...replies].reverse()
   const track = useRef<HTMLElement>(null)
   const [active, setActive] = useState(0)
   const [atEnd, setAtEnd] = useState(slides.length < 2)
   const faces = [...new Map(slides.map((r) => [r.actor.id, r.actor])).values()].slice(0, 3)
-  const count = ranked
-    ? total > slides.length
-      ? `Top ${slides.length} of ${total} replies`
-      : `${slides.length} replies, best first`
-    : total > slides.length
-      ? `Latest ${slides.length} of ${total} replies`
-      : `${slides.length} replies`
+  const count = total > slides.length ? `Latest ${slides.length} of ${total} replies` : `${slides.length} replies`
   const label = `${count}${root ? '' : ` in ${story || 'a conversation'}`}`
   function go(index: number) {
     const next = Math.max(0, Math.min(slides.length - 1, index))
@@ -122,11 +183,13 @@ export function ReplyCarousel({
           </p>
           <EventTime value={slides.at(-1)!.time} />
         </header>
-        <div className="reply-carousel-progress" aria-hidden="true">
-          {slides.map((r, i) => (
-            <span key={r.id} data-seen={i <= active} />
-          ))}
-        </div>
+        {slides.length > 1 && (
+          <div className="reply-carousel-progress" aria-hidden="true">
+            {slides.map((r, i) => (
+              <span key={r.id} data-seen={i <= active} />
+            ))}
+          </div>
+        )}
         <section
           ref={track}
           className="reply-carousel-track"
@@ -146,48 +209,78 @@ export function ReplyCarousel({
             <Slide key={reply.id} reply={reply} position={`${i + 1} of ${slides.length}`} ask={ask} />
           ))}
         </section>
-        <footer className="reply-carousel-nav">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Previous reply"
-            disabled={active === 0}
-            onClick={() => go(active - 1)}
-          >
-            <ChevronLeft size={16} aria-hidden="true" />
-          </Button>
-          <span aria-live="polite">
-            {active + 1} / {slides.length}
-          </span>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Next reply"
-            disabled={active === slides.length - 1}
-            onClick={() => go(active + 1)}
-          >
-            <ChevronRight size={16} aria-hidden="true" />
-          </Button>
-          <Link href={routes.event(rootId)} className="reply-carousel-all">
-            Open story <ArrowUpRight size={14} aria-hidden="true" />
-          </Link>
-        </footer>
+        {slides.length > 1 && (
+          <footer className="reply-carousel-nav">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Previous reply"
+              disabled={active === 0}
+              onClick={() => go(active - 1)}
+            >
+              <ChevronLeft size={16} aria-hidden="true" />
+            </Button>
+            <span aria-live="polite">
+              {active + 1} / {slides.length}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Next reply"
+              disabled={active === slides.length - 1}
+              onClick={() => go(active + 1)}
+            >
+              <ChevronRight size={16} aria-hidden="true" />
+            </Button>
+            <Link href={routes.event(rootId)} className="reply-carousel-all">
+              Open story <ArrowUpRight size={14} aria-hidden="true" />
+            </Link>
+          </footer>
+        )}
       </div>
     </section>
   )
 }
 
-function Slide({ reply, position, ask }: { reply: TimelineEvent; position: string; ask: boolean }) {
+function Slide({
+  reply,
+  position,
+  ask,
+  inGrid = false,
+  lead = false,
+  parent,
+  rootId,
+}: {
+  reply: TimelineEvent
+  position: string
+  ask: boolean
+  inGrid?: boolean
+  lead?: boolean
+  parent?: TimelineEvent
+  rootId?: string
+}) {
   const content = reply.readingEdition?.content ?? reply.content
-  const text = content.find((b) => b.type === 'text')?.text ?? ''
-  // A picture or chart reads at a glance; a video stays one click away in the story.
-  const visual = content.find((b) => b.type === 'image' || b.type === 'chart')
+  const preview = inGrid ? previewOf(reply, undefined, { evidenceCards: true }) : undefined
+  const textBlock = content.find((b) => b.type === 'text' || b.type === 'evidence')
+  const text =
+    textBlock?.text ||
+    preview?.summary ||
+    (preview?.visual?.type === 'image'
+      ? preview.visual.alt
+      : preview?.visual?.type === 'video'
+        ? preview.visual.description
+        : '') ||
+    (preview?.visual && 'title' in preview.visual ? preview.visual.title : '')
+  const visual = inGrid ? preview?.visual : content.find((b) => b.type === 'image' || b.type === 'chart')
   const video = content.some((b) => b.type === 'video')
+  const parentId = reply.parentId
+  const Heading = inGrid ? 'h4' : 'h3'
   return (
     <article
       className="reply-slide"
+      data-lead={lead && visual ? true : undefined}
       data-reply-id={reply.id}
-      aria-roledescription="slide"
+      aria-roledescription={inGrid ? undefined : 'slide'}
       aria-label={`${position}, ${reply.actor.name}`}
     >
       <div className="reply-slide-who">
@@ -197,15 +290,27 @@ function Slide({ reply, position, ask }: { reply: TimelineEvent; position: strin
         </span>
         <EventTime value={reply.time} />
       </div>
-      {reply.presentation?.title && <h3>{reply.presentation.title}</h3>}
+      {inGrid && parentId && parentId !== rootId && parentId !== reply.conversationId && (
+        <Link href={routes.event(parentId)} className="reply-slide-parent">
+          {parent ? `Reply to ${parent.actor.name}` : 'Parent contribution'}{' '}
+          <ArrowUpRight size={12} aria-hidden="true" />
+        </Link>
+      )}
+      {reply.presentation?.title && <Heading>{reply.presentation.title}</Heading>}
       {text && (
         <div className="reply-slide-text">
           <MarkdownText text={text} />
         </div>
       )}
-      {visual && (
+      {visual && (inGrid ? lead : visual.type !== 'video') && (
         <div className="reply-slide-visual">
-          <EventContent content={[visual]} />
+          {visual.type === 'table' ? (
+            <EventTable block={visual} rowLimit={3} />
+          ) : (
+            <EventContent
+              content={[visual.type === 'video' ? { ...visual, chapters: undefined, transcript: undefined } : visual]}
+            />
+          )}
         </div>
       )}
       <div className="reply-slide-actions">

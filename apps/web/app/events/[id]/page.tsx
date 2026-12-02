@@ -33,13 +33,15 @@ export default async function Page({
   const query = await searchParams,
     returnTo = searchReturnPath(query.returnTo),
     resume = searchResumeId(query.resume),
+    fromFollowing = query.from === 'following',
+    openUpdates = fromFollowing && query.updates === '1',
     fromScroll = query.from === 'scroll',
     feedReturn = fromScroll ? immersiveReturnPath(query.feedReturn) : null
   if (!/^[0-9a-fA-F-]{36}$/.test(id)) notFound()
   const me = await serverApi('me')
   if (me.status === 401)
     redirect(
-      `/login?next=${encodeURIComponent(returnTo ? contributionReturnHref(routes.event(id, fromScroll), returnTo, resume) : feedReturn ? immersiveStoryHref(id, feedReturn) : routes.event(id, fromScroll))}`,
+      `/login?next=${encodeURIComponent(returnTo ? contributionReturnHref(routes.event(id, fromScroll), returnTo, resume) : feedReturn ? immersiveStoryHref(id, feedReturn) : fromFollowing ? routes.followingStory(id, openUpdates) : routes.event(id, fromScroll))}`,
     )
   if (me.status === 403) return <AccessRequired />
   if (!me.ok) throw new Error('Timeline unavailable')
@@ -74,6 +76,8 @@ export default async function Page({
       returnTo={returnTo}
       resume={resume}
       feedReturn={fromScroll ? (feedReturn ?? routes.feedScroll) : null}
+      fromFollowing={fromFollowing}
+      openUpdates={openUpdates}
     />
   )
 }

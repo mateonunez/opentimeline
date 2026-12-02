@@ -179,13 +179,10 @@ export function SpaceHeader({
   archivable = false,
   onSaved,
   actions,
-  more,
 }: {
   space: Space
   /** Personal actions for the reader, such as Follow (ADR 0075), before Edit. */
   actions?: ReactNode
-  /** An overflow menu after Edit, such as Recap (ADR 0075). */
-  more?: ReactNode
   editable?: boolean
   archivable?: boolean
   onSaved?: (space: Space) => void
@@ -214,7 +211,7 @@ export function SpaceHeader({
             <a href={routes.view('spaces')}>All spaces</a>
           </span>
         </div>
-        {(actions || editable || more) && (
+        {(actions || editable) && (
           <div className="space-header-actions">
             {actions}
             {editable && (
@@ -223,7 +220,6 @@ export function SpaceHeader({
                 Edit
               </Button>
             )}
-            {more}
           </div>
         )}
       </header>

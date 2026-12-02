@@ -82,16 +82,19 @@ test('Following groups what moved per story, says why, and reading the story cle
   assert.equal(story.unread, 2)
   assert.deepEqual(story.contributors.sort(), ['Author', 'Peer'])
   assert.equal(story.subscribed, true)
+  assert.equal(story.rootId, followed.id)
   assert.equal(story.latest.eventId, last.id)
   assert.deepEqual((await call(outside, 'following')).items, [])
 
+  await call(owner, `events/${story.rootId}/changes`)
+  assert.equal(row(await call(owner, 'following'), followed.id).unread, 2, 'opening updates keeps notifications')
   await call(owner, `events/${followed.id}/conversation`, 'PUT', { readSequence: story.latest.sequence })
   const after = await call(owner, 'following')
   assert.equal(row(after, followed.id).unread, 0)
   assert.equal(row(after, followed.id).why, 'following')
   assert.equal(after.unread, 2)
   assert.equal((await call(owner, 'inbox/status')).unread, 2, 'The bell and the story share one read state')
-  // Opening a story from Following reads its notifications through the row's position, without a reading place.
+  // Clients that explicitly clear notifications through the row can leave the story's read position as it was.
   await call(owner, 'inbox/read', 'PUT', { through: row(after, mention.id).position, conversationId: mention.id })
   assert.equal(row(await call(owner, 'following'), mention.id).unread, 0)
   assert.equal((await call(owner, 'inbox/status')).unread, 1)

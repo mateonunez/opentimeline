@@ -61,6 +61,7 @@ export const routes = {
   people: (filter = 'all') => (filter === 'all' ? '/folks' : `/folks?${new URLSearchParams({ filter })}`),
   leaderboard: () => '/folks/leaderboard',
   event: (id: string, fromScroll = false) => `/events/${id}${fromScroll ? '?from=scroll' : ''}`,
+  followingStory: (id: string, updates = false) => `/events/${id}?from=following${updates ? '&updates=1' : ''}`,
   space: (slug: string) => `/spaces/${slug}`,
   search: (query: Record<string, string | undefined>) =>
     `/search?${new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => Boolean(entry[1])))}`,

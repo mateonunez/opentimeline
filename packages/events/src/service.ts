@@ -15,7 +15,7 @@ import { createInbox } from './inbox.ts'
 import { createPeople } from './people.ts'
 import { checkAnswer, resolveAsk } from './publish-asks.ts'
 import { checkPublication } from './publish-rules.ts'
-import { createRankedFeed, feedUpdates } from './ranked-feed.ts'
+import { createRankedFeed, eligible, feedUpdates } from './ranked-feed.ts'
 import { createReading, storyTitles } from './reading.ts'
 import { createRefs } from './refs.ts'
 import { createRelevance } from './relevance.ts'
@@ -153,7 +153,8 @@ export function createService(
       `SELECT GREATEST(
          (SELECT max(re.deepest_sequence) FROM reading_engagement re WHERE re.organization_id=$1 AND re.actor_id=$2 AND re.conversation_id=$3),
          (SELECT cs.read_sequence FROM conversation_states cs WHERE cs.organization_id=$1 AND cs.actor_id=$2 AND cs.conversation_id=$3))::text AS seen,
-       ARRAY(SELECT id::text FROM events WHERE organization_id=$1 AND actor_id=$2 AND id=ANY($4::uuid[])) AS mine`,
+       ARRAY(SELECT id::text FROM events WHERE organization_id=$1 AND actor_id=$2 AND id=ANY($4::uuid[])) AS mine,
+       ARRAY(SELECT id::text FROM events WHERE organization_id=$1 AND parent_id IS NOT NULL AND id=ANY($4::uuid[])) AS nested`,
       [
         p.organization.id,
         p.actor.id,
@@ -162,6 +163,7 @@ export function createService(
       ],
     )
     const mine = new Set<string>(facts.rows[0].mine)
+    const nested = new Set<string>(facts.rows[0].nested)
     const seen = facts.rows[0].seen && facts.rows[0].seen !== '0' ? (facts.rows[0].seen as string) : undefined
     const byId = new Map(replies.map((e) => [e.id, e]))
     return rankReplies(
@@ -175,9 +177,14 @@ export function createService(
         reactions: e.likes,
         media: e.content.some((b) => b.type === 'video')
           ? ('video' as const)
-          : e.content.some((b) => b.type === 'image' || b.type === 'chart')
+          : e.content.some((b) => b.type === 'image' || b.type === 'chart' || b.type === 'table')
             ? ('visual' as const)
             : undefined,
+        nestedEvidence:
+          e.parentId !== null &&
+          nested.has(e.parentId) &&
+          (e.content.some((b) => ['image', 'chart', 'table', 'video', 'artifact', 'evidence'].includes(b.type)) ||
+            Boolean(e.activity && ['finding', 'decision', 'resolution'].includes(e.activity.milestone))),
         titled: Boolean(e.presentation?.title),
       })),
       { seenSequence: seen },
@@ -440,7 +447,7 @@ export function createService(
       attempt(async (): Promise<Feed> => {
         if (query.cursor && !validSequence(query.cursor))
           throw new TimelineError('INVALID_CURSOR', 'The cursor is outside the supported sequence range.')
-        // Best first for this reader (replies-v1): ranks the newest 50 replies; one page, no cursor.
+        // Best first for this reader: rank the newest 50 eligible replies in one page.
         const relevant = query.order === 'relevant' && Boolean(query.parentId) && !query.cursor
         const requested = Number(query.limit ?? 25)
         const limit = relevant ? 50 : requested
@@ -488,6 +495,9 @@ export function createService(
         if (query.view === 'following')
           where +=
             ' AND EXISTS(SELECT 1 FROM follows f WHERE f.organization_id=e.organization_id AND f.actor_id=$2 AND f.target_id=e.actor_id)'
+        if (relevant)
+          where += ` AND EXISTS(SELECT 1 FROM memberships viewer WHERE viewer.organization_id=$1
+            AND viewer.actor_id=$2 AND ${eligible('e', true)})`
         const rows = await pool.query(`${select} WHERE ${where} ORDER BY e.sequence DESC LIMIT $4`, params)
         const items = rows.rows.slice(0, limit).map(event)
         if (relevant) {

@@ -51,6 +51,10 @@ test('a selected table adds Continue reading only when rows remain outside the p
   assert.equal(previewOf(post([text, table]), undefined, { evidenceCards: true }).visual, table)
   assert.equal(previewOf(post([text, image, table]), undefined, { evidenceCards: true }).visual, table)
   assert.equal(previewOf(post([text, image, table])).visual, image)
+  const fiveRows = { ...table, rows: [...table.rows, ['Thu', 2], ['Fri', 4]] }
+  const home = previewOf(post([text, fiveRows]), undefined, { home: true })
+  assert.equal(home.visual, fiveRows)
+  assert.equal(home.hidesMore, false)
 })
 
 test('search names the matching contribution and exposes its original files even with a reading edition', () => {

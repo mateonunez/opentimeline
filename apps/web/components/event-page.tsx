@@ -69,6 +69,8 @@ export function EventPage({
   returnTo,
   resume,
   feedReturn,
+  fromFollowing = false,
+  openUpdates = false,
 }: {
   principal: Principal
   initialEvent: TimelineEvent
@@ -79,7 +81,16 @@ export function EventPage({
   returnTo?: string | null
   resume?: string
   feedReturn?: string | null
+  fromFollowing?: boolean
+  openUpdates?: boolean
 }) {
+  const backLabel = returnTo
+    ? 'Back to search results'
+    : feedReturn
+      ? 'Back to Immersive'
+      : fromFollowing
+        ? 'Back to Following'
+        : 'Back to timeline'
   const [currentEvent, setCurrentEvent] = useState(initialEvent)
   const conversation = useConversationControls(currentEvent)
   const [replyTarget, setReplyTarget] = useState<TimelineEvent | null>(null)
@@ -263,9 +274,13 @@ export function EventPage({
           </a>
           <div className="conversation-topbar">
             <a
-              href={returnTo ? `${returnTo}${resume ? `&resume=${resume}` : ''}` : (feedReturn ?? '/')}
-              aria-label={returnTo ? 'Back to search results' : feedReturn ? 'Back to Immersive' : 'Back to timeline'}
-              title={returnTo ? 'Back to search results' : feedReturn ? 'Back to Immersive' : 'Back to timeline'}
+              href={
+                returnTo
+                  ? `${returnTo}${resume ? `&resume=${resume}` : ''}`
+                  : (feedReturn ?? routes.view(fromFollowing ? 'inbox' : 'home'))
+              }
+              aria-label={backLabel}
+              title={backLabel}
             >
               <ArrowLeft size={20} />
             </a>
@@ -327,6 +342,7 @@ export function EventPage({
               An updated version is available · Read the correction <ArrowUpRight size={14} />
             </a>
           )}
+          {openUpdates && <ConversationUpdates key={currentEvent.id} eventId={currentEvent.id} initialOpen />}
           <article
             id="contribution"
             data-event-id={currentEvent.id}
@@ -544,7 +560,7 @@ export function EventPage({
                 {error}
               </p>
             )}
-            <ConversationUpdates key={`updates-${currentEvent.id}`} eventId={currentEvent.id} />
+            {!openUpdates && <ConversationUpdates key={`updates-${currentEvent.id}`} eventId={currentEvent.id} />}
           </section>
           <ReadingTracker eventId={currentEvent.id} />
           <AskAnywhere principal={principal} people={people} story={currentEvent.deleted ? undefined : currentEvent} />

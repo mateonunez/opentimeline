@@ -581,7 +581,7 @@ export const FeedQuery = object({
   view: Type.Optional(Type.Union([Type.Literal('all'), Type.Literal('saved'), Type.Literal('following')])),
   /** `include` lists replies beside conversation roots, newest first. Saved always includes saved replies. */
   replies: Type.Optional(Type.Literal('include')),
-  /** On a story's replies only: the newest 50, best first for this reader (replies-v1), as one page. */
+  /** On a story's replies only: the newest 50 eligible replies, best first, as one page. */
   order: Type.Optional(Type.Literal('relevant')),
   /** Only stories in this space (slug or id); ignored on a story's replies. */
   space: Type.Optional(SpaceRef),
@@ -1207,6 +1207,8 @@ export function renewalOpens(createdAt: Date, expiresAt: Date): Date {
 /** One story that moved for you: what you follow and what is addressed to you, in one row. */
 export interface FollowingItem {
   conversationId: string
+  /** Current revision of the story root, when known. */
+  rootId?: string
   title: string
   /** `space`: a new story in a space the reader follows (the `follow-space` preview, ADR 0075). */
   why: 'mention' | 'reply' | 'following' | 'space'

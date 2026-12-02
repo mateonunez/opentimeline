@@ -20,7 +20,9 @@ export function FeaturePreviews({ principal }: { principal: Principal }) {
     [notice, setNotice] = useState(''),
     [pending, setPending] = useState<{ key: FeaturePreviewKey; enabled: boolean } | null>(null)
   const canEdit = credentialAllows(principal, 'participate')
-  const visible = featurePreviewCatalog.filter((feature) => !feature.legacy || choices?.[feature.key])
+  const visible = featurePreviewCatalog.filter(
+    (feature) => feature.key !== 'space-recap' && (!feature.legacy || choices?.[feature.key]),
+  )
   async function load() {
     setBusy(true)
     setError('')

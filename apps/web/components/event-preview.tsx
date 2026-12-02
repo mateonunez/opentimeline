@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { countCard } from '@/lib/card-telemetry'
-import { previewOf } from '@/lib/event-preview'
+import { homePreviewTableRows, homePreviewTextLimit, previewOf, previewTableRows } from '@/lib/event-preview'
 import { readingMinutes } from '@/lib/reading-time'
 import { routes } from '@/lib/routes'
 import { EventContent } from './event-content'
@@ -33,8 +33,11 @@ export function EventPreview({
   const ref = useRef<HTMLDivElement>(null)
   const continueRef = useRef<HTMLButtonElement>(null)
   const contentId = useId()
+  const home = surface === 'for-you'
+  const textLimit = home ? homePreviewTextLimit : 600
   const { content, textBlock, title, summary, attachments, visual, long, hidesMore } = previewOf(event, excerpt, {
     searching: surface === 'search',
+    home,
   })
   const storyHref = routes.event(event.id)
   const minutes = readingMinutes(content)
@@ -92,7 +95,7 @@ export function EventPreview({
     )
   return (
     <>
-      <div className="event-preview" ref={ref} id={contentId} tabIndex={-1}>
+      <div className="event-preview" data-home={home || undefined} ref={ref} id={contentId} tabIndex={-1}>
         {title && (!expanded || event.presentation?.title) && (
           <h2>
             <Link href={storyHref}>{title}</Link>
@@ -126,8 +129,8 @@ export function EventPreview({
                   </div>
                 ) : (
                   <p className="preview-summary" ref={measureSummary} data-clamped={clamped || undefined}>
-                    {summary.slice(0, 600)}
-                    {summary.length > 600 ? '…' : ''}
+                    {summary.slice(0, textLimit)}
+                    {summary.length > textLimit ? '…' : ''}
                   </p>
                 ))
               )}
@@ -142,30 +145,36 @@ export function EventPreview({
                   <EventContent content={[{ ...visual, chapters: undefined, transcript: undefined }]} />
                 </div>
               )}
-              {!excerpt && visual?.type === 'table' && <EventTable block={visual} preview />}
-              {!excerpt && visual?.type === 'chart' && (
-                <figure className="preview-chart">
-                  <figcaption>{visual.title}</figcaption>
-                  <dl>
-                    {visual.series.map((s) => (
-                      <div key={s.name}>
-                        <dt>
-                          {s.name} · {visual.labels.at(-1)}
-                        </dt>
-                        <dd>
-                          {s.values.at(-1) === null
-                            ? 'Not measured'
-                            : new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(
-                                s.values.at(-1) ?? 0,
-                              )}{' '}
-                          {visual.unit}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                  <p>Interactive chart and full data in the post</p>
-                </figure>
+              {!excerpt && visual?.type === 'table' && (
+                <EventTable block={visual} rowLimit={home ? homePreviewTableRows : previewTableRows} />
               )}
+              {!excerpt &&
+                visual?.type === 'chart' &&
+                (home ? (
+                  <EventContent content={[visual]} />
+                ) : (
+                  <figure className="preview-chart">
+                    <figcaption>{visual.title}</figcaption>
+                    <dl>
+                      {visual.series.map((s) => (
+                        <div key={s.name}>
+                          <dt>
+                            {s.name} · {visual.labels.at(-1)}
+                          </dt>
+                          <dd>
+                            {s.values.at(-1) === null
+                              ? 'Not measured'
+                              : new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(
+                                  s.values.at(-1) ?? 0,
+                                )}{' '}
+                            {visual.unit}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                    <p>Interactive chart and full data in the post</p>
+                  </figure>
+                ))}
             </div>
             {more && (
               <div className="preview-continue" ref={watchShown}>

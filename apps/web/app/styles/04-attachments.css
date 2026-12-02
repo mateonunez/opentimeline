@@ -398,6 +398,12 @@
 .preview-video .content-video video {
   max-height: 320px;
 }
+.event-preview[data-home] .preview-image .content-image img {
+  max-height: min(440px, 65svh);
+}
+.event-preview[data-home] .preview-video .content-video video {
+  max-height: min(480px, 65svh);
+}
 .preview-video .content-video figcaption {
   display: -webkit-box;
   -webkit-line-clamp: 2;

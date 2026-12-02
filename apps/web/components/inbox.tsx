@@ -248,29 +248,15 @@ export function InboxView() {
                 </div>
                 <Link
                   className="inbox-story-title"
-                  href={routes.event(item.latest.eventId)}
-                  onClick={() => {
-                    if (!item.unread) return
-                    // Opening a story reads its notifications; its reading place stays where the reader left it.
-                    setList(
-                      (old) =>
-                        old && {
-                          ...old,
-                          unread: old.unread - item.unread,
-                          items: old.items.map((row) =>
-                            row.conversationId === item.conversationId ? { ...row, unread: 0 } : row,
-                          ),
-                        },
-                    )
-                    void clientApi('inbox/read', 'PUT', { through: item.position, conversationId: item.conversationId })
-                      .then(() => window.dispatchEvent(new Event(inboxChanged)))
-                      .catch(() => {})
-                  }}
+                  href={routes.followingStory(item.rootId ?? item.conversationId, item.unread > 0)}
                 >
                   {item.title}
                 </Link>
                 <p className="inbox-story-detail">
                   <span>{(item.contributors.length ? item.contributors : [item.latest.author]).join(', ')}</span>
+                  {item.latest.eventId !== (item.rootId ?? item.conversationId) && (
+                    <Link href={routes.followingStory(item.latest.eventId)}>Latest update</Link>
+                  )}
                 </p>
                 <ButtonGroup className="inbox-story-actions" aria-label={`Actions for ${item.title}`}>
                   {item.unread > 0 && (

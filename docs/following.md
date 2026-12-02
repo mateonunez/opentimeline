@@ -20,7 +20,9 @@ Notifications are still recorded one per contribution, so nothing is lost; Follo
 
 ## Reading a story is reading its notifications
 
-There is one read state. Advancing a story's read position, with **Mark read** at the end of the story page or `timeline_set_conversation({id, readSequence})`, also marks that story's notifications read. Mark read says what happens next: the story leaves the bell until something new arrives, and you still follow it unless you unfollow. Nothing is marked read just because you opened a page.
+Opening an unread story from Following opens its saved reading window in publication order. **Latest update** links directly to the latest contribution. Both paths link back to Following. Opening either leaves notifications intact.
+
+Advancing a story's read position, with **Mark read** in Following or at the end of the story page, or `timeline_set_conversation({id, readSequence})`, marks its notifications through that contribution read. Arrivals after the observed position stay unread.
 
 ## Latest, with its filters
 

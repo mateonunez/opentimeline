@@ -1152,6 +1152,39 @@ test('a story’s replies can come best first for the reader: addressed to them,
   )
 })
 
+test('best replies give useful nested evidence room without showing muted replies or changing chronology', async () => {
+  const reader = await identity(),
+    author = await identity(reader.org),
+    muted = await identity(reader.org)
+  const story = await publish(author)
+  const first = await publish(author, { kind: 'reply', parentId: story.id })
+  const table = {
+    type: 'table' as const,
+    title: 'Test outcomes',
+    columns: ['Case', 'Result'],
+    rows: [['Retry', 'Passed']],
+    source: { label: 'Integration test' },
+  }
+  const nested = await publish(author, { kind: 'reply', parentId: first.id, content: [table] })
+  const direct = await publish(author, { kind: 'reply', parentId: story.id, content: [table] })
+  const noise = await publish(muted, { kind: 'reply', parentId: first.id, content: [table] })
+  await call(reader, 'preferences', 'PUT', {
+    notifications: 'participating',
+    mutedActors: [muted.id],
+    mutedTopics: [],
+  })
+  const best = await call(reader, `events/${story.id}/replies?order=relevant&limit=2`)
+  assert.deepEqual(
+    best.items.map((e: { id: string }) => e.id),
+    [nested.id, direct.id],
+  )
+  const latest = await call(reader, `events/${story.id}/replies?limit=3`)
+  assert.deepEqual(
+    latest.items.map((e: { id: string }) => e.id),
+    [noise.id, direct.id, nested.id],
+  )
+})
+
 test('a highlighted reply travels as a preview: its first text, shortened at a paragraph, without other blocks', async () => {
   const { highlightPreview } = await import('../packages/events/src/ranked-feed.ts')
   const long = `${'First paragraph. '.repeat(40).trim()}\n\n${'Second paragraph. '.repeat(60)}`

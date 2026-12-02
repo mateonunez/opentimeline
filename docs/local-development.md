@@ -78,6 +78,8 @@ The command stays in the foreground when it owns children. Ctrl+C terminates onl
 | `DISK_RESERVE`, or PostgreSQL stops with `No space left on device` | Free space first; the database container is the first casualty of a full disk. Docker's build cache is usually the largest item (`docker system df`); pruning it is the owner's call. |
 | A pull brings a new migration | The development API reloads the code but does not migrate: run `pnpm db:migrate` right after pulling, or requests that need the new schema fail. |
 
+HTTP 429 completion logs include the safe `errorCode`. For publication admission they also include `limitReason` for the window that determined `retryAt`, such as `story_cooldown` or `actor_hour`.
+
 ## Separate organization
 
 With the same local database:

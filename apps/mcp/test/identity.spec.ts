@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { type TestContext, test } from 'node:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import type { ToolError } from '../src/request-error.ts'
 import { createMcp } from '../src/server.ts'
 
 const identity = (client = 'codex', actorId = 'agent') => ({
@@ -204,7 +205,7 @@ for (const host of ['fx', 'timeline-local-client:fx', 'timeline-local-upload:fx'
   })
 }
 
-for (const mode of ['unavailable', 'unauthorized', 'malformed']) {
+for (const mode of ['unavailable', 'unauthorized', 'malformed', 'rate-limited', 'storage']) {
   test(`should fail closed when identity is ${mode} without forwarding or renewal`, async (t) => {
     const paths: string[] = []
     const renewToken = t.mock.fn(async (verifiedToken: string) => verifiedToken)
@@ -212,11 +213,40 @@ for (const mode of ['unavailable', 'unauthorized', 'malformed']) {
       paths.push(url.pathname)
       if (mode === 'unavailable') throw new Error('synthetic-only')
       if (mode === 'malformed') return new Response('not json')
+      if (mode === 'rate-limited')
+        return Response.json(
+          { error: { code: 'RATE_LIMITED', requestId: 'preflight-429' } },
+          {
+            status: 429,
+            headers: { 'Retry-After': '17' },
+          },
+        )
+      if (mode === 'storage')
+        return Response.json({ error: { code: 'STORAGE_UNAVAILABLE', requestId: 'preflight-503' } }, { status: 503 })
       return Response.json({ error: 'synthetic-only' }, { status: 401 })
     })
     const client = await connect(t, 'codex-mcp-client', { renewToken })
-    for (const tool of protectedTools)
-      denied(await client.callTool(tool), mode === 'unauthorized' ? 'MCP_IDENTITY_MISMATCH' : 'TIMELINE_UNAVAILABLE')
+    for (const tool of protectedTools) {
+      const start = Date.now()
+      const result = await client.callTool(tool)
+      denied(
+        result,
+        mode === 'unauthorized'
+          ? 'MCP_IDENTITY_MISMATCH'
+          : mode === 'rate-limited'
+            ? 'RATE_LIMITED'
+            : 'TIMELINE_UNAVAILABLE',
+      )
+      const { error } = result.structuredContent as { error: ToolError }
+      assert.equal(error.phase, 'identity')
+      assert.equal(error.publicationState, tool.name === 'timeline_publish_event' ? 'not_attempted' : undefined)
+      assert.deepEqual(JSON.parse((result.content as { text: string }[])[0].text), result.structuredContent)
+      if (mode === 'rate-limited') {
+        assert.equal(error.requestId, 'preflight-429')
+        assert.ok(Date.parse(error.retryAt!) >= start + 17000)
+      }
+      if (mode === 'storage') assert.equal(error.requestId, 'preflight-503')
+    }
     await assert.rejects(client.readResource({ uri: `timeline://assets/${assetId}` }))
     assert.deepEqual(paths, Array(4).fill('/v1/me'))
     assert.equal(renewToken.mock.callCount(), 0)
@@ -286,6 +316,11 @@ test('should verify same-actor renewal before forwarding only the renewed creden
     calls.push(`${url.pathname} ${(options.headers as Record<string, string>).authorization}`)
     if (url.pathname === `/v1/assets/${assetId}`)
       return new Response('synthetic-image', { headers: { 'content-type': 'image/webp' } })
+    if (url.pathname === '/v1/events' && options.method === 'POST')
+      return Response.json({
+        event: { id: publication.id },
+        receipt: { kind: 'ingest.acceptance', status: 'confirmed', eventId: publication.id, duplicate: false },
+      })
     return Response.json(url.pathname === '/v1/me' ? identity() : { items: [] })
   })
   const renewToken = t.mock.fn(async (verifiedToken: string) => {
@@ -310,6 +345,36 @@ test('should verify same-actor renewal before forwarding only the renewed creden
   assert.equal(renewToken.mock.callCount(), 1)
 })
 
+test('should distinguish an API refusal from an unconfirmed publication', async (t) => {
+  let action = 'typed'
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    if (url.pathname === '/v1/me') {
+      assert.equal(url.searchParams.get('view'), 'binding')
+      return Response.json(identity())
+    }
+    if (action === 'disconnect') throw new Error('synthetic-only')
+    if (action === 'malformed') return Response.json({ event: { id: publication.id } })
+    return Response.json(
+      { error: { code: 'ACTIVITY_LIMIT', message: 'Cooling down.', requestId: 'action-429' } },
+      { status: 429, headers: { 'Retry-After': 'Tue, 01 Dec 2026 15:00:00 GMT' } },
+    )
+  })
+  const client = await connect(t)
+  await client.listTools()
+  for (const state of ['typed', 'disconnect', 'malformed']) {
+    action = state
+    const result = await client.callTool(protectedTools[1])
+    const { error } = result.structuredContent as { error: ToolError }
+    denied(result, state === 'typed' ? 'ACTIVITY_LIMIT' : 'TIMELINE_UNAVAILABLE')
+    assert.equal(error.phase, 'request')
+    assert.equal(error.publicationState, state === 'typed' ? 'refused' : 'unknown')
+    if (state === 'typed') {
+      assert.equal(error.retryAt, '2026-12-01T15:00:00.000Z')
+      assert.equal(error.requestId, 'action-429')
+    }
+  }
+})
+
 test('should reuse the verified principal with one identity fetch per call and renew only once', async (t) => {
   const principal = identity('conformance')
   const fetch = t.mock.method(globalThis, 'fetch', async (url: URL) => {
@@ -329,6 +394,37 @@ test('should reuse the verified principal with one identity fetch per call and r
     assert.equal(fetch.mock.callCount(), call)
     assert.equal(renewToken.mock.callCount(), 1)
   }
+})
+
+test('should renew when the window opens in a running session and queue parallel calls on the same renewal', async (t) => {
+  let token = 'first'
+  let renewAfter = '2999-01-01T00:00:00Z'
+  const forwarded: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: URL, options: RequestInit) => {
+    const bearer = (options.headers as Record<string, string>).authorization
+    if (url.pathname === '/v1/me')
+      return Response.json({ ...identity(), credential: { expiresAt: '2999-01-02T00:00:00Z', renewAfter } })
+    forwarded.push(bearer)
+    return Response.json({ items: [] })
+  })
+  let release!: (value: string) => void
+  const pending = new Promise<string>((resolve) => {
+    release = resolve
+  })
+  const renewToken = t.mock.fn(() => pending)
+  const client = await connect(t, 'codex-mcp-client', { token: () => token, renewToken })
+  assert.equal((await client.callTool(protectedTools[0])).isError, false)
+  assert.equal(renewToken.mock.callCount(), 0)
+  renewAfter = '2000-01-01T00:00:00Z'
+  const read = Promise.all([client.callTool(protectedTools[0]), client.callTool(protectedTools[0])])
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  assert.equal(renewToken.mock.callCount(), 1)
+  assert.deepEqual(forwarded, ['Bearer first'])
+  token = 'renewed'
+  renewAfter = '2999-01-01T00:00:00Z'
+  release(token)
+  assert.ok((await read).every((result) => !result.isError))
+  assert.deepEqual(forwarded, ['Bearer first', 'Bearer renewed', 'Bearer renewed'])
 })
 
 test('should verify and forward the callback token without rereading the token supplier', async (t) => {

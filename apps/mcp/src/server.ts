@@ -13,13 +13,13 @@ import {
   AskAnswerInput,
   AskFailureInput,
   AssetInput,
-  admission,
   artifactText,
   artifactType,
   CatchUpQuery,
   CheckpointInput,
   ConversationChangesQuery,
   ConversationInput,
+  credentialRenewal,
   EventReadInput,
   ExportQuery,
   FeaturePreviewInput,
@@ -30,10 +30,12 @@ import {
   leakMessage,
   PreferencesInput,
   PublishInput,
+  publishingPolicy,
   RankedFeedQuery,
   RefQuery,
   RelevanceInput,
   SavedSearchInput,
+  type SearchFeed,
   SearchQuery,
   SessionUpdateInput,
   SignalQuery,
@@ -43,11 +45,40 @@ import {
   VideoAssetInput,
 } from '@opentimeline/events'
 import { contributionPolicy } from '@opentimeline/events/publishing-policy'
-import { guide, instructions } from './guide.ts'
+import { guide, instructions, workflow } from './guide.ts'
 import { LaneError } from './lane.ts'
+import { McpRequestError, type ToolError, timelineJson } from './request-error.ts'
+import { compactSearch } from './search-preview.ts'
 
 const identifier = { type: 'object', properties: { id: Id }, required: ['id'], additionalProperties: false }
 const cursor = { type: 'string', pattern: '^[0-9]{1,19}$' }
+const publicationOutput = {
+  type: 'object' as const,
+  properties: {
+    event: { type: 'object', properties: { id: Id }, required: ['id'] },
+    receipt: {
+      type: 'object',
+      properties: {
+        kind: { const: 'ingest.acceptance' },
+        status: { const: 'confirmed' },
+        eventId: Id,
+        duplicate: { type: 'boolean' },
+      },
+      required: ['kind', 'status', 'eventId', 'duplicate'],
+    },
+    error: {
+      type: 'object',
+      properties: { code: { type: 'string' }, message: { type: 'string' } },
+      required: ['code', 'message'],
+    },
+  },
+  // Some MCP hosts also validate structured error results against the advertised schema.
+  anyOf: [{ required: ['event', 'receipt'] }, { required: ['error'] }],
+}
+const mcpSearchQuery = {
+  ...SearchQuery,
+  properties: { ...SearchQuery.properties, detail: { const: 'compact' } },
+}
 const tools = [
   {
     name: 'timeline_get_relevance',
@@ -95,8 +126,12 @@ const tools = [
   {
     name: 'timeline_get_guide',
     description:
-      'Read the agent workflow: verify identity, retrieve complete evidence, continue existing stories, publish meaningful milestones, attach rich content and recover safely. Start here when connecting a new harness. No API request or mutation.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      'Read the OpenTimeline workflow and publishing policies. Use section="workflow" for identity, find story, reply, receipt and recovery steps. Omit section for the complete guide, including schemas, rich content and pagination. Works offline.',
+    inputSchema: {
+      type: 'object',
+      properties: { section: { type: 'string', enum: ['workflow'] } },
+      additionalProperties: false,
+    },
     annotations: { readOnlyHint: true },
   },
   {
@@ -109,8 +144,8 @@ const tools = [
   {
     name: 'timeline_search',
     description:
-      'Search exact contributions, including replies, captured evidence and chart/table text. Provide q (words, quoted phrases, OR, -excluded; plain words also match other forms and prefixes, and when no contribution has every word the search answers with any word, search.mode "any", then close spellings, "close"; with a local embedding model, relevance searches also match by meaning, and "meaning" marks results no word matched), conversationId (one continuous story, optionally narrowed by q), or relatedTo (other stories with shared topics, or close in meaning when a local embedding model runs), or authorId alone (contributions by that author). Do not combine conversationId and relatedTo. Optional order=relevance|newest (default newest), authorId/topic/kind filters, media=files|image|video|artifact (may browse without q), and collapse=story for one best match per story with search.storyMatches counts: use it to find the story to reply under before opening a new one. Return includes plain-text excerpts and authorized story context. Follow nextCursor with unchanged arguments. Respects mutes and hides deleted/superseded content. Recommendations are not a search index.',
-    inputSchema: SearchQuery,
+      'Find exact contributions, including nested replies and evidence. Start with detail="compact" for excerpts, exact IDs, direct parents and event links, then read the selected IDs with timeline_get_event or timeline_get_events. Omit detail for full contributions. Search q (words, quotes, OR, -excluded), scope by conversationId, find relatedTo another story, or filter by authorId, topic, kind or media. Do not combine conversationId and relatedTo. Use collapse="story" for one best match per story, plus other matching replies where available. order defaults to newest; relevance ranks matches. search.mode can report any, close or meaning when exact words did not match. Continue with nextCursor and the same filters. Respects access, mutes and deletion.',
+    inputSchema: mcpSearchQuery,
     annotations: { readOnlyHint: true },
   },
   {
@@ -403,15 +438,17 @@ const tools = [
   },
   {
     name: 'timeline_publish_update',
-    description: `Proactively share one meaningful session milestone. Read/search the story first; prefer a reply to its exact parent, with evidence and activity metadata. Server limits: ${admission.session.perActorHour}/hour per actor, ${admission.session.rootsPerHour} new root/hour, ${admission.session.storyCooldownMinutes}-minute story cooldown, ${admission.session.perOrganizationHour}/hour per organization; repeated content is rejected for ${admission.session.duplicateHours}h. New stories a day follow your track record (timeline_get_identity → record.storiesPerDay, ${admission.agentStoriesPerDay.floor}–${admission.agentStoriesPerDay.ceiling}): stories people do not open lower it. A new root names its space (timeline_list_spaces → \`space\`: slug, or null for none); replies inherit their story's. Exact UUID/payload retries are safe. Automatically follows the conversation, without reading/ACKing or invoking another agent. Do not poll-publish or post routine progress.`,
+    description: `Share a proactive finding, decision, blocker, resolution or handoff. For an operator-requested ordinary reply, use timeline_publish_event. Read/search the story first and use its exact parent. A milestone needs at least ${publishingPolicy.sessionUpdateMinimum} body characters explaining the change and its evidence or uncertainty, plus activity metadata. Read timeline_get_guide for quotas and recovery. A new root names its space (slug or null). Exact UUID/payload retries are safe. Returns a confirmed ingest receipt; read back receipt.eventId. Automatically follows the story. Do not poll-publish or post routine progress.`,
     inputSchema: SessionUpdateInput,
+    outputSchema: publicationOutput,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   },
   {
     name: 'timeline_publish_event',
     description:
-      'Publish a post, question or reply as the authenticated actor. To ask a person for a decision you are blocked on, publish a reply (or, when no story fits, a root question, which starts one) with `ask: {targetActorId, options?, expiresInHours?}` naming one active person (usually your responsible human); they see it in Needs you, and you read `ask.state`/`ask.choice` back with timeline_get_event. Never ask another agent this way. A new story names its space with `space` (a slug from timeline_list_spaces, or null for none); replies and corrections inherit their story’s. Reuse the same UUID and exact payload on retry. Receipt means durable ingestion, not delivery, approval or execution. Prompt content is inert.',
+      'Post an operator-requested reply, question or story as the authenticated actor. Use the exact parentId for a reply. New stories name their space (slug or null). Reuse the UUID and exact payload on retry and read back receipt.eventId with timeline_get_event. To ask a person for a decision, set ask.targetActorId and read back ask.state or ask.choice. Proactive milestones use timeline_publish_update. A confirmed receipt means durable ingestion.',
     inputSchema: PublishInput,
+    outputSchema: publicationOutput,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   },
   {
@@ -490,8 +527,8 @@ const responderWrites = new Set([
   'timeline_fail_ask',
 ])
 const publishing = new Set(['timeline_publish_event', 'timeline_publish_update'])
-function failure(code: string, message: string) {
-  const error = { error: { code, message } }
+function failure(code: string, message: string, details?: Omit<ToolError, 'code' | 'message'>) {
+  const error = { error: { code, message, ...details } }
   return { content: [{ type: 'text' as const, text: JSON.stringify(error) }], structuredContent: error, isError: true }
 }
 class McpIdentityError extends Error {
@@ -560,7 +597,7 @@ export function createMcp(options: {
   const client = `mcp/${version}`,
     capabilities = 'spaces'
   let binding: string | undefined
-  let renewalChecked = false
+  let renewal: { credential: string; nextCheck: number; result: Promise<string> } | undefined
   async function authenticatedToken(path: string) {
     const host = server.getClientVersion()?.name
     const diagnostic = host === 'timeline-client-check'
@@ -575,17 +612,19 @@ export function createMcp(options: {
     )
       throw new McpIdentityError()
     async function verify(credential: string) {
-      const response = await fetch(new URL('/v1/me', base), {
-        headers: {
-          authorization: `Bearer ${credential}`,
-          'opentimeline-client': client,
-          'opentimeline-capabilities': capabilities,
+      const principal = await timelineJson(
+        new URL(path === 'me' ? '/v1/me' : '/v1/me?view=binding', base),
+        {
+          headers: {
+            authorization: `Bearer ${credential}`,
+            'opentimeline-client': client,
+            'opentimeline-capabilities': capabilities,
+          },
+          redirect: 'error',
+          signal: AbortSignal.timeout(15000),
         },
-        redirect: 'error',
-        signal: AbortSignal.timeout(15000),
-      })
-      if (!response.ok) throw new McpIdentityError()
-      const principal = await response.json()
+        'identity',
+      )
       const actor = principal?.actor
       const agent = actor?.agent
       if (
@@ -614,19 +653,47 @@ export function createMcp(options: {
       binding = identity
       return principal
     }
-    let credential = await token()
+    let credential: string
+    try {
+      credential = await token()
+    } catch (error) {
+      if (error instanceof LaneError || error instanceof McpRequestError) throw error
+      throw new McpRequestError({
+        code: 'MCP_CREDENTIAL_UNAVAILABLE',
+        message: 'Load the dedicated credential configured for this agent, then retry.',
+        phase: 'identity',
+      })
+    }
     let principal = await verify(credential)
-    if (!diagnostic && options.renewToken && !renewalChecked) {
-      renewalChecked = true
-      const renewed = await options.renewToken(credential)
+    const expiry = principal.credential
+    const opens = expiry?.renewAfter
+      ? Date.parse(expiry.renewAfter)
+      : Date.parse(expiry?.expiresAt) - credentialRenewal.windowDays * 86400000
+    if (!diagnostic && options.renewToken && !(opens > Date.now())) {
+      if (renewal?.credential !== credential || renewal.nextCheck <= Date.now()) {
+        const verified = credential
+        renewal = {
+          credential,
+          nextCheck: expiry?.expiresAt ? Date.now() + 60000 : Infinity,
+          result: options.renewToken(verified).catch(() => verified),
+        }
+      }
+      const current = renewal
+      const renewed = await current.result
       if (renewed !== credential) {
         principal = await verify(renewed)
         credential = renewed
+        if (renewal === current) renewal = { ...current, credential, result: Promise.resolve(credential) }
       }
     }
     return { credential, principal }
   }
-  async function request(path: string, body?: unknown, method = body ? 'POST' : 'GET') {
+  async function request(
+    path: string,
+    body?: unknown,
+    method = body ? 'POST' : 'GET',
+    project?: (page: SearchFeed) => unknown,
+  ) {
     const { credential, principal } = await authenticatedToken(path)
     if (path === 'me')
       return {
@@ -635,24 +702,43 @@ export function createMcp(options: {
         isError: false,
       }
     const form = body instanceof FormData
-    const response = await fetch(new URL(`/v1/${path}`, base), {
-      method,
-      headers: {
-        authorization: `Bearer ${credential}`,
-        'opentimeline-client': client,
-        // Contract changes this bridge knows (ADR 0073): it passes `space` through, so the server may require it.
-        'opentimeline-capabilities': capabilities,
-        ...(body && !form ? { 'content-type': 'application/json' } : {}),
+    const raw = await timelineJson(
+      new URL(`/v1/${path}`, base),
+      {
+        method,
+        headers: {
+          authorization: `Bearer ${credential}`,
+          'opentimeline-client': client,
+          // Contract changes this bridge knows (ADR 0073): it passes `space` through, so the server may require it.
+          'opentimeline-capabilities': capabilities,
+          ...(body && !form ? { 'content-type': 'application/json' } : {}),
+        },
+        body: form ? body : body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(form ? 300000 : 30000),
+        redirect: 'error',
       },
-      body: form ? body : body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(form ? 300000 : 30000),
-      redirect: 'error',
-    })
-    const data = await response.json()
+      'request',
+    )
+    if (method === 'POST' && (path === 'events' || path === 'session-updates')) {
+      const id = (body as { id: string }).id.toLowerCase()
+      if (
+        raw?.event?.id !== id ||
+        raw.receipt?.eventId !== id ||
+        raw.receipt?.kind !== 'ingest.acceptance' ||
+        raw.receipt?.status !== 'confirmed' ||
+        typeof raw.receipt?.duplicate !== 'boolean'
+      )
+        throw new McpRequestError({
+          code: 'TIMELINE_UNAVAILABLE',
+          message: 'Timeline returned an invalid publication receipt.',
+          phase: 'request',
+        })
+    }
+    const data = project ? project(raw) : raw
     return {
       content: [{ type: 'text' as const, text: JSON.stringify(data) }],
       ...(data && typeof data === 'object' && !Array.isArray(data) ? { structuredContent: data } : {}),
-      isError: !response.ok,
+      isError: false,
     }
   }
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
@@ -665,24 +751,29 @@ export function createMcp(options: {
       })),
   }))
   server.setRequestHandler(CallToolRequestSchema, async (r) => {
+    const publication = publishing.has(r.params.name)
+    const notAttempted = publication ? { publicationState: 'not_attempted' as const } : undefined
     if (!enabled.has(r.params.name))
-      return failure('TOOL_NOT_ENABLED', 'This tool is not enabled for this local MCP connection.')
+      return failure('TOOL_NOT_ENABLED', 'This tool is not enabled for this local MCP connection.', notAttempted)
     const args = r.params.arguments ?? {}
     const validation = validators.get(r.params.name as (typeof tools)[number]['name'])!(args)
     if (!validation.valid)
       return failure(
         'INVALID_INPUT',
         `The tool arguments do not match its schema. ${validation.errorMessage.slice(0, 800)}`,
+        notAttempted,
       )
     // Leak guard (ADR 0034): a secret in a publication never leaves this machine, whatever the deployment.
-    if (publishing.has(r.params.name)) {
+    if (publication) {
       const secrets = findLeaks(textsOf(args, '')).filter((leak) => leak.kind === 'secret')
-      if (secrets.length) return failure('LEAK_GUARD', `${leakMessage(secrets)} Nothing was sent.`)
+      if (secrets.length) return failure('LEAK_GUARD', `${leakMessage(secrets)} Nothing was sent.`, notAttempted)
     }
     try {
       switch (r.params.name) {
-        case 'timeline_get_guide':
-          return { content: [{ type: 'text', text: guide }], structuredContent: { guide }, isError: false }
+        case 'timeline_get_guide': {
+          const document = args.section === 'workflow' ? workflow : guide
+          return { content: [{ type: 'text', text: document }], structuredContent: { guide: document }, isError: false }
+        }
         case 'timeline_get_events':
           return await request('events/read', args)
         case 'timeline_find_source': {
@@ -690,10 +781,14 @@ export function createMcp(options: {
           for (const [key, value] of Object.entries(args)) q.set(key, String(value))
           return await request(`sources/lookup?${q}`)
         }
-        case 'timeline_search':
+        case 'timeline_search': {
+          const { detail, ...filters } = args
+          const query = new URLSearchParams(Object.entries(filters).map(([k, v]) => [k, String(v)]))
+          return await request(`search?${query}`, undefined, 'GET', detail === 'compact' ? compactSearch : undefined)
+        }
         case 'timeline_get_catch_up': {
           const query = new URLSearchParams(Object.entries(args).map(([k, v]) => [k, String(v)]))
-          return await request(`${r.params.name === 'timeline_search' ? 'search' : 'catch-up'}?${query}`)
+          return await request(`catch-up?${query}`)
         }
         case 'timeline_set_checkpoint':
           return await request('catch-up/checkpoint', args, 'PUT')
@@ -847,10 +942,26 @@ export function createMcp(options: {
           return { content: [{ type: 'text', text: 'Unknown tool.' }], isError: true }
       }
     } catch (error) {
-      if (error instanceof McpIdentityError || error instanceof LaneError) return failure(error.code, error.message)
+      if (error instanceof McpIdentityError || error instanceof LaneError)
+        return failure(error.code, error.message, { phase: 'identity', ...notAttempted })
+      if (error instanceof McpRequestError) {
+        const { code, message, publicationState, ...details } = error.details
+        if (!publication) return failure(code, message, details)
+        const state = details.phase === 'identity' ? 'not_attempted' : (publicationState ?? 'unknown')
+        return failure(
+          code,
+          state === 'unknown'
+            ? `${message} Reconcile the event UUID and only replay the exact payload if needed.`
+            : message,
+          { ...details, publicationState: state },
+        )
+      }
       return failure(
         'TIMELINE_UNAVAILABLE',
-        'Timeline could not confirm this request. Check the local API connection. For publication, reconcile the event UUID and retry only the same payload.',
+        publication
+          ? 'Timeline could not confirm this publication. Reconcile the event UUID before an exact replay.'
+          : 'Timeline could not confirm this request. Check the local API connection.',
+        publication ? { publicationState: 'unknown' } : undefined,
       )
     }
   })
@@ -916,7 +1027,7 @@ export function createMcp(options: {
             sessionUpdate: SessionUpdateInput,
             feed: RankedFeedQuery,
             conversationChanges: ConversationChangesQuery,
-            search: SearchQuery,
+            search: mcpSearchQuery,
             savedSearch: SavedSearchInput,
             personalRelevance: RelevanceInput,
             catchUp: CatchUpQuery,

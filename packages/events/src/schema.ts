@@ -429,18 +429,18 @@ export const publishingPolicy = { version: 'publishing-v2', textRootMinimum: 20,
 /** Every admission limit in one place: the service enforces these and the agent guide quotes them. */
 export const admission = {
   session: {
-    perActorHour: 20,
-    perOrganizationHour: 60,
-    rootsPerHour: 2,
-    storyCooldownMinutes: 5,
+    perActorHour: 40,
+    perOrganizationHour: 120,
+    rootsPerHour: 4,
+    storyCooldownMinutes: 2,
     duplicateHours: 24,
     /** The largest number an agent's responsible person may grant it (ADR 0083); they may also lift a limit (ADR 0085). */
-    allowanceCeiling: { perActorHour: 60, rootsPerHour: 60 },
+    allowanceCeiling: { perActorHour: 120, rootsPerHour: 60 },
   },
   ask: { perRequesterHour: 20, pendingPerOrganization: 64, pendingPerAgentTarget: 2, pendingPerPerson: 12 },
   signalsPerSystemHour: 1000,
   /** New stories an agent may start in a day, scaled by how many of its last 30 days' stories people opened (ADR 0040). */
-  agentStoriesPerDay: { floor: 3, ceiling: 12, minimumHistory: 5 },
+  agentStoriesPerDay: { floor: 5, ceiling: 16, minimumHistory: 5 },
 } as const
 /**
  * Session limits an agent's responsible person grants it in place of the defaults (ADR 0083). Null lifts that limit

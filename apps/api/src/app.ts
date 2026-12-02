@@ -130,6 +130,7 @@ declare module 'fastify' {
   }
   interface FastifyRequest {
     principal: Principal
+    rateLimitRejection: { errorCode: string; limitReason?: string } | null
   }
 }
 const timelinePlugin = fp(
@@ -181,9 +182,10 @@ function send<T>(request: FastifyRequest, reply: FastifyReply, result: Result<T>
       { err: result.error, organizationId: request.principal?.organization.id },
       'Timeline operation failed',
     )
-  return reply
-    .code(result.error.status)
-    .send({ error: { code: result.error.code, message: result.error.message, requestId: request.id } })
+  const { code, message, retryAt, limitReason, status: errorStatus } = result.error
+  if (errorStatus === 429) request.rateLimitRejection = { errorCode: code, limitReason }
+  if (retryAt) reply.header('Retry-After', new Date(Math.ceil(Date.parse(retryAt) / 1000) * 1000).toUTCString())
+  return reply.code(errorStatus).send({ error: { code, message, requestId: request.id, ...(retryAt && { retryAt }) } })
 }
 export async function buildApp(
   pool: pg.Pool,
@@ -210,10 +212,12 @@ export async function buildApp(
     connectionTimeout: 10000,
     logController: new LogController({ disableRequestLogging: true }),
   })
+  app.decorateRequest('rateLimitRejection', null)
   app.setErrorHandler((cause, request, reply) => {
     const error = cause as FastifyError
     const status = error.validation ? 400 : (error.statusCode ?? 500)
     if (status >= 500) request.log.error({ err: error }, 'Request failed')
+    if (status === 429) request.rateLimitRejection = { errorCode: 'RATE_LIMITED' }
     reply.code(status).send({
       error: {
         code: error.validation
@@ -245,6 +249,7 @@ export async function buildApp(
         route: request.routeOptions.url,
         statusCode: reply.statusCode,
         elapsedMs: reply.elapsedTime,
+        ...request.rateLimitRejection,
       },
       'request completed',
     )
@@ -353,8 +358,8 @@ export async function buildApp(
       api.addHook(
         'onRequest',
         api.rateLimit({
-          // One page of the web app costs a person 7–16 requests; agents and systems keep the tighter budget.
-          max: (r) => (r.principal.actor.kind === 'human' ? 300 : 120),
+          // Each MCP action also verifies the agent's identity against the API.
+          max: (r) => ({ human: 300, agent: 240, system: 120 })[r.principal.actor.kind],
           timeWindow: '1 minute',
           keyGenerator: (r) => r.principal.actor.id,
         }),
@@ -451,8 +456,11 @@ export async function buildApp(
         }
       })
       // An agent also reads its own track record (ADR 0040): how people used its work and its daily story budget.
-      api.get('/me', async (r) => {
-        const record = r.principal.actor.kind === 'agent' ? await api.timeline.record(r.principal) : null
+      api.get<{ Querystring: { view?: string } }>('/me', async (r) => {
+        const record =
+          r.query.view !== 'binding' && r.principal.actor.kind === 'agent'
+            ? await api.timeline.record(r.principal)
+            : null
         return { ...r.principal, deployment, ...(record?.ok && record.value ? { record: record.value } : {}) }
       })
       // Renewal grants nothing beyond the credential's own scopes, so any read-capable credential may ask.

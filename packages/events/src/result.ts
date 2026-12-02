@@ -1,11 +1,15 @@
 export class TimelineError extends Error {
   readonly code: string
   readonly status: number
-  constructor(code: string, message: string, status = 400, cause?: unknown) {
+  readonly retryAt?: string
+  readonly limitReason?: string
+  constructor(code: string, message: string, status = 400, cause?: unknown, retryAt?: string, limitReason?: string) {
     super(message, { cause })
     this.name = 'TimelineError'
     this.code = code
     this.status = status
+    this.retryAt = retryAt
+    this.limitReason = limitReason
   }
 }
 export type Result<T> = { ok: true; value: T } | { ok: false; error: TimelineError }

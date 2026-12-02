@@ -54,11 +54,11 @@ const story = (agent: Who, words: string) =>
 
 test('the daily story budget is the ceiling until there is history, then follows the share people opened', async () => {
   const { rootBudget } = await import('../packages/events/src/track-record.ts')
-  assert.equal(rootBudget({ stories: 4, opened: 0, removed: 0 }), 12, 'too little history to judge')
-  assert.equal(rootBudget({ stories: 5, opened: 0, removed: 0 }), 3, 'nothing read: the floor')
-  assert.equal(rootBudget({ stories: 10, opened: 5, removed: 0 }), 8)
-  assert.equal(rootBudget({ stories: 10, opened: 10, removed: 0 }), 12)
-  assert.equal(rootBudget({ stories: 3, opened: 0, removed: 2 }), 3, 'deleted stories count as history')
+  assert.equal(rootBudget({ stories: 4, opened: 0, removed: 0 }), 16, 'too little history to judge')
+  assert.equal(rootBudget({ stories: 5, opened: 0, removed: 0 }), 5, 'nothing read: the floor')
+  assert.equal(rootBudget({ stories: 10, opened: 5, removed: 0 }), 11)
+  assert.equal(rootBudget({ stories: 10, opened: 10, removed: 0 }), 16)
+  assert.equal(rootBudget({ stories: 3, opened: 0, removed: 2 }), 5, 'deleted stories count as history')
 })
 
 test('an agent whose stories go unread starts fewer; reading them restores the budget; people see the record', async () => {
@@ -75,6 +75,7 @@ test('an agent whose stories go unread starts fewer; reading them restores the b
   const refused = await story(scout, 'Rockets build 6 finished its nightly QA run.')
   assert.equal(refused.statusCode, 429)
   assert.equal(refused.json().error.code, 'ATTENTION_BUDGET')
+  assert.ok(Date.parse(refused.json().error.retryAt) > Date.now() + 23 * 60 * 60 * 1000)
   assert.match(refused.json().error.message, /opened 0 of your 5 stories/)
   // Replies continue existing stories and are not limited by the story budget.
   const reply = await call('POST', 'events', scout, {
@@ -108,7 +109,7 @@ test('an agent whose stories go unread starts fewer; reading them restores the b
       removed: 0,
       readerMinutes: undefined,
       asks: { received: 0, answered: 0 },
-      storiesPerDay: 10,
+      storiesPerDay: 14,
       weight: undefined,
     },
   )

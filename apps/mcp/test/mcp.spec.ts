@@ -90,6 +90,21 @@ test('should use its dedicated token file and share the authenticated API contra
     assert.equal(listed.tools.length, 50)
     for (const name of ['timeline_get_identity', 'timeline_publish_update', 'timeline_get_inbox_status'])
       assert.ok(listed.tools.some((tool) => tool.name === name))
+    for (const name of ['timeline_publish_event', 'timeline_publish_update'])
+      assert.deepEqual(listed.tools.find((tool) => tool.name === name)?.outputSchema?.anyOf, [
+        { required: ['event', 'receipt'] },
+        { required: ['error'] },
+      ])
+    const getGuide = async (args: Record<string, unknown>) => {
+      const result = await client.callTool({ name: 'timeline_get_guide', arguments: args })
+      assert.equal(result.isError, false)
+      return (result.structuredContent as { guide: string }).guide
+    }
+    const allGuide = await getGuide({})
+    const quickGuide = await getGuide({ section: 'workflow' })
+    const policy = allGuide.slice(allGuide.indexOf('Publishing policy:'))
+    assert.ok(quickGuide.endsWith(policy), 'the quick path keeps all publishing rules')
+    assert.ok(quickGuide.length < allGuide.length)
     const parse = (response: Awaited<ReturnType<typeof client.callTool>>) => {
       const block = (response.content as { type: string; text: string }[])[0]
       return JSON.parse(block.text)
@@ -439,6 +454,29 @@ test('should use its dedicated token file and share the authenticated API contra
       headers: { authorization: `Bearer ${token}` },
     })
     assert.deepEqual(scoped, httpScoped.json())
+    const compactResult = await client.callTool({
+      name: 'timeline_search',
+      arguments: { conversationId: answered.event.conversationId, q: 'fixture', order: 'relevance', detail: 'compact' },
+    })
+    const compact = parse(compactResult)
+    assert.deepEqual(compactResult.structuredContent, compact)
+    assert.equal(compact.detail, 'compact')
+    assert.equal(compact.nextCursor, scoped.nextCursor)
+    assert.deepEqual(
+      compact.items.map(({ id, parentId, eventPath }: { id: string; parentId: string | null; eventPath: string }) => ({
+        id,
+        parentId,
+        eventPath,
+      })),
+      scoped.items.map(({ id, parentId }: { id: string; parentId: string | null }) => ({
+        id,
+        parentId,
+        eventPath: `/events/${id}`,
+      })),
+    )
+    assert.equal(compact.search.conversation.rootId, scoped.search.conversation.rootId)
+    assert.ok(compact.items.every((item: object) => !('content' in item)))
+    assert.ok(JSON.stringify(compact).length < JSON.stringify(scoped).length)
     const savedSearchId = randomUUID()
     const savedSearch = parse(
       await client.callTool({

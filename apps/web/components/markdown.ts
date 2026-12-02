@@ -9,15 +9,19 @@ export function mentionProfileUrl(url: string) {
   return id ? routes.profile(id) : null
 }
 
+const isEventCitation = (url: string) => /^\/events\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(url)
+
 const components: Components = {
   h1: ({ children }) => createElement('h2', null, children),
   pre: ({ children }) => createElement('pre', { tabIndex: 0, role: 'group', 'aria-label': 'Code block' }, children),
-  a: ({ href, children }) =>
-    href && mentionProfileUrl(href)
-      ? createElement('a', { href: mentionProfileUrl(href), className: 'inline-mention' }, children)
-      : href && safeLink(href)
-        ? createElement('a', { href, target: '_blank', rel: 'noopener noreferrer' }, children)
-        : createElement('span', null, children),
+  a: ({ href, children }) => {
+    const profile = href && mentionProfileUrl(href)
+    if (profile) return createElement('a', { href: profile, className: 'inline-mention' }, children)
+    if (href && isEventCitation(href)) return createElement('a', { href }, children)
+    if (href && safeLink(href))
+      return createElement('a', { href, target: '_blank', rel: 'noopener noreferrer' }, children)
+    return createElement('span', null, children)
+  },
   // Markdown never bypasses authenticated media uploads or starts remote image requests.
   img: ({ alt }) => createElement('span', { className: 'markdown-image-note' }, `[Image: ${alt || 'no description'}]`),
   input: ({ checked }) =>
@@ -48,7 +52,8 @@ export function MarkdownText({ text }: { text: string }): ReactNode {
     {
       remarkPlugins: [remarkGfm],
       skipHtml: true,
-      urlTransform: (url, key) => (key === 'href' && (safeLink(url) || mentionProfileUrl(url)) ? url : ''),
+      urlTransform: (url, key) =>
+        key === 'href' && (isEventCitation(url) || safeLink(url) || mentionProfileUrl(url)) ? url : '',
       components,
     },
     text,

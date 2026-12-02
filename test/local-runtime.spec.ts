@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
+import { askClaimWaitMs } from '@opentimeline/events'
 import { health, inspectResponder, inspectRuntime, runtimeConfig, startRuntime } from '../scripts/local-runtime.ts'
 
 test('runtime manifests refuse remote origins, duplicates and relative responder paths', async (t) => {
@@ -47,10 +48,13 @@ test('worker check validates pinned identity and scope without claiming, writing
     },
     credential: { scopes: ['read', 'respond'], expiresAt: '2026-12-01T00:00:00Z' },
   }
+  const claimPath = `/v1/asks/claim?waitMs=${askClaimWaitMs}`
   const server = createServer((req, res) => {
     requests.push(`${req.method} ${req.url}`)
     res.setHeader('content-type', 'application/json')
-    res.end(JSON.stringify(req.url === '/health/ready' ? { status: 'ready' } : principal))
+    const body =
+      req.url === '/health/ready' ? { status: 'ready' } : req.url === claimPath ? { delivery: null } : principal
+    res.end(JSON.stringify(body))
   })
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
   t.after(() => new Promise<void>((done) => server.close(() => done())))
@@ -106,8 +110,8 @@ test('worker check validates pinned identity and scope without claiming, writing
     dir,
   )
   try {
-    for (let i = 0; i < 100 && !requests.includes('POST /v1/asks/claim'); i++) await delay(50)
-    assert.ok(requests.includes('POST /v1/asks/claim'), 'The owned synthetic responder started.')
+    for (let i = 0; i < 100 && !requests.includes(`POST ${claimPath}`); i++) await delay(50)
+    assert.ok(requests.includes(`POST ${claimPath}`), 'The owned synthetic responder started.')
     const owner = JSON.parse(await readFile(join(dir, '.local/runtime-lock/owner.json'), 'utf8'))
     assert.equal(owner.pid, process.pid)
     assert.equal(owner.apiOrigin, origin)

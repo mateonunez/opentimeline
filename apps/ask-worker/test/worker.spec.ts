@@ -175,7 +175,8 @@ test('worker persists answers and resumes an expired lease without another infer
       assert.ok(context.includes('https://example.com/captured'))
       assert.ok(context.includes('not a live query or execution instruction'))
       assert.equal(questionText, 'Which evidence supports it?')
-      return '**Evidence:** the captured finding is synthetic.'
+      assert.ok(context.includes(`/events/${selectedId}`), 'the capture carries the exact selected contribution link')
+      return `The [selected evidence](/events/${selectedId}) supports the synthetic finding.`
     }
     t.mock.method(console, 'log', () => {})
     await assert.rejects(processAsk(unreliable, generate, directory, agent))
@@ -194,6 +195,12 @@ test('worker persists answers and resumes an expired lease without another infer
     assert.equal(receipt.sha256, createHash('sha256').update(receipt.markdown).digest('hex'))
     assert.equal(receipt.eventIds.length, 27)
     assert.deepEqual(receipt.selectedEventIds, [selectedId])
+    const answer = (await app.inject({ url: `/v1/events/${state.ask.responseId}`, headers })).json()
+    assert.equal(answer.answerContextId, receipt.id)
+    assert.ok(answer.content[0].text.includes(`/events/${selectedId}`))
+    const fromAnswer = (await app.inject({ url: `/v1/events/${answer.id}/answer-context`, headers })).json()
+    assert.equal(fromAnswer.receipt.id, receipt.id)
+    assert.ok(fromAnswer.items.some((item: { id: string }) => item.id === selectedId))
     assert.equal((await pool.query('SELECT count(*)::int n FROM events WHERE organization_id=$1', [org])).rows[0].n, 29)
     assert.equal(await processAsk(api, generate, directory, agent), false)
     assert.equal(inference, 1)
@@ -258,17 +265,45 @@ test('worker persists answers and resumes an expired lease without another infer
   }
 })
 
-test('worker refuses mismatched capture windows, identities and digests before inference', async (t) => {
+test('worker distinguishes invalid, withdrawn, oversized and closed captures before inference', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'ask-context-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
   t.mock.method(console, 'log', () => {})
-  for (const invalid of ['window', 'identity', 'digest', 'question', 'redacted', 'selection', 'selected-missing']) {
+  const cases = {
+    window: 'CONTEXT_INVALID',
+    conversation: 'CONTEXT_INVALID',
+    identity: 'CONTEXT_INVALID',
+    digest: 'CONTEXT_INVALID',
+    question: 'CONTEXT_INVALID',
+    selection: 'CONTEXT_INVALID',
+    'selected-missing': 'CONTEXT_INVALID',
+    redacted: 'CONTEXT_CHANGED',
+    'api-withdrawn': 'CONTEXT_CHANGED',
+    size: 'CONTEXT_LIMIT',
+    count: 'CONTEXT_LIMIT',
+    'api-size': 'CONTEXT_LIMIT',
+    cancelled: '',
+    'lease-lost': '',
+    'failure-race': '',
+  } as const
+  for (const invalid of Object.keys(cases) as (keyof typeof cases)[]) {
     const questionId = randomUUID(),
       conversationId = randomUUID(),
       requestId = randomUUID(),
       actorId = randomUUID()
     let inferred = false,
       failed = ''
+    const markdown = invalid === 'size' ? 'é'.repeat(32001) : 'Synthetic source'
+    const apiCode =
+      invalid === 'api-withdrawn' || invalid === 'failure-race'
+        ? 'ASK_CONTEXT_CHANGED'
+        : invalid === 'api-size'
+          ? 'CONTEXT_LIMIT'
+          : invalid === 'cancelled'
+            ? 'ASK_CANCELLED'
+            : invalid === 'lease-lost'
+              ? 'ASK_LEASE_LOST'
+              : undefined
     const api: Api = async <T>(path: string, body?: unknown) => {
       let value: unknown
       if (path === 'asks/claim')
@@ -282,7 +317,8 @@ test('worker refuses mismatched capture windows, identities and digests before i
             attempt: 1,
           },
         }
-      else if (path === `asks/${requestId}/context`)
+      else if (path === `asks/${requestId}/context`) {
+        if (apiCode) throw new WorkerError('TIMELINE_HTTP_409', apiCode)
         value = {
           question: {
             id: questionId,
@@ -292,21 +328,22 @@ test('worker refuses mismatched capture windows, identities and digests before i
             content: [],
             ...(invalid === 'selection' ? { ask: { sourceEventIds: [conversationId] } } : {}),
           },
-          markdown: 'Synthetic source',
+          markdown,
           receipt: {
             id: randomUUID(),
             questionId: invalid === 'question' ? randomUUID() : questionId,
+            conversationId: invalid === 'conversation' ? randomUUID() : conversationId,
             actorId: invalid === 'identity' ? randomUUID() : actorId,
             cutoff: invalid === 'window' ? '31' : '30',
-            markdown: 'Synthetic source',
+            markdown: invalid === 'redacted' ? null : markdown,
             redacted: invalid === 'redacted',
-            eventIds: [questionId],
+            eventIds: [questionId, ...Array.from({ length: invalid === 'count' ? 50 : 0 }, () => randomUUID())],
             ...(invalid === 'selected-missing' ? { selectedEventIds: [conversationId] } : {}),
-            sha256:
-              invalid === 'digest' ? '0'.repeat(64) : createHash('sha256').update('Synthetic source').digest('hex'),
+            sha256: invalid === 'digest' ? '0'.repeat(64) : createHash('sha256').update(markdown).digest('hex'),
           },
         }
-      else if (path === `asks/${requestId}/fail`) {
+      } else if (path === `asks/${requestId}/fail`) {
+        if (invalid === 'failure-race') throw new WorkerError('TIMELINE_HTTP_409', 'ASK_LEASE_LOST')
         failed = (body as { code: string }).code
         value = {}
       } else assert.fail(`Unexpected worker request: ${path}`)
@@ -325,7 +362,7 @@ test('worker refuses mismatched capture windows, identities and digests before i
       true,
     )
     assert.equal(inferred, false, invalid)
-    assert.equal(failed, 'CONTEXT_LIMIT', invalid)
+    assert.equal(failed, cases[invalid], invalid)
   }
 })
 

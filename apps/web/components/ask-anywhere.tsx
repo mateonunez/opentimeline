@@ -138,6 +138,8 @@ function AskChat({ principal, people, story, immersive }: AskAnywhereProps) {
     // On a story page the story is attached each time Ask opens; removing it asks outside the story instead.
     [detached, setDetached] = useState(false)
   const anchor = detached ? undefined : story
+  const isUnquotedAnchor = (item: BasketItem) => item.eventId === anchor?.id && !item.quote
+  const anchorLabel = anchor?.parentId ? 'This reply' : 'This story'
   const intent = useRef<{ id: string; payload: string } | null>(null),
     leakShown = useRef(''),
     leakAccepted = useRef(''),
@@ -527,15 +529,16 @@ function AskChat({ principal, people, story, immersive }: AskAnywhereProps) {
                 <li className="ask-chip ask-chip-story" title={sourceTitle(anchor)}>
                   <PersonAvatar person={anchor.actor} />
                   <span>
-                    <strong>This story</strong>
+                    <strong>{anchorLabel}</strong>
                     <span>{sourceTitle(anchor)}</span>
                   </span>
                   <Button
                     variant="ghost"
                     size="icon"
                     disabled={locked}
-                    aria-label={`Remove this story: ${sourceTitle(anchor).slice(0, 80)}`}
+                    aria-label={`Remove ${anchorLabel.toLowerCase()}: ${sourceTitle(anchor).slice(0, 80)}`}
                     onClick={() => {
+                      setBasket((current) => current.filter((item) => !isUnquotedAnchor(item)))
                       setDetached(true)
                       field.current?.focus()
                     }}
@@ -545,6 +548,7 @@ function AskChat({ principal, people, story, immersive }: AskAnywhereProps) {
                 </li>
               )}
               {basket.map((item) => {
+                if (!thread.length && isUnquotedAnchor(item)) return null
                 const source = sources.find((s) => s.id === item.eventId)
                 const label = item.quote ? `“${item.quote}”` : sourceTitle(source)
                 return (

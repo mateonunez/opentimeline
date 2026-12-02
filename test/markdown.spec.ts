@@ -48,3 +48,12 @@ test('a mention links to one exact local contributor without loading a remote UR
   assert.ok(!html.includes('href="timeline:'))
   assert.ok(!html.includes('target="_blank"'))
 })
+
+test('a citation links to the exact Timeline contribution and rejects other relative paths', () => {
+  const exact = '/events/12345678-1234-1234-1234-123456789abc'
+  const html = render(
+    `[Evidence](${exact}) [redirect](${exact}?next=/settings) [traversal](/events/../settings) [host](//example.com${exact})`,
+  )
+  assert.ok(html.includes(`<a href="${exact}">Evidence</a>`))
+  assert.equal((html.match(/<a /g) ?? []).length, 1)
+})

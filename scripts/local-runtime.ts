@@ -5,8 +5,8 @@ import { dirname, isAbsolute, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { parseArgs, promisify } from 'node:util'
-import { askClaimWaitMs, credentialRenewal } from '@opentimeline/events'
-import { localOrigin } from '../apps/ask-worker/src/worker.ts'
+import { credentialRenewal } from '@opentimeline/events'
+import { localOrigin, responderAlreadyRunningExit } from '../apps/ask-worker/src/worker.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const exec = promisify(execFile)
@@ -176,6 +176,11 @@ async function unusedPort(origin: string) {
   )
   await new Promise<void>((done) => server.close(() => done()))
 }
+function signalGroup(pid: number, signal: NodeJS.Signals) {
+  try {
+    process.kill(-pid, signal)
+  } catch {}
+}
 export async function startRuntime(config: RuntimeConfig, directory = root) {
   const lock = resolve(directory, '.local/runtime-lock')
   await mkdir(dirname(lock), { recursive: true, mode: 0o700 })
@@ -186,24 +191,30 @@ export async function startRuntime(config: RuntimeConfig, directory = root) {
       'RUNTIME_LOCKED: inspect .local/runtime-lock/owner.json and run local:status. Remove a stale lock only after verifying its owner has exited.',
     )
   }
-  const children: ChildProcess[] = []
+  const children = new Set<ChildProcess>()
   let stopping = false
   const stop = () => {
     stopping = true
     for (const child of children)
-      if (child.pid && child.exitCode === null) {
-        try {
-          process.kill(-child.pid, 'SIGTERM')
-        } catch {}
-      }
+      if (child.pid && child.exitCode === null && child.signalCode === null) signalGroup(child.pid, 'SIGTERM')
   }
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
-  function launch(args: string[], env = process.env) {
+  function launch(
+    args: string[],
+    { env = process.env, responder }: { env?: NodeJS.ProcessEnv; responder?: string } = {},
+  ) {
     const child = spawn(process.execPath, args, { cwd: root, stdio: 'inherit', detached: true, env })
-    children.push(child)
+    children.add(child)
     child.on('error', stop)
-    child.on('exit', () => {
+    child.on('exit', (code, signal) => {
+      children.delete(child)
+      if (responder && code === responderAlreadyRunningExit) {
+        console.log(`${responder}: reusing a running responder; not owned by this command.`)
+        return
+      }
+      // A killed launcher can leave other members of its owned process group running.
+      if (signal && child.pid) signalGroup(child.pid, 'SIGTERM')
       if (!stopping) {
         process.exitCode = 1
         stop()
@@ -234,11 +245,13 @@ export async function startRuntime(config: RuntimeConfig, directory = root) {
       if (api.protocol !== 'http:' || api.hostname !== '127.0.0.1' || new URL(config.webOrigin).protocol !== 'http:')
         throw new Error('Custom origins need an explicitly managed app. Start it, then rerun local:start.')
       launch(['--conditions=development', '--env-file-if-exists=.env', 'scripts/dev.mjs'], {
-        ...process.env,
-        API_HOST: '127.0.0.1',
-        API_PORT: api.port || '80',
-        TIMELINE_API_URL: config.apiOrigin,
-        WEB_ORIGIN: config.webOrigin,
+        env: {
+          ...process.env,
+          API_HOST: '127.0.0.1',
+          API_PORT: api.port || '80',
+          TIMELINE_API_URL: config.apiOrigin,
+          WEB_ORIGIN: config.webOrigin,
+        },
       })
       for (let n = 0; n < 60 && !stopping; n++) {
         if (
@@ -259,42 +272,19 @@ export async function startRuntime(config: RuntimeConfig, directory = root) {
       throw new Error('APP_NOT_READY: inspect local:status and pnpm local:setup. Existing processes were preserved.')
     const blocked = status.responders.find((responder) => responder.state === 'blocked')
     if (blocked) throw new Error(`${blocked.name}: ${blocked.code}. No credential was rotated.`)
-    // A contact seconds old can belong to a worker that was just stopped. Contact is recorded at most every 30 s and an
-    // idle worker can wait one claim window before advancing it. Leave 5 s for the request to complete.
-    let stale = new Set<string>()
-    if (status.responders.some((responder) => responder.state === 'recent-contact')) {
-      const waitMs = 30000 + askClaimWaitMs + 5000
-      console.log(`Waiting ${waitMs / 1000} s to confirm that recently seen responders are still running…`)
-      await delay(waitMs)
-      const again = await Promise.all(config.responders.map((entry) => inspectResponder(entry, config.apiOrigin)))
-      stale = new Set(
-        status.responders
-          .filter((r, index) => r.state === 'recent-contact' && again[index].askLastSeenAt === r.askLastSeenAt)
-          .map((r) => r.name),
-      )
-    }
-    for (const [index, responder] of status.responders.entries()) {
-      if (responder.state === 'recent-contact' && !stale.has(responder.name)) {
-        console.log(`${responder.name}: reusing a running responder; not owned by this command.`)
-        continue
-      }
-      if (stale.has(responder.name)) console.log(`${responder.name}: last contact did not advance; it is not running.`)
-      console.log(`${responder.name}: starting configured responder. Explicit queued Ask requests may run inference.`)
-      launch(['--conditions=development', 'apps/ask-worker/src/index.ts', '--config', config.responders[index].config])
+    for (const { name, config: workerConfig } of config.responders) {
+      console.log(`${name}: opening configured responder. Explicit queued Ask requests may run inference.`)
+      launch(['--conditions=development', 'apps/ask-worker/src/index.ts', '--config', workerConfig], {
+        responder: name,
+      })
     }
     console.log(`Open ${config.webOrigin}. Ctrl+C stops only processes started here.`)
-    if (!children.length) return
-    while (!stopping) await delay(250)
+    while (!stopping && children.size) await delay(250)
   } finally {
     stop()
-    for (let n = 0; n < 20 && children.some((child) => child.exitCode === null && child.signalCode === null); n++)
-      await delay(250)
+    for (let n = 0; n < 20 && children.size; n++) await delay(250)
     for (const child of children)
-      if (child.pid && child.exitCode === null && child.signalCode === null) {
-        try {
-          process.kill(-child.pid, 'SIGKILL')
-        } catch {}
-      }
+      if (child.pid && child.exitCode === null && child.signalCode === null) signalGroup(child.pid, 'SIGKILL')
     await rm(lock, { recursive: true })
     process.removeListener('SIGINT', stop)
     process.removeListener('SIGTERM', stop)

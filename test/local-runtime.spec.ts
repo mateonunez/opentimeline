@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { once } from 'node:events'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -30,7 +32,7 @@ test('runtime manifests refuse remote origins, duplicates and relative responder
     await assert.rejects(runtimeConfig(path))
   }
 })
-test('worker check validates pinned identity and scope without claiming, writing a spool or running a harness', async (t) => {
+test('worker check is read-only and the launcher reuses a living responder until it exits', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'timeline-worker-check-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const requests: string[] = []
@@ -46,14 +48,18 @@ test('worker check validates pinned identity and scope without claiming, writing
       askLastSeenAt: new Date().toISOString(),
       agent: { responsible: { id: 'owner' }, environment: 'local', instance: 'test' },
     },
-    credential: { scopes: ['read', 'respond'], expiresAt: '2026-12-01T00:00:00Z' },
+    credential: {
+      scopes: ['read', 'respond'],
+      expiresAt: new Date(Date.now() + 2 * 86400_000).toISOString(),
+      renewAfter: new Date(Date.now() + 86400_000).toISOString(),
+    },
   }
   const claimPath = `/v1/asks/claim?waitMs=${askClaimWaitMs}`
   const server = createServer((req, res) => {
     requests.push(`${req.method} ${req.url}`)
+    if (req.url === claimPath) return
     res.setHeader('content-type', 'application/json')
-    const body =
-      req.url === '/health/ready' ? { status: 'ready' } : req.url === claimPath ? { delivery: null } : principal
+    const body = req.url === '/health/ready' ? { status: 'ready' } : principal
     res.end(JSON.stringify(body))
   })
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
@@ -103,25 +109,143 @@ test('worker check validates pinned identity and scope without claiming, writing
   assert.equal(await readFile(personaFile, 'utf8'), 'Synthetic voice')
   value.actorId = 'agent'
   await writeFile(config, JSON.stringify(value))
-  principal.actor.askLastSeenAt = ''
-  t.mock.method(console, 'log', () => {})
-  const running = startRuntime(
-    { apiOrigin: origin, webOrigin: origin, responders: [{ name: 'synthetic', config }] },
-    dir,
+  const otherConfig = join(dir, 'other-worker.json')
+  await writeFile(otherConfig, JSON.stringify({ ...value, actorId: 'other-agent' }))
+  async function expectConflict() {
+    principal.actor.id = 'other-agent'
+    try {
+      const conflict = spawn(
+        process.execPath,
+        ['--conditions=development', 'apps/ask-worker/src/index.ts', '--config', otherConfig, '--once'],
+        { stdio: ['ignore', 'ignore', 'pipe'] },
+      )
+      let conflictLog = ''
+      conflict.stderr.setEncoding('utf8').on('data', (chunk) => {
+        conflictLog += chunk
+      })
+      assert.deepEqual(await once(conflict, 'close'), [1, null])
+      assert.match(conflictLog, /SPOOL_IDENTITY_MISMATCH/)
+    } finally {
+      principal.actor.id = 'agent'
+    }
+  }
+  await mkdir(spoolDirectory)
+  const legacyAnswer = join(spoolDirectory, '00000000-0000-4000-8000-000000000001.json')
+  await writeFile(legacyAnswer, JSON.stringify({ actorId: 'agent' }))
+  await expectConflict()
+  await assert.rejects(stat(join(spoolDirectory, '.responder-identity')), { code: 'ENOENT' })
+  await rm(legacyAnswer)
+  const runtime = { apiOrigin: origin, webOrigin: origin, responders: [{ name: 'synthetic', config }] }
+  const claimCount = () => requests.filter((request) => request === `POST ${claimPath}`).length
+  const expectClaims = async (count: number) => {
+    for (let i = 0; i < 100 && claimCount() < count; i++) await delay(50)
+    assert.equal(claimCount(), count)
+  }
+  const incumbent = spawn(
+    process.execPath,
+    ['--conditions=development', 'apps/ask-worker/src/index.ts', '--config', config],
+    { stdio: 'ignore' },
   )
+  const incumbentExited = once(incumbent, 'exit')
+  const log = t.mock.method(console, 'log', () => {})
+  let running: Promise<void> | undefined
+  let settled = false
   try {
-    for (let i = 0; i < 100 && !requests.includes(`POST ${claimPath}`); i++) await delay(50)
-    assert.ok(requests.includes(`POST ${claimPath}`), 'The owned synthetic responder started.')
+    await expectClaims(1)
+    principal.actor.askLastSeenAt = new Date(Date.now() - 100_000).toISOString()
+    running = startRuntime(runtime, dir).finally(() => {
+      settled = true
+    })
+    void running.catch(() => {})
+    for (let i = 0; i < 100 && !settled && claimCount() === 1; i++) await delay(50)
+    assert.equal(claimCount(), 1, 'Starting alongside an incumbent must not send another claim.')
+    assert.ok(settled, 'A runtime with only borrowed processes must return.')
+    await running
+    assert.equal(incumbent.exitCode, null, 'The launcher must leave the incumbent alive.')
+    assert.ok(log.mock.calls.some((call) => String(call.arguments[0]).includes('reusing a running responder')))
+    const solo = spawn(
+      process.execPath,
+      ['--conditions=development', 'apps/ask-worker/src/index.ts', '--config', config, '--once'],
+      { stdio: 'ignore' },
+    )
+    assert.deepEqual(await once(solo, 'exit'), [75, null])
+    assert.ok(!requests.some((request) => request === 'POST /v1/asks/claim'))
+    await expectConflict()
+    assert.ok(incumbent.kill('SIGKILL'))
+    await incumbentExited
+
+    // A crash leaves a recent heartbeat and the lock file. The next launcher must take ownership immediately.
+    principal.actor.askLastSeenAt = new Date().toISOString()
+    settled = false
+    running = startRuntime(runtime, dir).finally(() => {
+      settled = true
+    })
+    void running.catch(() => {})
+    await expectClaims(2)
     const owner = JSON.parse(await readFile(join(dir, '.local/runtime-lock/owner.json'), 'utf8'))
     assert.equal(owner.pid, process.pid)
     assert.equal(owner.apiOrigin, origin)
   } finally {
-    process.emit('SIGINT')
+    if (running && !settled) process.emit('SIGINT')
+    if (incumbent.signalCode === null && incumbent.exitCode === null) incumbent.kill('SIGKILL')
+    await incumbentExited
     await running
   }
   assert.equal(server.listening, true, 'Borrowed web/API is preserved after stopping owned responders.')
   await assert.rejects(stat(join(dir, '.local/runtime-lock')), { code: 'ENOENT' })
   await assert.rejects(stat(join(dir, 'ran')), { code: 'ENOENT' })
+})
+
+test('a signaled development launcher cannot leave its owned service behind', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'timeline-runtime-group-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const reservation = createServer()
+  await new Promise<void>((done) => reservation.listen(0, '127.0.0.1', done))
+  const address = reservation.address()
+  assert.ok(address && typeof address !== 'string')
+  await new Promise<void>((done) => reservation.close(() => done()))
+  const origin = `http://127.0.0.1:${address.port}`
+  const wrapper = join(dir, 'wrapper'),
+    leader = join(dir, 'leader.pid')
+  const execPath = process.execPath,
+    exitCode = process.exitCode
+  const service = `require('node:http').createServer((_request, response) => {
+    response.setHeader('content-type', 'application/json'); response.end('{"status":"ready"}')
+  }).listen(${address.port}, '127.0.0.1')`
+  await writeFile(
+    wrapper,
+    `#!/usr/bin/env node
+require('node:child_process').spawn(${JSON.stringify(execPath)}, ['-e', ${JSON.stringify(service)}]);
+require('node:fs').writeFileSync(${JSON.stringify(leader)}, String(process.pid));
+setInterval(() => {}, 1000);
+`,
+    { mode: 0o700 },
+  )
+  const log = t.mock.method(console, 'log', () => {})
+  process.execPath = wrapper
+  const running = startRuntime({ apiOrigin: origin, webOrigin: origin, responders: [] }, dir)
+  void running.catch(() => {})
+  let pid: number | undefined
+  try {
+    for (let i = 0; i < 100 && !log.mock.calls.some((call) => String(call.arguments[0]).startsWith('Open ')); i++)
+      await delay(50)
+    pid = Number(await readFile(leader, 'utf8'))
+    assert.equal(await health(origin, '/health/ready'), 'ready')
+    process.kill(pid, 'SIGKILL')
+    await running
+    for (let i = 0; i < 20 && (await health(origin, '/health/ready')) === 'ready'; i++) await delay(50)
+    assert.equal(await health(origin, '/health/ready'), 'unreachable')
+  } finally {
+    if (pid) {
+      try {
+        process.kill(-pid, 'SIGKILL')
+      } catch {}
+    }
+    process.execPath = execPath
+    process.exitCode = exitCode
+    process.emit('SIGINT')
+    await running
+  }
 })
 
 test('responders wait for the API instead of looking blocked while it is down', async () => {

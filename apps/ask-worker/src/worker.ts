@@ -29,6 +29,7 @@ export interface JobRuntime {
   signal?: AbortSignal
   waitForWork?: boolean
 }
+export const responderAlreadyRunningExit = 75
 export class WorkerError extends Error {
   readonly code: string
   readonly apiCode?: string
@@ -322,14 +323,21 @@ async function accepted(api: Api, prepared: Prepared) {
   )
     throw new WorkerError('ANSWER_READBACK_MISMATCH')
 }
-export async function recoverPrepared(api: Api, directory: string, actorId: string) {
-  await mkdir(directory, { recursive: true, mode: 0o700 })
+export async function readPreparedAnswers(directory: string, actorId: string) {
   const files = (await readdir(directory)).filter((f) => /^[a-f0-9-]{36}\.json$/.test(f))
   if (files.length > 64) throw new WorkerError('SPOOL_LIMIT')
-  for (const filename of files) {
-    const path = resolve(directory, filename)
-    const saved = JSON.parse(await readFile(path, 'utf8')) as Prepared
-    if (saved.actorId !== actorId) throw new WorkerError('SPOOL_IDENTITY_MISMATCH')
+  return Promise.all(
+    files.map(async (filename) => {
+      const path = resolve(directory, filename)
+      const saved = JSON.parse(await readFile(path, 'utf8')) as Prepared
+      if (saved.actorId !== actorId) throw new WorkerError('SPOOL_IDENTITY_MISMATCH')
+      return { path, saved }
+    }),
+  )
+}
+export async function recoverPrepared(api: Api, directory: string, actorId: string) {
+  await mkdir(directory, { recursive: true, mode: 0o700 })
+  for (const { path, saved } of await readPreparedAnswers(directory, actorId)) {
     try {
       await accepted(api, saved)
       await rm(path)

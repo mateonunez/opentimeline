@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { access, mkdir, readFile, stat } from 'node:fs/promises'
+import { access, link, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs, parseEnv } from 'node:util'
 import type { Principal } from '@opentimeline/events'
@@ -9,13 +11,48 @@ import { acpGenerator } from './acp.ts'
 import { harnessGenerator, providerEnvironment, validateHarness } from './harness.ts'
 import { loadJobs, validateJobs } from './job.ts'
 import { jobInstructions, responderInstructions } from './prompt.ts'
-import { askIsOff, createApi, createUpload, type Generate, processAsk, recoverPrepared, WorkerError } from './worker.ts'
+import {
+  askIsOff,
+  createApi,
+  createUpload,
+  type Generate,
+  localOrigin,
+  processAsk,
+  readPreparedAnswers,
+  recoverPrepared,
+  responderAlreadyRunningExit,
+  WorkerError,
+} from './worker.ts'
 
 const { values } = parseArgs({
   options: { config: { type: 'string' }, once: { type: 'boolean' }, check: { type: 'boolean' } },
 })
 const controller = new AbortController()
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => controller.abort())
+let ownership: DatabaseSync | undefined
+
+async function bindSpool(directory: string, origin: string, principal: Principal) {
+  const identity = JSON.stringify([origin, principal.organization.id, principal.actor.id])
+  const binding = resolve(directory, '.responder-identity')
+  const existing = await readFile(binding, 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+  if (existing === null) {
+    await readPreparedAnswers(directory, principal.actor.id)
+    const pending = resolve(directory, `.responder-identity.${randomUUID()}.tmp`)
+    try {
+      await writeFile(pending, identity, { flag: 'wx', mode: 0o600 })
+      // Link only a complete identity. Another starter may bind the same spool first.
+      await link(pending, binding).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'EEXIST') throw error
+      })
+    } finally {
+      await rm(pending, { force: true })
+    }
+  }
+  if ((existing ?? (await readFile(binding, 'utf8'))) !== identity) throw new WorkerError('SPOOL_IDENTITY_MISMATCH')
+}
 
 try {
   if (!values.config) throw new WorkerError('CONFIG_REQUIRED')
@@ -114,6 +151,16 @@ try {
     )
   } else {
     await mkdir(config.spoolDirectory, { recursive: true, mode: 0o700 })
+    await bindSpool(config.spoolDirectory, localOrigin(config.apiUrl), me)
+    // Keep an OS-backed lock without storing job data. The OS releases it even after SIGKILL.
+    ownership = new DatabaseSync(resolve(config.spoolDirectory, '.responder-lock.sqlite'))
+    try {
+      ownership.exec('BEGIN IMMEDIATE')
+    } catch (cause) {
+      const error = cause as { code?: string; errcode?: number }
+      if (error.code === 'ERR_SQLITE_ERROR' && error.errcode === 5) throw new WorkerError('RESPONDER_ALREADY_RUNNING')
+      throw cause
+    }
     const generate: Generate = config.acp
       ? acpGenerator({ ...config.acp, env: { ...config.acp.env, ...harnessEnv } }, me.actor.name, persona)
       : config.harness
@@ -236,12 +283,16 @@ try {
     } while (!values.once && !controller.signal.aborted)
   }
 } catch (cause) {
+  const code = cause instanceof WorkerError ? cause.code : 'WORKER_START_FAILED'
   console.error(
     JSON.stringify({
       at: new Date().toISOString(),
       event: 'ask.worker.stopped',
-      code: cause instanceof WorkerError ? cause.code : 'WORKER_START_FAILED',
+      code,
     }),
   )
-  if (!controller.signal.aborted) process.exitCode = 1
+  if (!controller.signal.aborted)
+    process.exitCode = code === 'RESPONDER_ALREADY_RUNNING' ? responderAlreadyRunningExit : 1
+} finally {
+  ownership?.close()
 }

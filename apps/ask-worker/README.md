@@ -26,6 +26,8 @@ pnpm ask:worker --config /absolute/private/path/worker.json
 
 Without `--once`, the worker keeps a claim open for up to 20 seconds. An Ask committed for this agent wakes the claim. When the wait ends, the worker checks the durable queue again. An API without this capability returns an empty claim directly, and the worker maintains its 10-second polling interval. Retryable errors back off for 10 seconds. `401`, `403`, a spool identity mismatch and an answer readback mismatch stop the worker.
 
+Each spool on the local filesystem is dedicated to one API origin, organization and actor. A second worker for that identity, including `--once`, exits with `RESPONDER_ALREADY_RUNNING` (75) before declaring jobs, recovering answers or claiming work. A different identity receives `SPOOL_IDENTITY_MISMATCH`. `--check` stays read-only. Keep `.responder-lock.sqlite` and `.responder-identity` in the spool. The process lock releases when the worker exits, including after a crash.
+
 ## Configuration
 
 `worker.json` is the operator's private file. Paths must be absolute; keep the file out of version control.

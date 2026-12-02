@@ -1,8 +1,6 @@
 import type { TableBlock } from '@opentimeline/events'
-import { previewTableRows } from '@/lib/event-preview'
-
-export function EventTable({ block, preview = false }: { block: TableBlock; preview?: boolean }) {
-  const rows = preview ? block.rows.slice(0, previewTableRows) : block.rows
+export function EventTable({ block, rowLimit }: { block: TableBlock; rowLimit?: number }) {
+  const rows = rowLimit === undefined ? block.rows : block.rows.slice(0, rowLimit)
   const numericColumns = block.columns.map(
     (_, column) =>
       block.rows.some((row) => typeof row[column] === 'number') &&

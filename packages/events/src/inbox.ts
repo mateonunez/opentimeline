@@ -167,7 +167,7 @@ export function createInbox({ pool, getRaw }: Core) {
             ORDER BY position DESC LIMIT 21)
           SELECT g.*,g.position::text AS cursor,latest.reason,e.id AS event_id,e.sequence::text AS event_sequence,e.created_at,
             e.actor_id AS author_id,a.name AS author,a.kind AS author_kind,COALESCE(latest_parent.actor_id=$2,false) AS to_you,
-            root.presentation->>'title' AS root_title,root.activity->>'summary' AS root_summary,root.content AS root_content,root.deleted_at AS root_deleted,
+            root.id AS root_id,root.presentation->>'title' AS root_title,root.activity->>'summary' AS root_summary,root.content AS root_content,root.deleted_at AS root_deleted,
             COALESCE(cs.subscribed,false) AS subscribed,sp.slug AS space_slug,sp.name AS space_name
           FROM g
           JOIN notifications latest ON latest.organization_id=$1 AND latest.actor_id=$2 AND latest.sequence=g.position
@@ -175,7 +175,7 @@ export function createInbox({ pool, getRaw }: Core) {
           JOIN actors a ON a.id=e.actor_id
           LEFT JOIN events latest_parent ON latest_parent.organization_id=e.organization_id AND latest_parent.id=e.parent_id
           LEFT JOIN spaces sp ON sp.organization_id=e.organization_id AND sp.id=e.space_id
-          LEFT JOIN LATERAL (SELECT r.presentation,r.activity,r.content,r.deleted_at FROM events r WHERE r.organization_id=$1 AND r.conversation_id=g.conversation_id AND r.parent_id IS NULL ORDER BY r.sequence DESC LIMIT 1) root ON true
+          LEFT JOIN LATERAL (SELECT r.id,r.presentation,r.activity,r.content,r.deleted_at FROM events r WHERE r.organization_id=$1 AND r.conversation_id=g.conversation_id AND r.parent_id IS NULL ORDER BY r.sequence DESC LIMIT 1) root ON true
           LEFT JOIN conversation_states cs ON cs.organization_id=$1 AND cs.actor_id=$2 AND cs.conversation_id=g.conversation_id
           ORDER BY g.position DESC`,
             [p.organization.id, p.actor.id, cursor ?? '9223372036854775807'],
@@ -184,6 +184,7 @@ export function createInbox({ pool, getRaw }: Core) {
           const unread = row.unread > 0
           return {
             conversationId: row.conversation_id,
+            ...(row.root_id ? { rootId: row.root_id } : {}),
             title: storyTitle({
               title: row.root_title,
               summary: row.root_summary,

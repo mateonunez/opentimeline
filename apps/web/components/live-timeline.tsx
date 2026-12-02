@@ -15,7 +15,6 @@ import { credentialAllows, featurePreviewState } from '@opentimeline/events'
 import {
   ArrowUpRight,
   Bookmark,
-  Clapperboard,
   Heart,
   MessageCircle,
   Pin,
@@ -27,7 +26,6 @@ import {
   X,
 } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActionMenu } from '@/components/ui/action-menu'
 import { Button, ButtonGroup } from '@/components/ui/button'
 import { Page } from '@/components/ui/page'
 import { EmptyState } from '@/components/ui/panel'
@@ -62,7 +60,6 @@ import { SavedSearchLibrary, SaveSearchButton } from './saved-searches'
 import { rememberSearch, useSearchResume } from './search-navigation'
 import { SearchStoryReplies } from './search-story-replies'
 import { SourceRecord } from './source-record'
-import { RecapDialog, recappers } from './space-recap'
 import { FollowSpaceButton, readable, SpaceChip, SpaceHeader, SpaceMembers, SpacePins, SpacesPage } from './spaces'
 import { StoryStatusChip, StoryStatusFilter, StoryStatusMenuItems, storyStatusOn } from './story-status'
 import { TodayView } from './today'
@@ -186,11 +183,6 @@ export function LiveTimeline({
       .then((r) => setPins(r.items))
       .catch(() => setPins([]))
   }, [showPins, spaceId])
-  // Recap a space (ADR 0075): people ask an agent with a recap job; no agent, no action.
-  const [recapping, setRecapping] = useState(false)
-  const canRecap = Boolean(
-    space && previews['space-recap'] && principal.actor.kind === 'human' && recappers(people).length,
-  )
   // A space's Decisions tab (ADR 0075) replaces its stories while open.
   const [spaceTab, setSpaceTab] = useState<'stories' | 'decisions'>('stories')
   const decisionsTab = Boolean(space && !locked && decisionsOn(principal) && spaceTab === 'decisions')
@@ -429,7 +421,7 @@ export function LiveTimeline({
       const replyAnchor = !event.replyCount && canWrite && !event.deleted ? 'page-reply-composer' : 'replies-title'
       return (
         <>
-          {ranked?.highlights[event.id] && !(storyReplies && event.replyCount >= 2) && (
+          {ranked?.highlights[event.id] && !(storyReplies && event.replyCount > 0) && (
             <FeedHighlight
               event={ranked.highlights[event.id]}
               reason={ranked.explanations[event.id]?.reasons[0]?.code}
@@ -739,25 +731,6 @@ export function LiveTimeline({
                         credentialAllows(principal, 'participate') &&
                         previews['follow-space'] && <FollowSpaceButton space={space} />
                       }
-                      more={
-                        !locked &&
-                        credentialAllows(principal, 'participate') &&
-                        canRecap && (
-                          <ActionMenu label={`More actions for ${space.name}`}>
-                            {(close) => (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  close()
-                                  setRecapping(true)
-                                }}
-                              >
-                                <Clapperboard size={16} aria-hidden="true" /> Recap…
-                              </button>
-                            )}
-                          </ActionMenu>
-                        )
-                      }
                       editable={space.manageable && credentialAllows(principal, 'participate')}
                       archivable={
                         principal.actor.kind === 'human' &&
@@ -806,9 +779,6 @@ export function LiveTimeline({
                     {decisionsTab && space && <SpaceDecisions space={space} />}
                     {space && !locked && !decisionsTab && storyStatusOn(principal) && (
                       <StoryStatusFilter slug={space.slug} status={initialStatus} />
-                    )}
-                    {recapping && space && (
-                      <RecapDialog space={space} people={people} onClose={() => setRecapping(false)} />
                     )}
                     {locked && (
                       <p className="space-locked">
@@ -932,11 +902,7 @@ export function LiveTimeline({
                       )
                     : storyReplies
                       ? feed.items.map((e) =>
-                          e.replyCount >= 2 ? (
-                            <StoryReplies key={e.id} event={e} root={post(e)} ask={askOn} />
-                          ) : (
-                            post(e)
-                          ),
+                          e.replyCount > 0 ? <StoryReplies key={e.id} event={e} root={post(e)} ask={askOn} /> : post(e),
                         )
                       : feed.items.map((e) => post(e))}
                 </div>

@@ -437,15 +437,18 @@ export interface ReplyCandidate {
   addressed: boolean
   reactions: number
   media?: 'video' | 'visual'
+  /** A nested reply with evidence or a substantive milestone. */
+  nestedEvidence?: boolean
   /** It carries its own title: a reply written to stand on its own. */
   titled: boolean
 }
 export const replyPolicy = {
-  version: 'replies-v1',
+  version: 'replies-v2',
   /** Replies age slower than stories: a good answer stays good for days. */
   halfLifeHours: 48,
   person: 1.5,
   titled: 1.2,
+  nestedEvidence: 1.35,
 } as const
 /**
  * The order a reader should meet a story's replies in, best first: what is addressed to them and unread, then what
@@ -459,6 +462,7 @@ export function rankReplies(replies: readonly ReplyCandidate[], options: { seenS
     2 ** (-Math.max(0, now - Date.parse(r.time)) / 3_600_000 / replyPolicy.halfLifeHours) *
     (r.authorKind === 'human' ? replyPolicy.person : 1) *
     (r.media ? attentionPolicy.media[r.media] : 1) *
+    (r.nestedEvidence ? replyPolicy.nestedEvidence : 1) *
     (r.titled ? replyPolicy.titled : 1) *
     (1 + Math.log1p(r.reactions))
   return [...replies]

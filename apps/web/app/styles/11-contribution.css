@@ -229,13 +229,14 @@
   overflow-wrap: anywhere;
 }
 .preview-summary {
+  --preview-lines: 6;
   max-inline-size: 74ch;
   font-size: var(--text-post);
   line-height: var(--leading-copy);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   display: -webkit-box;
-  -webkit-line-clamp: 6;
+  -webkit-line-clamp: var(--preview-lines);
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -244,8 +245,14 @@
   white-space: normal;
   /* Line clamping cannot cut across paragraphs: cap the height and fade the cut instead. */
   display: block;
-  max-height: calc(6 * var(--leading-copy) * 1em);
+  max-height: calc(var(--preview-lines) * var(--leading-copy) * 1em);
   overflow: hidden;
+}
+.event-preview[data-home] .preview-summary {
+  --preview-lines: 10;
+}
+.event-preview[data-home] .preview-summary.event-markdown:focus-within {
+  max-height: none;
 }
 .preview-summary.event-markdown > * {
   margin-block: 0;

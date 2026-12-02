@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, ArrowUpRight, Bookmark, FileText, Heart, MessageCir
 import Image from 'next/image'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ClientApiError, clientApi } from '@/lib/client-api'
-import { previewOf } from '@/lib/event-preview'
+import { previewOf, previewTableRows } from '@/lib/event-preview'
 import { appendFeedPage, applyFeedEvent, type TimelineFeed, timelineFeed } from '@/lib/feed-state'
 import { type immersivePosition, immersivePositionHref, immersiveStoryHref } from '@/lib/immersive-navigation'
 import { routes } from '@/lib/routes'
@@ -388,7 +388,7 @@ function ImmersiveCard({
             immersive={active ? 'active' : 'upcoming'}
           />
         ) : evidence.type === 'table' ? (
-          <EventTable block={evidence} preview />
+          <EventTable block={evidence} rowLimit={previewTableRows} />
         ) : (
           <EventContent content={[evidence]} />
         )

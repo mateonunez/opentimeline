@@ -1,6 +1,8 @@
 import { type ContentBlock, immersiveEvidenceIndex, type TimelineEvent, textTitle } from '@opentimeline/events'
 
 export const previewTableRows = 3
+export const homePreviewTableRows = 6
+export const homePreviewTextLimit = 1200
 
 function previewVisual(block: ContentBlock | undefined) {
   return block?.type === 'image' || block?.type === 'video' || block?.type === 'chart' || block?.type === 'table'
@@ -12,7 +14,15 @@ function previewVisual(block: ContentBlock | undefined) {
 export function previewOf(
   event: TimelineEvent,
   excerpt?: string,
-  { searching = false, evidenceCards = false }: { searching?: boolean; evidenceCards?: boolean } = {},
+  {
+    searching = false,
+    evidenceCards = false,
+    home = false,
+  }: {
+    searching?: boolean
+    evidenceCards?: boolean
+    home?: boolean
+  } = {},
 ) {
   const content = searching || excerpt ? event.content : (event.readingEdition?.content ?? event.content)
   const textBlock = content.find((b) => b.type === 'text')
@@ -44,7 +54,8 @@ export function previewOf(
       : content[evidence]
     : (previewVisual(chosen) ??
       (selected === undefined
-        ? (content.find((b) => b.type === 'video') ?? content.find((b) => b.type === 'image' || b.type === 'chart'))
+        ? (content.find((b) => b.type === 'video') ??
+          content.find((b) => b.type === 'image' || b.type === 'chart' || (home && b.type === 'table')))
         : undefined))
   const long = Boolean(
     event.readingEdition || excerpt || title || text.length > 600 || attachments.length > 0 || content.length > 2,
@@ -54,9 +65,9 @@ export function previewOf(
   const hidesMore = Boolean(
     excerpt ||
       event.readingEdition ||
-      summary.length > 600 ||
+      summary.length > (home ? homePreviewTextLimit : 600) ||
       summary !== body ||
-      (visual?.type === 'table' && visual.rows.length > previewTableRows) ||
+      (visual?.type === 'table' && visual.rows.length > (home ? homePreviewTableRows : previewTableRows)) ||
       content.some((b) => b !== textBlock && b !== visual),
   )
   return { content, textBlock, title, summary, attachments, visual, long, hidesMore }

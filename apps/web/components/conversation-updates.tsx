@@ -19,9 +19,9 @@ function contributionLabel(event: TimelineEvent, parent?: TimelineEvent) {
   return parent ? `Reply to ${parent.actor.name}` : event.parentId ? 'Reply' : 'Post'
 }
 
-export function ConversationUpdates({ eventId }: { eventId: string }) {
+export function ConversationUpdates({ eventId, initialOpen = false }: { eventId: string; initialOpen?: boolean }) {
   const [page, setPage] = useState<ConversationChanges | null>(null)
-  const [expanded, setExpanded] = useState(false),
+  const [expanded, setExpanded] = useState(initialOpen),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
   const generation = useRef(0),
@@ -64,12 +64,12 @@ export function ConversationUpdates({ eventId }: { eventId: string }) {
   )
   useEffect(() => {
     setPage(null)
-    setExpanded(false)
+    setExpanded(initialOpen)
     void load()
     return () => {
       generation.current++
     }
-  }, [load])
+  }, [load, initialOpen])
   useEffect(() => {
     if (!expanded || !page || !pendingFocus.current) return
     document.getElementById(`${id}-${pendingFocus.current}`)?.focus({ preventScroll: true })
@@ -77,7 +77,7 @@ export function ConversationUpdates({ eventId }: { eventId: string }) {
   }, [page, expanded, id])
   const beginning = page?.since === '0'
   // Nothing to resume (still loading, or no contribution beyond the saved place): stay out of the reader's way.
-  if (!error && !page?.items.length) return null
+  if (!initialOpen && !error && !page?.items.length) return null
   return (
     <section className="conversation-updates" aria-label="Resume this story" aria-busy={busy}>
       <div className="conversation-updates-heading">
@@ -86,7 +86,7 @@ export function ConversationUpdates({ eventId }: { eventId: string }) {
             <History size={16} aria-hidden="true" />
             {page ? (beginning ? 'Read this story in order' : 'Since your saved place') : 'Your reading place'}
           </strong>
-          <p>
+          <p role={initialOpen ? 'status' : undefined}>
             {page
               ? beginning
                 ? 'No saved reading place yet.'
@@ -152,7 +152,11 @@ export function ConversationUpdates({ eventId }: { eventId: string }) {
                     <strong>{event.actor.name}</strong>
                     <EventTime value={event.time} />
                   </div>
-                  <a id={`${id}-${event.id}`} className="story-change-link" href={routes.event(event.id)}>
+                  <a
+                    id={`${id}-${event.id}`}
+                    className="story-change-link"
+                    href={initialOpen ? routes.followingStory(event.id) : routes.event(event.id)}
+                  >
                     {contributionLabel(event, parent)}
                     <ArrowUpRight size={14} aria-hidden="true" />
                   </a>
@@ -166,7 +170,10 @@ export function ConversationUpdates({ eventId }: { eventId: string }) {
                     </div>
                   )}
                   {parent && parent.id !== page.root.id && (
-                    <a className="story-change-parent" href={routes.event(parent.id)}>
+                    <a
+                      className="story-change-parent"
+                      href={initialOpen ? routes.followingStory(parent.id) : routes.event(parent.id)}
+                    >
                       {parent.deleted ? 'Parent contribution was deleted' : 'View preceding context'}
                     </a>
                   )}

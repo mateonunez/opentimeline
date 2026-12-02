@@ -133,7 +133,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.reply-slide h3 {
+.reply-slide :is(h3, h4) {
   margin: 0;
   flex: none;
   display: -webkit-box;
@@ -179,6 +179,87 @@
   font-weight: 500;
   color: var(--brand-text);
 }
+.reply-grid {
+  display: grid;
+  container-type: inline-size;
+  --fade: calc(3 * var(--leading-copy) * var(--text-post));
+  gap: var(--space-3);
+  padding: 0 var(--space-6) var(--space-5);
+}
+.reply-grid-heading {
+  margin: 0;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.reply-grid-items {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+.reply-grid .reply-slide {
+  height: auto;
+  min-width: 0;
+  gap: var(--space-3);
+}
+.reply-grid-items > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.reply-grid .reply-slide-text {
+  max-height: 4.65em;
+  font-size: var(--text-post);
+  overflow-wrap: anywhere;
+  mask-image: none;
+}
+.reply-grid .reply-slide[data-lead] .reply-slide-text {
+  max-height: 6.2em;
+}
+.reply-grid .reply-slide .reply-slide-text:focus-within {
+  max-height: none;
+  overflow: visible;
+  mask-image: none;
+}
+.reply-grid .reply-slide-visual {
+  max-height: none;
+}
+.reply-grid .reply-slide-visual img {
+  max-height: min(300px, 42svh);
+}
+.reply-grid .data-table-scroll {
+  max-block-size: min(240px, 34svh);
+}
+.reply-grid .content-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+}
+.reply-grid .reply-slide-actions {
+  margin-top: 0;
+}
+.reply-grid-more {
+  min-height: var(--tap-target);
+}
+.reply-grid .preview-body:focus-within {
+  mask-image: none;
+  padding-bottom: 0;
+}
+.reply-grid .preview-body:focus-within + .preview-continue {
+  height: auto;
+  margin-top: 0;
+}
+@container (max-width: 580px) {
+  .reply-grid-items {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.reply-slide-parent {
+  align-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--brand-text);
+}
 .reply-carousel-nav {
   display: flex;
   align-items: center;
@@ -202,6 +283,9 @@
   font-weight: 500;
 }
 @media (max-width: 700px) {
+  .reply-grid {
+    padding-inline: var(--space-4);
+  }
   .reply-carousel {
     --reply-inset: 16px;
   }

@@ -947,6 +947,10 @@ export interface TimelineEvent {
   /** A story's status (ADR 0076), on its root and every revision of it; absent means open. */
   status?: { state: Exclude<StoryState, 'open'>; setBy: { id: string; name: string }; at: string }
 }
+export interface ReplyParentPreview {
+  author: string
+  label?: string
+}
 export interface Feed {
   items: TimelineEvent[]
   nextCursor: string | null
@@ -954,6 +958,8 @@ export interface Feed {
   stories?: Record<string, string>
   /** Topics of those stories, by conversationId; stories without topics are absent. */
   storyTopics?: Record<string, string[]>
+  /** Readable direct parents of ranked nested replies, keyed by their exact contribution ID. */
+  replyParents?: Record<string, ReplyParentPreview>
 }
 export const ExportQuery = object({
   cursor: Type.Optional(Type.String({ pattern: '^[0-9]{1,19}$' })),

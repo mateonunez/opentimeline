@@ -259,6 +259,17 @@
   gap: var(--space-1);
   font-size: var(--text-sm);
   color: var(--brand-text);
+  max-inline-size: 100%;
+}
+.reply-slide-parent span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.reply-slide-parent svg {
+  flex: none;
 }
 .reply-carousel-nav {
   display: flex;

@@ -1157,7 +1157,16 @@ test('best replies give useful nested evidence room without showing muted replie
     author = await identity(reader.org),
     muted = await identity(reader.org)
   const story = await publish(author)
-  const first = await publish(author, { kind: 'reply', parentId: story.id })
+  const first = await publish(author, {
+    kind: 'reply',
+    parentId: story.id,
+    content: [
+      {
+        type: 'text',
+        text: `\n  **[Readback still needs verification](https://example.test/${'a'.repeat(160)})**\nA second line with details.`,
+      },
+    ],
+  })
   const table = {
     type: 'table' as const,
     title: 'Test outcomes',
@@ -1178,11 +1187,43 @@ test('best replies give useful nested evidence room without showing muted replie
     best.items.map((e: { id: string }) => e.id),
     [nested.id, direct.id],
   )
+  assert.deepEqual(best.replyParents, {
+    [first.id]: { author: first.actor.name, label: 'Readback still needs verification' },
+  })
   const latest = await call(reader, `events/${story.id}/replies?limit=3`)
   assert.deepEqual(
     latest.items.map((e: { id: string }) => e.id),
     [noise.id, direct.id, nested.id],
   )
+  assert.equal(latest.replyParents, undefined)
+
+  const mutedParent = await publish(muted, {
+    kind: 'reply',
+    parentId: story.id,
+    presentation: { title: 'The reader muted this parent' },
+  })
+  const deletedParent = await publish(author, {
+    kind: 'reply',
+    parentId: story.id,
+    presentation: { title: 'The author deleted this parent' },
+  })
+  const titledParent = await publish(author, {
+    kind: 'reply',
+    parentId: story.id,
+    presentation: { title: 'Review release_candidate_2' },
+  })
+  const replies = await Promise.all(
+    [mutedParent, deletedParent, titledParent].map((parent) =>
+      publish(author, { kind: 'reply', parentId: parent.id, content: [table] }),
+    ),
+  )
+  await call(author, `events/${deletedParent.id}`, 'DELETE')
+  const refreshed = await call(reader, `events/${story.id}/replies?order=relevant&limit=10`)
+  assert.ok(replies.every((reply) => refreshed.items.some((item: { id: string }) => item.id === reply.id)))
+  assert.deepEqual(refreshed.replyParents, {
+    ...best.replyParents,
+    [titledParent.id]: { author: titledParent.actor.name, label: 'Review release_candidate_2' },
+  })
 })
 
 test('a highlighted reply travels as a preview: its first text, shortened at a paragraph, without other blocks', async () => {

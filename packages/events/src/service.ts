@@ -32,11 +32,13 @@ import {
   type Publish,
   plainAdvice,
   publicationLength,
+  type ReplyParentPreview,
   referenceAccepts,
   renewalOpens,
   type SourceLookup,
   type StoryState,
   type TimelineEvent,
+  textTitle,
   validSequence,
   videoIssue,
 } from './schema.ts'
@@ -146,16 +148,36 @@ export function createService(
     const hashes = new Map<string, string>(assets.rows.map((row) => [row.id, row.checksum]))
     return publicationHash(old, hashes) === publicationHash(input, hashes)
   }
-  async function bestReplies(p: Principal, all: TimelineEvent[]) {
+  async function bestReplies(
+    p: Principal,
+    all: TimelineEvent[],
+    limit: number,
+  ): Promise<Pick<Feed, 'items' | 'replyParents'>> {
     // Only what a reader can still read competes: tombstones and replaced revisions spend no slot.
     const replies = all.filter((e) => !e.deleted && !e.supersededById)
-    if (!replies.length) return replies
+    if (!replies.length) return { items: [] }
     const facts = await pool.query(
       `SELECT GREATEST(
          (SELECT max(re.deepest_sequence) FROM reading_engagement re WHERE re.organization_id=$1 AND re.actor_id=$2 AND re.conversation_id=$3),
          (SELECT cs.read_sequence FROM conversation_states cs WHERE cs.organization_id=$1 AND cs.actor_id=$2 AND cs.conversation_id=$3))::text AS seen,
        ARRAY(SELECT id::text FROM events WHERE organization_id=$1 AND actor_id=$2 AND id=ANY($4::uuid[])) AS mine,
-       ARRAY(SELECT id::text FROM events WHERE organization_id=$1 AND parent_id IS NOT NULL AND id=ANY($4::uuid[])) AS nested`,
+       ARRAY(SELECT id::text FROM events WHERE organization_id=$1 AND parent_id IS NOT NULL AND id=ANY($4::uuid[])) AS nested,
+       (SELECT jsonb_agg(jsonb_build_object('id',parent.id,'author',a.name,'title',COALESCE(
+          NULLIF(btrim(parent.presentation->>'title'),''),
+          NULLIF(btrim(parent.presentation->>'summary'),'')
+        ),'text',
+          (SELECT substring(block.value->>'text' from '[^[:space:]][^\\n]*')
+           FROM jsonb_array_elements(COALESCE(edition.content,parent.content))
+           WITH ORDINALITY block(value,n)
+           WHERE block.value->>'type'='text' AND block.value->>'text' ~ '[^[:space:]]'
+           ORDER BY block.n LIMIT 1)
+        ))
+        FROM events parent JOIN actors a ON a.id=parent.actor_id
+        JOIN memberships viewer ON viewer.organization_id=parent.organization_id AND viewer.actor_id=$2 AND viewer.active
+        LEFT JOIN event_reading_editions edition ON edition.organization_id=parent.organization_id AND edition.event_id=parent.id
+        WHERE parent.organization_id=$1 AND parent.conversation_id=$3 AND parent.id=ANY($4::uuid[])
+          AND parent.parent_id IS NOT NULL AND ${eligible('parent', false, true)}
+       ) AS parents`,
       [
         p.organization.id,
         p.actor.id,
@@ -167,7 +189,7 @@ export function createService(
     const nested = new Set<string>(facts.rows[0].nested)
     const seen = facts.rows[0].seen && facts.rows[0].seen !== '0' ? (facts.rows[0].seen as string) : undefined
     const byId = new Map(replies.map((e) => [e.id, e]))
-    return rankReplies(
+    const items = rankReplies(
       replies.map((e) => ({
         id: e.id,
         sequence: e.sequence,
@@ -189,7 +211,25 @@ export function createService(
         titled: Boolean(e.presentation?.title),
       })),
       { seenSequence: seen },
-    ).map((r) => byId.get(r.id)!)
+    )
+      .slice(0, limit)
+      .map((r) => byId.get(r.id)!)
+    const parentIds = new Set(items.flatMap((e) => (e.parentId ? [e.parentId] : [])))
+    const parents = (facts.rows[0].parents ?? []) as {
+      id: string
+      author: string
+      title: string | null
+      text: string | null
+    }[]
+    const replyParents: Record<string, ReplyParentPreview> = {}
+    for (const parent of parents) {
+      if (!parentIds.has(parent.id)) continue
+      const label = (
+        parent.title?.trim().replace(/\s+/gu, ' ') || textTitle([{ type: 'text', text: parent.text ?? undefined }])
+      )?.slice(0, 120)
+      replyParents[parent.id] = { author: parent.author, ...(label && { label }) }
+    }
+    return { items, ...(Object.keys(replyParents).length > 0 && { replyParents }) }
   }
   /**
    * The space a publication lands in (ADR 0073). A reply or correction inherits its story's, and may only name that
@@ -502,9 +542,8 @@ export function createService(
         const rows = await pool.query(`${select} WHERE ${where} ORDER BY e.sequence DESC LIMIT $4`, params)
         const items = rows.rows.slice(0, limit).map(event)
         if (relevant) {
-          const best = await bestReplies(p, items)
-          const picked = best.slice(0, requested)
-          return { items: picked, ...(await storyTitles(pool, p.organization.id, picked)), nextCursor: null }
+          const best = await bestReplies(p, items, requested)
+          return { ...best, ...(await storyTitles(pool, p.organization.id, best.items)), nextCursor: null }
         }
         return {
           items,

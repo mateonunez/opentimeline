@@ -1,5 +1,5 @@
 'use client'
-import type { Feed, TimelineEvent } from '@opentimeline/events'
+import type { Feed, ReplyParentPreview, TimelineEvent } from '@opentimeline/events'
 import { ArrowUpRight, ChevronLeft, ChevronRight, MessageCircleQuestion } from 'lucide-react'
 import Link from 'next/link'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
@@ -20,7 +20,8 @@ const replyPreviewCount = 4
 /** Fetch the best replies as a story nears the reader. */
 export function StoryReplies({ event, root, ask }: { event: TimelineEvent; root: ReactNode; ask?: boolean }) {
   const stack = useRef<HTMLDivElement>(null)
-  const [replies, setReplies] = useState<TimelineEvent[]>([])
+  const [page, setPage] = useState<Feed>()
+  const replies = page?.items.filter((reply) => !reply.deleted) ?? []
   useEffect(() => {
     const el = stack.current
     if (!el) return
@@ -29,7 +30,7 @@ export function StoryReplies({ event, root, ask }: { event: TimelineEvent; root:
         if (!entry?.isIntersecting) return
         observer.disconnect()
         clientApi<Feed>(`events/${event.id}/replies?order=relevant&limit=${replyPreviewCount}`).then(
-          (page) => setReplies(page.items.filter((r) => !r.deleted)),
+          setPage,
           // The story card stays as it is; its conversation still opens every reply.
           () => undefined,
         )
@@ -48,18 +49,26 @@ export function StoryReplies({ event, root, ask }: { event: TimelineEvent; root:
   return (
     <section className="reply-stack" aria-label="Story and selected replies">
       {root}
-      <ReplyGrid replies={replies} total={event.replyCount} rootId={event.id} ask={Boolean(ask)} />
+      <ReplyGrid
+        replies={replies}
+        parents={page?.replyParents}
+        total={event.replyCount}
+        rootId={event.id}
+        ask={Boolean(ask)}
+      />
     </section>
   )
 }
 
 function ReplyGrid({
   replies,
+  parents,
   total,
   rootId,
   ask,
 }: {
   replies: TimelineEvent[]
+  parents?: Feed['replyParents']
   total: number
   rootId: string
   ask: boolean
@@ -72,18 +81,22 @@ function ReplyGrid({
     total > visible.length
       ? `Top ${visible.length} of ${total} replies`
       : `${total} ${total === 1 ? 'reply' : 'replies'}`
-  const card = (reply: TimelineEvent, index: number, featured = false) => (
-    <Slide
-      key={reply.id}
-      reply={reply}
-      position={`${index + 1} of ${visible.length}`}
-      parent={replies.find((item) => item.id === reply.parentId)}
-      rootId={rootId}
-      ask={ask}
-      inGrid
-      lead={featured}
-    />
-  )
+  const card = (reply: TimelineEvent, index: number, featured = false) => {
+    const parent = reply.parentId ? parents?.[reply.parentId] : undefined
+    const sibling = parent ? undefined : replies.find((item) => item.id === reply.parentId)
+    return (
+      <Slide
+        key={reply.id}
+        reply={reply}
+        position={`${index + 1} of ${visible.length}`}
+        parent={parent ?? (sibling ? { author: sibling.actor.name } : undefined)}
+        rootId={rootId}
+        ask={ask}
+        inGrid
+        lead={featured}
+      />
+    )
+  }
   const compact = (items: TimelineEvent[], offset = 0) =>
     items.length > 0 && (
       <div className="reply-grid-items">{items.map((reply, index) => card(reply, offset + index))}</div>
@@ -256,7 +269,7 @@ function Slide({
   ask: boolean
   inGrid?: boolean
   lead?: boolean
-  parent?: TimelineEvent
+  parent?: ReplyParentPreview
   rootId?: string
 }) {
   const content = reply.readingEdition?.content ?? reply.content
@@ -292,7 +305,7 @@ function Slide({
       </div>
       {inGrid && parentId && parentId !== rootId && parentId !== reply.conversationId && (
         <Link href={routes.event(parentId)} className="reply-slide-parent">
-          {parent ? `Reply to ${parent.actor.name}` : 'Parent contribution'}{' '}
+          <span>{parent ? `Reply to ${parent.label ?? parent.author}` : 'Parent contribution'}</span>
           <ArrowUpRight size={12} aria-hidden="true" />
         </Link>
       )}

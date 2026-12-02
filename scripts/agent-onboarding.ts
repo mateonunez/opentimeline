@@ -8,6 +8,7 @@ import { type AcpCommand, inspectAcp } from '../apps/ask-worker/src/acp.ts'
 import { type AskJobConfig, loadJobs, validateJobs } from '../apps/ask-worker/src/job.ts'
 import { createApi, WorkerError } from '../apps/ask-worker/src/worker.ts'
 import { checkClient } from '../apps/mcp/src/check.ts'
+import { McpRequestError } from '../apps/mcp/src/request-error.ts'
 import { configureResponder } from './ask-responder.ts'
 import { localUrl, setup } from './local-clients.ts'
 import { inspectResponder, type RuntimeConfig, runtimeConfig } from './local-runtime.ts'
@@ -291,10 +292,16 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       })
     } else if (result.state !== 'connection-verified') process.exitCode = 1
   } catch (cause) {
-    const code = cause instanceof WorkerError ? cause.code : 'ONBOARDING_FAILED'
+    const code =
+      cause instanceof McpRequestError
+        ? cause.details.code
+        : cause instanceof WorkerError
+          ? cause.code
+          : 'ONBOARDING_FAILED'
     console.error(
       JSON.stringify({
         state: 'blocked',
+        ...(cause instanceof McpRequestError && cause.details),
         code,
         detail:
           'Inspect the dedicated client manifest and local configuration. Existing identities and credentials were preserved; partial setup can be retried.',

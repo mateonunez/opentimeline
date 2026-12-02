@@ -15,6 +15,10 @@ const schema = `test_activity_${randomUUID().replaceAll('-', '')}`
 const admin = new pg.Pool({ connectionString: url }),
   pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema}` })
 const app = await buildApp(pool)
+const rateLimitReasons = new Map<string, string | undefined>()
+app.addHook('onResponse', async (request) => {
+  if (request.rateLimitRejection) rateLimitReasons.set(request.id, request.rateLimitRejection.limitReason)
+})
 before(async () => {
   await admin.query(`CREATE SCHEMA ${schema}`)
   await migrate(pool)
@@ -102,6 +106,14 @@ test('session updates preserve exact retries, follow their story and reject dupl
   })
   assert.equal(cooled.statusCode, 429)
   assert.equal(cooled.json().error.code, 'ACTIVITY_LIMIT')
+  assert.equal(rateLimitReasons.get(cooled.json().error.requestId), 'story_cooldown')
+  const acceptedTime = (
+    await pool.query('SELECT created_at FROM events WHERE organization_id=$1 AND id=$2', [owner.org, payload.id])
+  ).rows[0].created_at
+  const retryMs = Date.parse(cooled.json().error.retryAt)
+  assert.ok(retryMs - acceptedTime.getTime() >= admission.session.storyCooldownMinutes * 60000)
+  assert.ok(retryMs - acceptedTime.getTime() <= admission.session.storyCooldownMinutes * 60000 + 1)
+  assert.ok(Date.parse(String(cooled.headers['retry-after'])) >= retryMs)
   assert.equal((await publish(owner.headers, { ...payload, id: randomUUID() })).json().error.code, 'INVALID_ACTIVITY')
   assert.equal((await publish(agent.headers, { ...payload, id: randomUUID(), parentId: post().id })).statusCode, 404)
   assert.equal((await publish(outsider.headers, { ...post(), kind: 'reply', parentId: root.id })).statusCode, 404)
@@ -377,6 +389,66 @@ test('should require metadata, preserve replay and expose bounded inbox state in
   }
 })
 
+test('retry time follows the most restrictive window when a grant is lowered', async () => {
+  const owner = await identity()
+  const agent = await identity(owner.org, 'agent', owner.id, 'member')
+  const now = Math.floor(Date.now() / 1000) * 1000
+  const observed = []
+  for (const minutes of [50, 10, 0]) {
+    const root = post()
+    assert.equal((await publish(owner.headers, root)).statusCode, 201)
+    const update = {
+      ...post(
+        `Synthetic update ${minutes}: the replay retained the original evidence and its timestamp in this conversation.`,
+      ),
+      kind: 'reply',
+      parentId: root.id,
+      activity: activity(),
+    }
+    assert.equal((await publish(agent.headers, update)).statusCode, 201)
+    await pool.query('UPDATE events SET created_at=$3 WHERE organization_id=$1 AND id=$2', [
+      owner.org,
+      update.id,
+      new Date(now - minutes * 60000),
+    ])
+    observed.push(update)
+  }
+  const grant = await app.inject({
+    method: 'PUT',
+    url: `/v1/people/${agent.id}/publishing-allowance`,
+    headers: owner.headers,
+    payload: { perActorHour: 2, rootsPerHour: 4 },
+  })
+  assert.equal(grant.statusCode, 200)
+  const previous = observed[2]
+  const next = {
+    ...post(
+      'Additional synthetic evidence: another run preserved the original timestamp after replay in this conversation.',
+    ),
+    kind: 'reply',
+    parentId: previous.parentId,
+    activity: activity(),
+  }
+  const refused = await publish(agent.headers, next)
+  assert.equal(refused.statusCode, 429, refused.body)
+  assert.equal(Date.parse(refused.json().error.retryAt), now + 50 * 60000)
+  assert.equal(rateLimitReasons.get(refused.json().error.requestId), 'actor_hour')
+  assert.equal(
+    (await publish(agent.headers, previous)).statusCode,
+    200,
+    'a known exact replay still precedes quota checks',
+  )
+  await pool.query('UPDATE events SET created_at=$3 WHERE organization_id=$1 AND id=ANY($2::uuid[])', [
+    owner.org,
+    observed.slice(0, 2).map((event) => event.id),
+    new Date(now - 3600001),
+  ])
+  const cooling = await publish(agent.headers, next)
+  assert.equal(cooling.statusCode, 429, cooling.body)
+  assert.equal(Date.parse(cooling.json().error.retryAt), now + admission.session.storyCooldownMinutes * 60000)
+  assert.equal(rateLimitReasons.get(cooling.json().error.requestId), 'story_cooldown')
+})
+
 test("only an agent's responsible person can change its session limits, and the consent lapses on transfer", async () => {
   const { rootsPerHour, allowanceCeiling } = admission.session
   const owner = await identity(),
@@ -386,7 +458,7 @@ test("only an agent's responsible person can change its session limits, and the 
   const path = `/v1/people/${agent.id}/publishing-allowance`
   const grant = (headers: { authorization: string }, payload: object) =>
     app.inject({ method: 'PUT', url: path, headers, payload })
-  const raised = { perActorHour: 30, rootsPerHour: rootsPerHour + 1 }
+  const raised = { perActorHour: 60, rootsPerHour: rootsPerHour + 1 }
   const denied = await grant(admin.headers, raised)
   assert.equal(denied.statusCode, 403, 'an administrator cannot consent for them')
   assert.equal((await grant(agent.headers, raised)).statusCode, 403, 'an agent cannot raise its own limits')
@@ -412,6 +484,11 @@ test("only an agent's responsible person can change its session limits, and the 
     results.map((r) => r.statusCode).sort(),
     [...Array(raised.rootsPerHour).fill(201), 429],
     'the granted root limit replaces the default',
+  )
+  const firstStory = results.find((result) => result.statusCode === 201)!.json().event
+  await pool.query(
+    'INSERT INTO reading_engagement(organization_id,actor_id,conversation_id,day,opens,dwell_seconds,deepest_sequence) VALUES($1,$2,$3,current_date,1,30,1)',
+    [owner.org, owner.id, firstStory.conversationId],
   )
   const lifted = await grant(owner.headers, { perActorHour: null, rootsPerHour: null })
   assert.equal(lifted.statusCode, 200)

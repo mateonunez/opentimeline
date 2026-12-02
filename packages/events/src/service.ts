@@ -681,40 +681,46 @@ export function createService(
                 'This update was already shared recently. Read the existing story instead of publishing it again.',
                 409,
               )
-            // shortcut: pilot admission only; measure aggregate load before raising the organization limit.
             const granted = p.actor.publishingAllowance
-            // A null limit was lifted by the agent's responsible person (ADR 0085): LIMIT NULL counts the whole hour.
+            // A lifted actor limit also lifts the organization limit for this agent (ADR 0085).
             const limit = {
               ...admission.session,
               ...(granted && { perActorHour: granted.perActorHour, rootsPerHour: granted.rootsPerHour }),
             }
             const budget = await db.query(
-              `SELECT
-              (SELECT count(*) FROM (SELECT 1 FROM events WHERE organization_id=$1 AND actor_id=$2 AND activity IS NOT NULL AND created_at>now()-interval '1 hour' LIMIT $4) recent) AS actor,
-              (SELECT count(*) FROM (SELECT 1 FROM events WHERE organization_id=$1 AND activity IS NOT NULL AND created_at>now()-interval '1 hour' LIMIT $5) recent) AS organization,
-              (SELECT count(*) FROM (SELECT 1 FROM events WHERE organization_id=$1 AND actor_id=$2 AND activity IS NOT NULL AND parent_id IS NULL AND created_at>now()-interval '1 hour' LIMIT $6) recent) AS roots,
-              EXISTS(SELECT 1 FROM events WHERE organization_id=$1 AND actor_id=$2 AND conversation_id=$3 AND activity IS NOT NULL AND created_at>now()-make_interval(mins=>$7)) AS cooling`,
+              `SELECT reason, ceil(extract(epoch FROM retry_at)*1000)::bigint AS retry_ms FROM (VALUES
+                ('actor_hour', (SELECT created_at+interval '1 hour' FROM events WHERE $4::int IS NOT NULL
+                   AND organization_id=$1 AND actor_id=$2 AND activity IS NOT NULL AND created_at>now()-interval '1 hour'
+                   ORDER BY created_at DESC OFFSET greatest($4-1,0) LIMIT 1)),
+                ('organization_hour', (SELECT created_at+interval '1 hour' FROM events WHERE $5::int IS NOT NULL
+                   AND organization_id=$1 AND activity IS NOT NULL AND created_at>now()-interval '1 hour'
+                   ORDER BY created_at DESC OFFSET greatest($5-1,0) LIMIT 1)),
+                ('roots_hour', (SELECT created_at+interval '1 hour' FROM events WHERE $6::int IS NOT NULL
+                   AND organization_id=$1 AND actor_id=$2 AND activity IS NOT NULL AND parent_id IS NULL AND created_at>now()-interval '1 hour'
+                   ORDER BY created_at DESC OFFSET greatest($6-1,0) LIMIT 1)),
+                ('story_cooldown', (SELECT created_at+make_interval(mins=>$7) FROM events
+                   WHERE organization_id=$1 AND actor_id=$2 AND conversation_id=$3 AND activity IS NOT NULL
+                   AND created_at>now()-make_interval(mins=>$7) ORDER BY created_at DESC LIMIT 1))
+              ) AS windows(reason,retry_at) WHERE retry_at IS NOT NULL ORDER BY retry_at DESC, reason LIMIT 1`,
               [
                 p.organization.id,
                 p.actor.id,
                 conversationId,
                 limit.perActorHour,
-                limit.perOrganizationHour,
-                limit.rootsPerHour,
+                limit.perActorHour === null ? null : limit.perOrganizationHour,
+                input.parentId ? null : limit.rootsPerHour,
                 limit.storyCooldownMinutes,
               ],
             )
-            const b = budget.rows[0]
-            if (
-              (limit.perActorHour !== null &&
-                (Number(b.actor) >= limit.perActorHour || Number(b.organization) >= limit.perOrganizationHour)) ||
-              (!input.parentId && limit.rootsPerHour !== null && Number(b.roots) >= limit.rootsPerHour) ||
-              b.cooling
-            )
+            const window = budget.rows[0]
+            if (window)
               throw new TimelineError(
                 'ACTIVITY_LIMIT',
                 `Combine changes into one useful update. This session publishing budget is cooling down; do not retry in a loop.${p.actor.agent ? ' Only your responsible person can raise your limits, on your profile in Timeline.' : ''}`,
                 429,
+                undefined,
+                new Date(Number(window.retry_ms)).toISOString(),
+                window.reason,
               )
           }
           const selectedAskIds = [...new Set((input.ask?.sourceEventIds ?? []).map((id) => id.toLowerCase()))]
@@ -765,15 +771,23 @@ export function createService(
           if (p.actor.kind === 'agent' && !input.parentId && !input.supersedesId && !input.origin) {
             // An agent earns new stories with read ones (ADR 0040): its daily budget follows its track record.
             const record = (await trackRecords(db, p.organization.id, p.actor.id)).get(p.actor.id)
-            const started = await db.query(
-              "SELECT count(*)::int AS n FROM events WHERE organization_id=$1 AND actor_id=$2 AND parent_id IS NULL AND supersedes_id IS NULL AND origin IS NULL AND created_at>now()-interval '24 hours'",
-              [p.organization.id, p.actor.id],
-            )
-            if (record && started.rows[0].n >= record.storiesPerDay)
+            const started =
+              record &&
+              (await db.query(
+                `SELECT ceil(extract(epoch FROM (created_at+interval '24 hours'))*1000)::bigint AS retry_ms
+               FROM events WHERE organization_id=$1 AND actor_id=$2 AND parent_id IS NULL AND supersedes_id IS NULL
+               AND origin IS NULL AND created_at>now()-interval '24 hours'
+               ORDER BY created_at DESC OFFSET $3 LIMIT 1`,
+                [p.organization.id, p.actor.id, record.storiesPerDay - 1],
+              ))
+            if (record && started?.rowCount)
               throw new TimelineError(
                 'ATTENTION_BUDGET',
                 `People opened ${record.opened} of your ${record.stories} stories in the last 30 days, so you can start ${record.storiesPerDay} a day. Add this to an existing story instead.`,
                 429,
+                undefined,
+                new Date(Number(started.rows[0].retry_ms)).toISOString(),
+                'daily_stories',
               )
           }
           const references = mediaReferences(input.content),

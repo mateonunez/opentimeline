@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { McpRequestError, timelineJson } from './request-error.ts'
 
 /** Why a lane could not open, told to the agent as is: a closed lane is its responsible person's decision. */
 export class LaneError extends Error {
@@ -65,20 +66,27 @@ export async function laneToken(options: {
     throw new LaneError(`The lane ${options.lane} is still being opened; remove ${lock} if no session is starting.`)
   }
   try {
-    const response = await fetch(new URL('/v1/me/lanes', options.apiUrl), {
-      method: 'POST',
-      headers: {
-        ...options.headers,
-        authorization: `Bearer ${options.parentToken()}`,
-        'content-type': 'application/json',
+    const body = await timelineJson(
+      new URL('/v1/me/lanes', options.apiUrl),
+      {
+        method: 'POST',
+        headers: {
+          ...options.headers,
+          authorization: `Bearer ${options.parentToken()}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ lane: options.lane }),
+        redirect: 'error',
+        signal: AbortSignal.timeout(15000),
       },
-      body: JSON.stringify({ lane: options.lane }),
-      redirect: 'error',
-      signal: AbortSignal.timeout(15000),
+      'request',
+    ).catch((error) => {
+      if (!(error instanceof McpRequestError)) throw error
+      const { publicationState, ...details } = error.details
+      if (publicationState === 'refused' && details.httpStatus !== 429) throw new LaneError(details.message)
+      throw new McpRequestError({ ...details, phase: 'identity' })
     })
-    const body = await response.json().catch(() => ({}))
-    if (!response.ok || typeof body.token !== 'string')
-      throw new LaneError(body.error?.message ?? `Opening the lane ${options.lane} failed (${response.status}).`)
+    if (typeof body?.token !== 'string') throw new LaneError(`Could not open the lane ${options.lane}.`)
     const temporary = `${file}.${process.pid}.tmp`
     writeFileSync(temporary, `${body.token}\n`, { mode: 0o600, flag: 'wx' })
     renameSync(temporary, file)

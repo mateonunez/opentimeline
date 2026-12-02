@@ -7,6 +7,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import type { Principal } from '@opentimeline/events'
 import { contributionPolicy } from '@opentimeline/events/publishing-policy'
 import { clientConfig } from './client-config.ts'
+import { McpRequestError, type ToolError } from './request-error.ts'
 
 /** Runs only the configured stdio bridge and read-only onboarding calls; no model, publication or credential setup. */
 export async function checkClient(configFile: string) {
@@ -55,12 +56,17 @@ export async function checkClient(configFile: string) {
       'The bridge guide differs from the current conduct and publishing policy; reconnect or rebuild this bridge.',
     )
     const response = await client.callTool({ name: 'timeline_get_identity', arguments: {} }, undefined, {
-      timeout: 15000,
+      timeout: 20000,
     })
-    assert.ok(
-      !response.isError,
-      'Identity lookup failed; check API availability, expiry and revocation. No credentials were changed.',
-    )
+    if (response.isError) {
+      const error = (response.structuredContent as { error?: ToolError } | undefined)?.error
+      if (typeof error?.code === 'string' && typeof error.message === 'string') throw new McpRequestError(error)
+      throw new McpRequestError({
+        code: 'TIMELINE_UNAVAILABLE',
+        phase: 'identity',
+        message: 'Identity lookup failed. Check API availability, expiry and revocation.',
+      })
+    }
     const block = (response.content as { type: string; text?: string }[]).find((c) => c.type === 'text')
     const principal: Principal = JSON.parse(block!.text!)
     assert.equal(principal.actor.id, expected.actorId, 'Actor differs from the adjacent identity manifest.')
@@ -141,10 +147,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       results.push({
         config: file,
         state: 'unavailable',
+        ...(error instanceof McpRequestError && error.details),
         message:
-          error instanceof assert.AssertionError
-            ? error.message.split('\n')[0]
-            : 'Client check failed. Verify the generated configuration, API and credential expiry.',
+          error instanceof McpRequestError
+            ? error.message
+            : error instanceof assert.AssertionError
+              ? error.message.split('\n')[0]
+              : 'Client check failed. Verify the generated configuration, API and credential expiry.',
         inference: false,
       })
       process.exitCode = 1

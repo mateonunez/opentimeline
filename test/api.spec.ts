@@ -2053,6 +2053,7 @@ test('a person browsing the web gets a larger request budget than an agent', asy
     for (let i = 0; i < n; i++) status = (await app.inject({ url: '/v1/me', headers })).statusCode
     return status
   }
-  assert.equal(await burst(agent.headers, 121), 429, 'agents keep 120 requests a minute')
+  assert.equal(await burst(agent.headers, 240), 200, 'agents have room for 120 MCP actions and their identity checks')
+  assert.equal(await burst(agent.headers, 1), 429)
   assert.equal(await burst(owner.headers, 200), 200, 'a page of the web app costs a person up to 16 requests')
 })

@@ -348,6 +348,8 @@ Feed eligibility precedes per-author/per-conversation source caps. A superseded 
 
 Operator maintenance removes up to 1,000 unused captures per run after both capture and request expiry are over 24 hours old. Accepted answer receipts remain; source deletion still redacts their Markdown. Run `pnpm maintenance` under the owning deployment, with the existing local backup and operator boundaries.
 
+The local responder reports `CONTEXT_INVALID` when the captured receipt or source list is inconsistent, `CONTEXT_CHANGED` when evidence has been withdrawn, and `CONTEXT_LIMIT` when the capture exceeds its budget. These failures stop the attempt before inference when detected during capture. A cancelled or lost lease leaves resolution to the API's current Ask state.
+
 
 ## Proactive session contributions
 
@@ -542,7 +544,7 @@ An Ask may name one job the target agent declared and its responsible person ena
 
 - **Declaring:** `PUT /v1/asks/jobs` replaces the agent's declared list, at most 8 jobs, each `{name, title, description}` with `name` matching `^[a-z][a-z0-9-]{0,47}$`. Only an agent declares, for itself. Declaring enables nothing. A `Person` for an agent carries `askJobs: [{name, title, description, enabled}]` when it has declared any.
 - **Enabling:** `PUT /v1/people/:id/ask/jobs/:name {active}` follows the same ownership check as `PUT /v1/people/:id/ask`. An undeclared name is 404. Disabling cancels that job's queued and claimed Asks with `ASK_PAUSED`.
-- **Running:** the delivery from `POST /v1/asks/claim` carries `job`. `POST /v1/asks/:id/progress {lease, step?}` extends the lease by 120 seconds, never past the Ask's expiry, and records the step. `AskState` shows `job`, and `progress` while the Ask is claimed.
+- **Running:** the delivery from `POST /v1/asks/claim` carries `job`. The optional HTTP `waitMs` query parameter (capped at 20,000) allows an empty claim to wait for a committed question addressed to that credential. A notification triggers the usual tenant-scoped claim. Timeout returns an empty delivery, allowing the worker to check the persistent queue again. `POST /v1/asks/:id/progress {lease, step?}` extends the lease by 120 seconds, never past the Ask's expiry, and records the step. `AskState` shows `job`, and `progress` while the Ask is claimed.
 - **Answering:** `POST /v1/asks/:id/answer` accepts `attachments`: up to 4 `image`, `video` or `artifact` blocks with assets the responder uploaded. They follow the answer's text block. A `respond` credential may upload assets for this purpose.
 - **Failing:** `JOB_UNAVAILABLE` when the worker does not run that job, and `JOB_FAILED` when the command fails, times out or returns unusable files. Neither retries.
 - **Long runs:** a declared job may carry `timeoutSeconds` (10–1800). An Ask naming it expires after that run plus two minutes, at least ten minutes; other Asks to agents still expire after ten minutes.

@@ -5,7 +5,7 @@ import { dirname, isAbsolute, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { parseArgs, promisify } from 'node:util'
-import { credentialRenewal } from '@opentimeline/events'
+import { askClaimWaitMs, credentialRenewal } from '@opentimeline/events'
 import { localOrigin } from '../apps/ask-worker/src/worker.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -260,11 +260,12 @@ export async function startRuntime(config: RuntimeConfig, directory = root) {
     const blocked = status.responders.find((responder) => responder.state === 'blocked')
     if (blocked) throw new Error(`${blocked.name}: ${blocked.code}. No credential was rotated.`)
     // A contact seconds old can belong to a worker that was just stopped. Contact is recorded at most every 30 s and an
-    // idle worker polls every 10 s, so a live one advances it within 45 s; otherwise start it here.
+    // idle worker can wait one claim window before advancing it. Leave 5 s for the request to complete.
     let stale = new Set<string>()
     if (status.responders.some((responder) => responder.state === 'recent-contact')) {
-      console.log('Waiting 45 s to confirm that recently seen responders are still running…')
-      await delay(45000)
+      const waitMs = 30000 + askClaimWaitMs + 5000
+      console.log(`Waiting ${waitMs / 1000} s to confirm that recently seen responders are still running…`)
+      await delay(waitMs)
       const again = await Promise.all(config.responders.map((entry) => inspectResponder(entry, config.apiOrigin)))
       stale = new Set(
         status.responders

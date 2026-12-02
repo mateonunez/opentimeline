@@ -178,6 +178,7 @@ try {
       jobs,
       upload: createUpload(config.apiUrl, () => token, controller.signal),
       signal: controller.signal,
+      waitForWork: !values.once,
     }
     console.log(
       JSON.stringify({
@@ -201,8 +202,12 @@ try {
           recovered = true
         }
         await renew()
+        const started = performance.now()
         const worked = await processAsk(api, generate, config.spoolDirectory, me.actor.id, runtime)
-        if (!worked && !values.once) await delay(10000, undefined, { signal: controller.signal })
+        if (!worked && !values.once) {
+          const remaining = 10000 - (performance.now() - started)
+          if (remaining > 0) await delay(remaining, undefined, { signal: controller.signal })
+        }
       } catch (cause) {
         if (controller.signal.aborted) break
         if (askIsOff(cause) && !values.once) {

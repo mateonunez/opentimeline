@@ -21,6 +21,7 @@ import {
   type AttentionAck,
   AttentionAckInput,
   artifactLimits,
+  askClaimWaitMs,
   type CardActivity,
   CardActivityInput,
   type CatchUpInput,
@@ -100,6 +101,7 @@ import { type Static, Type } from '@sinclair/typebox'
 import Fastify, { type FastifyError, type FastifyReply, type FastifyRequest, LogController } from 'fastify'
 import fp from 'fastify-plugin'
 import type pg from 'pg'
+import { createAskWake } from './ask-wake.ts'
 import { authConfiguration, type ExternalAuth, verifyExternal } from './auth.ts'
 import { postgresRateLimitStore } from './rate-limit-store.ts'
 
@@ -212,6 +214,8 @@ export async function buildApp(
     connectionTimeout: 10000,
     logController: new LogController({ disableRequestLogging: true }),
   })
+  const askWake = createAskWake(pool)
+  app.addHook('preClose', async () => askWake.close())
   app.decorateRequest('rateLimitRejection', null)
   app.setErrorHandler((cause, request, reply) => {
     const error = cause as FastifyError
@@ -833,7 +837,34 @@ export async function buildApp(
       api.put<{ Body: Static<typeof AskJobsInput> }>('/asks/jobs', { schema: { body: AskJobsInput } }, async (r, s) =>
         send(r, s, await api.timeline.declareAskJobs(r.principal, r.body.jobs)),
       )
-      api.post('/asks/claim', async (r, s) => send(r, s, await api.timeline.claimAsk(r.principal)))
+      api.post<{ Querystring: { waitMs?: string } }>(
+        '/asks/claim',
+        { schema: { querystring: Type.Object({ waitMs: Type.Optional(Type.String({ pattern: '^\\d{1,5}$' })) }) } },
+        async (r, s) => {
+          const claim = () => api.timeline.claimAsk(r.principal)
+          const waitMs = Math.min(Number(r.query.waitMs ?? 0), askClaimWaitMs)
+          if (!waitMs || r.principal.actor.kind !== 'agent') return send(r, s, await claim())
+          const socketTimeout = s.raw.socket?.timeout ?? 0
+          const extendSocketTimeout = socketTimeout > 0 && socketTimeout < waitMs + 15000
+          if (extendSocketTimeout) s.raw.setTimeout(waitMs + 15000)
+          const client = new AbortController()
+          const abort = () => client.abort()
+          s.raw.once('close', abort)
+          const subscription = await askWake.subscribe(r.principal, waitMs, client.signal)
+          try {
+            if (client.signal.aborted) return s
+            // Listen first so a commit between the queue check and the wait cannot be missed.
+            const first = await claim()
+            if (first.ok && !first.value.delivery && (await subscription?.wake) && !client.signal.aborted)
+              return send(r, s, await claim())
+            return send(r, s, first)
+          } finally {
+            subscription?.cancel()
+            s.raw.removeListener('close', abort)
+            if (extendSocketTimeout) s.raw.setTimeout(socketTimeout)
+          }
+        },
+      )
       api.post<{ Params: { id: string }; Body: { lease: string; step?: string } }>(
         '/asks/:id/progress',
         { schema: { params, body: AskProgressInput } },

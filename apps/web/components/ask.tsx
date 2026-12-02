@@ -8,6 +8,16 @@ import { openFor } from '@/lib/date'
 import { routes } from '@/lib/routes'
 import { Button } from './ui/button'
 
+const failureHint: Record<string, string> = {
+  CONTEXT_LIMIT: 'The question and its context are too large. Choose fewer or shorter sources before asking again.',
+  CONTEXT_CHANGED:
+    'Some captured sources are no longer available. Review the thread and selected sources before asking again.',
+  CONTEXT_INVALID: 'The responder could not verify the captured context. Ask again for a fresh capture.',
+  ASK_EXPIRED: 'Request expired.',
+  JOB_FAILED: 'The job stopped before it finished. The run below shows how far it got.',
+  JOB_UNAVAILABLE: 'The responder cannot run this job right now.',
+}
+
 /** One button per choice an agent offered when it asked this person (ADR 0039); a reply in the thread also answers. */
 export function AskChoices({
   askId,
@@ -105,7 +115,7 @@ export function AskStatus({
         <span>
           {label}
           {currentAsk.state === 'failed' && currentAsk.errorCode
-            ? ` · ${currentAsk.errorCode === 'CONTEXT_LIMIT' ? 'The question, its thread and the selected sources alone exceed 50 contributions or 64 KB. Choose fewer or shorter sources' : currentAsk.errorCode === 'CONTEXT_CHANGED' ? 'Captured evidence was removed; review the sources before asking again' : currentAsk.errorCode === 'ASK_EXPIRED' ? 'Request expired' : currentAsk.errorCode === 'JOB_FAILED' ? 'The job stopped before it finished; the run below shows how far it got' : currentAsk.errorCode === 'JOB_UNAVAILABLE' ? 'The responder cannot run this job right now' : 'Try again later'}`
+            ? ` · ${failureHint[currentAsk.errorCode] ?? 'Try again later.'}`
             : ''}
         </span>
         {currentAsk.state === 'queued' &&
@@ -116,7 +126,11 @@ export function AskStatus({
               </span>
             )
           ) : (
-            <span className="ask-queue-help">Not picked up yet. You can return to this conversation later.</span>
+            <span className="ask-queue-help">
+              {currentAsk.errorCode === 'PROVIDER_UNAVAILABLE'
+                ? 'The responder was temporarily unavailable and will retry automatically.'
+                : 'Not picked up yet. You can return to this conversation later.'}
+            </span>
           ))}
         {currentAsk.state === 'queued' && mine && Boolean(currentAsk.options?.length) && (
           <AskChoices
@@ -198,18 +212,33 @@ export function useAskRefresh(id: string | undefined, pending: boolean, refresh:
   useEffect(() => {
     if (!id || !pending) return
     let active = true,
+      running = false,
       timer: ReturnType<typeof setTimeout>
+    function schedule(delay: number) {
+      if (active && !running && document.visibilityState === 'visible') timer = setTimeout(() => void run(), delay)
+    }
     async function run() {
+      if (!active || running || document.visibilityState !== 'visible') return
+      running = true
       try {
-        if (document.visibilityState === 'visible') await callback.current()
+        await callback.current()
+      } catch {
+        // A temporary read failure leaves the pending Ask available for the next refresh.
       } finally {
-        if (active) timer = setTimeout(() => void run(), 5000)
+        running = false
+        schedule(2000)
       }
     }
-    timer = setTimeout(() => void run(), 2000)
+    function visibility() {
+      clearTimeout(timer)
+      schedule(0)
+    }
+    document.addEventListener('visibilitychange', visibility)
+    schedule(1000)
     return () => {
       active = false
       clearTimeout(timer)
+      document.removeEventListener('visibilitychange', visibility)
     }
   }, [id, pending])
 }

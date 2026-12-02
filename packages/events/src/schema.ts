@@ -1292,6 +1292,7 @@ export const AskFailureInput = object({
         'PROVIDER_UNAVAILABLE',
         'CONTEXT_LIMIT',
         'CONTEXT_CHANGED',
+        'CONTEXT_INVALID',
         'INVALID_ANSWER',
         'JOB_UNAVAILABLE',
         'JOB_FAILED',
@@ -1299,6 +1300,7 @@ export const AskFailureInput = object({
     ).map((v) => Type.Literal(v)),
   ),
 })
+export type AskFailureCode = Static<typeof AskFailureInput>['code']
 export interface AskState {
   sourceEventIds?: string[]
   id: string
@@ -1326,6 +1328,9 @@ export interface AskState {
     state: AskState['state']
   }[]
 }
+export const askClaimWaitMs = 20000
+export const askWakeChannel = 'opentimeline_ask_ready'
+
 export interface AskDelivery {
   id: string
   questionId: string

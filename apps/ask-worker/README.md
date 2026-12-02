@@ -24,7 +24,7 @@ pnpm ask:worker --config /absolute/private/path/worker.json
 # --once   make one claim attempt, then exit
 ```
 
-With no `--once`, the worker polls every 10 seconds and backs off for 10 seconds after a retryable error. `401`, `403`, a spool identity mismatch and an answer readback mismatch stop it, because retrying cannot repair them.
+Without `--once`, the worker keeps a claim open for up to 20 seconds. An Ask committed for this agent wakes the claim. When the wait ends, the worker checks the durable queue again. An API without this capability returns an empty claim directly, and the worker maintains its 10-second polling interval. Retryable errors back off for 10 seconds. `401`, `403`, a spool identity mismatch and an answer readback mismatch stop the worker.
 
 ## Configuration
 
@@ -111,7 +111,8 @@ For an ACP job, the worker is the client: it starts one session in `sessionCwd ?
 - Answers are at most 6,000 characters; captured context is at most 50 live contributions and 64 KB.
 - A job holds its lease with `POST /v1/asks/:id/progress` every 30 seconds.
 - A harness call times out after 85 seconds. Direct OpenRouter calls time out after 45 seconds (120 seconds for a job) with 1,600 completion tokens (16,000 for a job).
-- Prepared answers survive restarts: `recoverPrepared` republishes them before the next claim. An answer the API refuses is failed as `INVALID_ANSWER` and removed from the spool.
+- Prepared answers survive restarts and replay with their original context receipt. If captured evidence is withdrawn before acceptance, the Ask ends as `CONTEXT_CHANGED`. A content refusal from the API ends as `INVALID_ANSWER`.
+- Before inference, the worker separates a capture over budget (`CONTEXT_LIMIT`), unavailable sources (`CONTEXT_CHANGED`) and a receipt it cannot verify (`CONTEXT_INVALID`). A closed lease leaves the API's request state intact.
 - Cancellation, a disabled job or a lost lease stops a running job with `SIGTERM`, then `SIGKILL` after 3 seconds, and uploads nothing.
 
 ## References

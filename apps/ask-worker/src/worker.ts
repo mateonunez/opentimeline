@@ -6,6 +6,9 @@ import {
   AskAnswerInput,
   type AskAttachment,
   type AskDelivery,
+  type AskFailureCode,
+  AskFailureInput,
+  askClaimWaitMs,
   type PreparedAskContext,
   type TimelineEvent,
 } from '@opentimeline/events'
@@ -24,6 +27,7 @@ export interface JobRuntime {
   jobs: LoadedJob[]
   upload: Upload
   signal?: AbortSignal
+  waitForWork?: boolean
 }
 export class WorkerError extends Error {
   readonly code: string
@@ -56,10 +60,11 @@ export function localOrigin(value: string) {
 export function createApi(origin: string, token: string | (() => string), signal?: AbortSignal): Api {
   const base = localOrigin(origin)
   return async <T>(path: string, body?: unknown, method?: 'PUT' | 'DELETE') => {
+    const timeout = AbortSignal.timeout(path.startsWith('asks/claim?') ? askClaimWaitMs + 15000 : 15000)
     const response = await fetch(`${base}/v1/${path}`, {
       method: method ?? (body ? 'POST' : 'GET'),
       redirect: 'error',
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       headers: {
         authorization: `Bearer ${typeof token === 'string' ? token : token()}`,
         ...(body ? { 'content-type': 'application/json' } : {}),
@@ -252,6 +257,34 @@ async function save(path: string, value: Prepared) {
 const refused = (cause: unknown) =>
   cause instanceof WorkerError &&
   ['TIMELINE_HTTP_400', 'TIMELINE_HTTP_404', 'TIMELINE_HTTP_413', 'TIMELINE_HTTP_422'].includes(cause.code)
+const closedAsk = (cause: unknown) =>
+  cause instanceof WorkerError &&
+  (cause.code === 'ASK_LEASE_LOST' || cause.apiCode === 'ASK_LEASE_LOST' || cause.apiCode === 'ASK_CANCELLED')
+const changedContext = (cause: unknown) => cause instanceof WorkerError && cause.apiCode === 'ASK_CONTEXT_CHANGED'
+
+async function reportFailure(api: Api, delivery: AskDelivery, code: AskFailureCode) {
+  try {
+    await api(`asks/${delivery.id}/fail`, { lease: delivery.lease, code })
+    return true
+  } catch (cause) {
+    // A requester may cancel or the lease may expire between receiving the error and reporting it.
+    if (closedAsk(cause)) return false
+    throw cause
+  }
+}
+async function discardChangedContext(api: Api, prepared: Prepared, path: string) {
+  if (!(await reportFailure(api, prepared.delivery, 'CONTEXT_CHANGED'))) return
+  await rm(path)
+  console.log(
+    JSON.stringify({
+      at: new Date().toISOString(),
+      event: 'ask.context.discarded',
+      askId: prepared.delivery.id,
+      attempt: prepared.delivery.attempt,
+      code: 'CONTEXT_CHANGED',
+    }),
+  )
+}
 async function discard(api: Api, prepared: Prepared, path: string, cause: WorkerError) {
   await api(`asks/${prepared.delivery.id}/fail`, { lease: prepared.delivery.lease, code: 'INVALID_ANSWER' }).catch(
     (failure) => {
@@ -282,6 +315,7 @@ async function accepted(api: Api, prepared: Prepared) {
     result.event.id !== prepared.delivery.responseId ||
     result.event.parentId !== prepared.delivery.questionId ||
     result.event.provenance?.author.id !== prepared.actorId ||
+    (prepared.contextReceiptId !== undefined && result.event.answerContextId !== prepared.contextReceiptId) ||
     result.event.content[0]?.type !== 'text' ||
     result.event.content[0].text !== prepared.text ||
     result.event.content.length !== 1 + (prepared.attachments?.length ?? 0)
@@ -307,19 +341,7 @@ export async function recoverPrepared(api: Api, directory: string, actorId: stri
       if (!(cause instanceof WorkerError) || cause.code !== 'TIMELINE_HTTP_409') throw cause
       const question = await api<TimelineEvent>(`events/${saved.delivery.questionId}`)
       if (question.deleted || ['failed', 'cancelled', 'answered'].includes(question.ask?.state ?? '')) await rm(path)
-      else if (cause.apiCode === 'ASK_CONTEXT_CHANGED' && question.ask?.state === 'claimed') {
-        await api(`asks/${saved.delivery.id}/fail`, { lease: saved.delivery.lease, code: 'CONTEXT_CHANGED' })
-        await rm(path)
-        console.log(
-          JSON.stringify({
-            at: new Date().toISOString(),
-            event: 'ask.context.discarded',
-            askId: saved.delivery.id,
-            attempt: saved.delivery.attempt,
-            code: 'CONTEXT_CHANGED',
-          }),
-        )
-      }
+      else if (changedContext(cause) && question.ask?.state === 'claimed') await discardChangedContext(api, saved, path)
     }
   }
 }
@@ -330,7 +352,8 @@ export async function processAsk(
   actorId: string,
   runtime?: JobRuntime,
 ): Promise<boolean> {
-  const { delivery } = await api<{ delivery: AskDelivery | null }>('asks/claim', {})
+  const claimPath = runtime?.waitForWork ? `asks/claim?waitMs=${askClaimWaitMs}` : 'asks/claim'
+  const { delivery } = await api<{ delivery: AskDelivery | null }>(claimPath, {})
   if (!delivery) {
     await recoverPrepared(api, directory, actorId)
     return false
@@ -355,24 +378,24 @@ export async function processAsk(
       if (delivery.job && (!job || !runtime)) throw new WorkerError('JOB_UNAVAILABLE')
       const capture = await api<PreparedAskContext>(`asks/${delivery.id}/context`, { lease: delivery.lease })
       const question = capture.question
+      if (question.deleted || capture.receipt.redacted) throw new WorkerError('CONTEXT_CHANGED')
+      if (Buffer.byteLength(capture.markdown) > 64000 || capture.receipt.eventIds.length > 50)
+        throw new WorkerError('CONTEXT_LIMIT')
       if (
         question.id !== delivery.questionId ||
         question.conversationId !== delivery.conversationId ||
-        question.deleted ||
         capture.receipt.questionId !== question.id ||
+        capture.receipt.conversationId !== question.conversationId ||
         capture.receipt.cutoff !== question.sequence ||
         capture.receipt.actorId !== actorId ||
         capture.receipt.markdown !== capture.markdown ||
-        capture.receipt.redacted ||
         capture.receipt.sha256 !== createHash('sha256').update(capture.markdown).digest('hex') ||
-        Buffer.byteLength(capture.markdown) > 64000 ||
-        capture.receipt.eventIds.length > 50 ||
         !capture.receipt.eventIds.includes(question.id) ||
         (capture.receipt.selectedEventIds ?? []).some((id) => !capture.receipt.eventIds.includes(id)) ||
         JSON.stringify([...(capture.receipt.selectedEventIds ?? [])].sort()) !==
           JSON.stringify([...(question.ask?.sourceEventIds ?? [])].sort())
       )
-        throw new WorkerError('CONTEXT_LIMIT')
+        throw new WorkerError('CONTEXT_INVALID')
       const context = capture.markdown
       lease?.step('prepare')
       const asked = question.content.flatMap((b) => ('text' in b ? [b.text] : [])).join('\n\n')
@@ -442,30 +465,30 @@ export async function processAsk(
       )
         throw new WorkerError('INVALID_ANSWER')
     } catch (cause) {
-      // Cancelled, disabled or expired while the job ran: nobody waits for this answer any more.
-      if (cause instanceof WorkerError && cause.code === 'ASK_LEASE_LOST') {
+      const proposedCode =
+        cause instanceof WorkerError
+          ? changedContext(cause)
+            ? 'CONTEXT_CHANGED'
+            : cause.apiCode === 'CONTEXT_LIMIT'
+              ? 'CONTEXT_LIMIT'
+              : cause.code
+          : undefined
+      const code = Value.Check(AskFailureInput.properties.code, proposedCode) ? proposedCode : 'PROVIDER_UNAVAILABLE'
+      // Closed requests retain the API's actual state.
+      if (closedAsk(cause) || !(await reportFailure(api, delivery, code))) {
         console.log(
           JSON.stringify({
             at: new Date().toISOString(),
             event: 'ask.abandoned',
             askId: delivery.id,
             attempt: delivery.attempt,
-            code: 'ASK_LEASE_LOST',
+            code:
+              cause instanceof WorkerError && cause.apiCode === 'ASK_CANCELLED' ? 'ASK_CANCELLED' : 'ASK_LEASE_LOST',
             elapsedMs: Date.now() - started,
           }),
         )
         return true
       }
-      const code =
-        cause instanceof WorkerError &&
-        ['CONTEXT_LIMIT', 'INVALID_ANSWER', 'JOB_UNAVAILABLE', 'JOB_FAILED'].includes(cause.code)
-          ? cause.code
-          : cause instanceof WorkerError && cause.apiCode === 'ASK_CONTEXT_CHANGED'
-            ? 'CONTEXT_CHANGED'
-            : cause instanceof WorkerError && ['CONTEXT_LIMIT', 'ASK_CANCELLED'].includes(cause.apiCode ?? '')
-              ? 'CONTEXT_LIMIT'
-              : 'PROVIDER_UNAVAILABLE'
-      await api(`asks/${delivery.id}/fail`, { lease: delivery.lease, code })
       console.log(
         JSON.stringify({
           at: new Date().toISOString(),
@@ -489,10 +512,18 @@ export async function processAsk(
     try {
       await accepted(api, prepared)
     } catch (cause) {
-      if (refused(cause)) throw cause
+      if (refused(cause) || closedAsk(cause) || changedContext(cause)) throw cause
       await accepted(api, prepared)
     }
   } catch (cause) {
+    if (changedContext(cause)) {
+      await discardChangedContext(api, prepared, path)
+      return true
+    }
+    if (cause instanceof WorkerError && cause.apiCode === 'ASK_CANCELLED') {
+      await rm(path)
+      return true
+    }
     if (!refused(cause)) throw cause
     await discard(api, prepared, path, cause as WorkerError)
     return true

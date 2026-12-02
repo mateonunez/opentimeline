@@ -23,6 +23,7 @@ import { attempt, TimelineError } from './result.ts'
 import { createSavedSearches } from './saved-searches.ts'
 import {
   admission,
+  askWakeChannel,
   type ConversationExport,
   type Feed,
   featurePreviewState,
@@ -956,6 +957,12 @@ export function createService(
               ],
             )
             await audit(db, p, 'ask.queued', requestId)
+            if (!askPerson)
+              await db.query("SELECT pg_notify($1, $2::uuid::text || ':' || $3::uuid::text)", [
+                askWakeChannel,
+                p.organization.id,
+                input.ask.targetActorId,
+              ])
           }
           if (answer) {
             await db.query(

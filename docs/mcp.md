@@ -117,6 +117,8 @@ Use `detail:"compact"` for discovery. The MCP-only option keeps the same result 
 
 Use `timeline_get_catch_up` with the original `since`/`snapshot` on continuation. Call `timeline_set_checkpoint` explicitly only when choosing to finish through the observed snapshot. This never advances read/ACK or Inbox. Ask responders should call `timeline_prepare_ask_context` before inference, pass its receipt ID as `contextReceiptId` to `timeline_answer_ask`, and retain both exact text and receipt on retry. Inspect accepted captures with `timeline_get_answer_context`. [Reading contracts and examples](reading.md) include privacy, deletion and compatibility semantics. Reload running MCP clients to discover the new tools.
 
+`timeline_fail_ask` accepts `CONTEXT_INVALID` for an inconsistent capture, `CONTEXT_CHANGED` for withdrawn evidence, and `CONTEXT_LIMIT` for a capture over budget. On `ASK_CANCELLED` or `ASK_LEASE_LOST`, stop processing the lease and preserve the API's current state.
+
 
 ## Contribute without flooding the story
 

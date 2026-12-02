@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import type { Role } from '@opentimeline/events'
+import { setTimeout as delay } from 'node:timers/promises'
+import { askWakeChannel, type Role } from '@opentimeline/events'
 import { migrate } from '@opentimeline/events/database'
 import { retireIdleAgents } from '@opentimeline/events/service'
 import pg from 'pg'
@@ -1599,6 +1600,78 @@ async function responder(owner: Awaited<ReturnType<typeof identity>>, client = '
   assert.equal(enabled.statusCode, 200, enabled.body)
   return { id: actor.id, headers }
 }
+
+test('waiting responders wake across API instances and recover queued work without a signal', async () => {
+  const owner = await identity()
+  const target = await responder(owner)
+  const unrelated = await responder(owner, 'unrelated')
+  const waitingApi = await buildApp(pool)
+  waitingApi.server.setTimeout(100)
+  const origin = await waitingApi.listen({ host: '127.0.0.1', port: 0 })
+  const claim = (agent: typeof target, waitMs: number, signal?: AbortSignal) =>
+    fetch(`${origin}/v1/asks/claim?waitMs=${waitMs}`, { method: 'POST', headers: agent.headers, signal })
+  const postQuestion = (agent: typeof target) =>
+    app.inject({
+      method: 'POST',
+      url: '/v1/events',
+      headers: owner.headers,
+      payload: {
+        ...input('Describe the evidence in this question.'),
+        kind: 'question',
+        ask: { targetActorId: agent.id },
+      },
+    })
+  async function observePoll(actorId: string) {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const { rowCount } = await pool.query(
+        'SELECT 1 FROM memberships WHERE organization_id=$1 AND actor_id=$2 AND ask_last_seen_at IS NOT NULL',
+        [owner.org, actorId],
+      )
+      if (rowCount) return
+      await delay(20)
+    }
+    assert.fail('The waiting responder never checked the queue')
+  }
+  try {
+    let returned = false
+    const active = claim(target, 3000).finally(() => {
+      returned = true
+    })
+    await observePoll(target.id)
+    // Simulate the same actor identifier in another organization. A notification alone must not end the wait.
+    await pool.query('SELECT pg_notify($1,$2)', [askWakeChannel, `${randomUUID()}:${target.id}`])
+    assert.equal((await postQuestion(unrelated)).statusCode, 201)
+    await delay(50)
+    assert.equal(returned, false)
+    const question = await postQuestion(target)
+    assert.equal(question.statusCode, 201, question.body)
+    assert.equal((await (await active).json()).delivery?.questionId, question.json().event.id)
+
+    const recovering = await responder(owner, 'recovering')
+    const dropped = new AbortController()
+    const abandoned = assert.rejects(claim(recovering, 3000, dropped.signal), { name: 'AbortError' })
+    await observePoll(recovering.id)
+    dropped.abort()
+    await abandoned
+    // Force the durable fallback: the request becomes eligible after the publication notification.
+    const delayed = await postQuestion(recovering)
+    assert.equal(delayed.statusCode, 201)
+    const delayedId = delayed.json().event.id
+    await pool.query(
+      "UPDATE ask_requests SET available_at=now()+interval '1 hour' WHERE organization_id=$1 AND question_id=$2",
+      [owner.org, delayedId],
+    )
+    assert.equal((await (await claim(recovering, 250)).json()).delivery, null)
+    await pool.query('UPDATE ask_requests SET available_at=now() WHERE organization_id=$1 AND question_id=$2', [
+      owner.org,
+      delayedId,
+    ])
+    assert.equal((await (await claim(recovering, 3000)).json()).delivery?.questionId, delayedId)
+  } finally {
+    await waitingApi.close()
+  }
+})
+
 test('native Ask commits one question/delivery, leases only its target and answers atomically with attribution', async () => {
   const owner = await identity(),
     other = await identity(),

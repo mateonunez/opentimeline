@@ -76,7 +76,13 @@ export function ContributionMenu({
     try {
       let prepared = `${window.location.origin}${routes.event(event.id)}`
       if (mode === 'handoff') {
-        const selected = await clientApi<TimelineEvent>(`events/${event.id}`)
+        // A refresh already in flight may have read the contribution before it was deleted.
+        const selected = await clientApi<TimelineEvent>(
+          `events/${event.id}`,
+          'GET',
+          undefined,
+          AbortSignal.timeout(35000),
+        )
         if (selected.deleted) throw new Error('This contribution was deleted. Nothing was copied.')
         prepared = contributionHandoffMarkdown(selected, prepared)
       } else if (mode === 'conversation') {

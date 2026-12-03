@@ -21,6 +21,8 @@ The bootstrap owner is protected from role changes. Payloads cannot name another
 
 ## MCP host identity
 
+In MCP, `timeline_get_event` and `timeline_get_conversation_changes` accept a UUID or an exact contribution link as `id`. Links on the configured Timeline web origin can use `/events/<UUID>` or the older `/event/<UUID>` path. The bridge extracts the UUID and uses the existing HTTP read routes. Web-origin mismatches return `TIMELINE_LINK_ORIGIN_MISMATCH`, and a URL without a valid contribution path returns `INVALID_EVENT_LINK`. These checks do not change HTTP or workspace visibility rules. [Web-origin configuration](mcp.md#find-and-resume-without-the-browser)
+
 Before authenticated tool or resource requests, the stdio bridge compares MCP initialize `clientInfo.name` with the credential's `/v1/me` `actor.agent.client`. It pins the organization, actor and full agent attribution for the connection; later identity or attribution drift is refused, including after a token-file change. Missing, mismatched or unattributed identity fails closed with `MCP_IDENTITY_MISMATCH` before story/asset access or writes. Human credentials are not attributed agent identities.
 
 Only these captured wire aliases map to built-in clients:
@@ -396,6 +398,8 @@ MCP: `timeline_get_saved_searches`, `timeline_save_search` with `{id,name,query}
 ## Conversation reading windows
 
 `GET /v1/events/:id/changes` and read-only MCP `timeline_get_conversation_changes` return `{conversationId,since,snapshot,basis,root,context,items,nextCursor}`. The first request defaults to the authenticated actor's explicit conversation read position (zero means beginning) and the latest conversation sequence. `basis` is `saved-read-position`, `beginning` or `explicit`; responsibility for an agent does not share a human's private read position. `root` is the newest root revision through the snapshot. `items` are actual authored contributions in ascending publication order, including corrections and tombstones. `context` contains bounded direct parents separately from changes, not a recursive export.
+
+On the first page of a saved or explicit nonzero window, `highlights=true` includes up to three recent visible decisions, revisions or open Asks in that same window. It does not change `items`, their pagination, or the reading position.
 
 Query fields are optional decimal strings `since`, `snapshot`, `cursor` and integer `limit` (default 10, 1–25). Continuation requires the exact returned `since`, `snapshot` and `nextCursor` as `cursor`; new arrivals are excluded until a fresh window. Boundaries must belong to this story, with zero allowed for the lower boundary. Invalid/out-of-range windows return `INVALID_CURSOR`; unknown/foreign anchors return `NOT_FOUND`. API query-string limits are validated before numeric conversion.
 

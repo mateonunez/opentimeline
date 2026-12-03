@@ -35,7 +35,9 @@ export function ConversationUpdates({ eventId, initialOpen = false }: { eventId:
       setError('')
       const query = new URLSearchParams({
         limit: '5',
-        ...(previous ? { since: previous.since, snapshot: previous.snapshot, cursor: previous.nextCursor! } : {}),
+        ...(previous
+          ? { since: previous.since, snapshot: previous.snapshot, cursor: previous.nextCursor! }
+          : { highlights: 'true' }),
       })
       try {
         const next = await clientApi<ConversationChanges>(`events/${eventId}/changes?${query}`)
@@ -78,16 +80,7 @@ export function ConversationUpdates({ eventId, initialOpen = false }: { eventId:
   }, [page, expanded, id])
   const beginning = page?.since === '0'
   if (!initialOpen && !error && (beginning || !page?.items.length)) return null
-  const highlights =
-    !expanded && !beginning
-      ? (page?.items
-          .filter(
-            (event) =>
-              !event.deleted &&
-              (event.decision || event.supersedesId || event.ask?.state === 'queued' || event.ask?.state === 'claimed'),
-          )
-          .slice(0, 3) ?? [])
-      : []
+  const highlights = !expanded ? (page?.highlights ?? []) : []
   return (
     <section className="conversation-updates" aria-label="Resume this story" aria-busy={busy}>
       <div className="conversation-updates-heading">

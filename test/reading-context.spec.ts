@@ -676,12 +676,16 @@ test('conversation changes resume in ascending frozen pages with exact older-par
     correctionReason: 'Clarify the original evidence window.',
   })
   const before = await call(reader, `events/${root.id}/conversation`)
-  const first = await call(reader, `events/${answer.id}/changes?limit=1`)
+  const first = await call(reader, `events/${answer.id}/changes?limit=1&highlights=true`)
   assert.equal(first.conversationId, root.id)
   assert.equal(first.since, question.sequence)
   assert.equal(first.snapshot, correction.sequence)
   assert.equal(first.basis, 'saved-read-position')
   assert.equal(first.root.id, correction.id)
+  assert.deepEqual(
+    first.highlights.map((event: { id: string }) => event.id),
+    [correction.id],
+  )
   const earlier = await call(reader, `events/${root.id}/changes?since=0&snapshot=${question.sequence}`)
   assert.equal(earlier.root.id, root.id)
   assert.ok(!earlier.items.some((e: { id: string }) => e.id === correction.id))

@@ -64,6 +64,7 @@ All of these are unset in the default `local` mode, which signs in with Timeline
 | `TIMELINE_AGENT_PROJECT` | `clients:setup` | `OpenTimeline` | Project label on new agent identities. | [Harnesses](harnesses.md#prepare-the-clients) |
 | `TIMELINE_TOKEN_FILE` | MCP bridge, `smoke`, `ui:check`, `search-eval`, `reading-editions` | `.local/<slug>-owner.token` for `smoke` and `ui:check`; none for the bridge | Credential file. The bridge renews a file-based agent credential near expiry. | [MCP](mcp.md) |
 | `TIMELINE_TOKEN` | MCP bridge | none | Inline credential, used when no token file is set; it does not renew. | [MCP](mcp.md) |
+| `TIMELINE_WEB_ORIGIN` | MCP bridge | The API origin, or the same loopback host on port 4430 when the local HTTP API uses 4431 | Web origin accepted for contribution links. Set it explicitly for a separate or custom web origin. | [MCP](mcp.md#find-and-resume-without-the-browser) |
 | `TIMELINE_MCP_PROFILE` | MCP bridge | `full` | `reader`, `contributor`, `responder` or `full` tool catalogue. | [MCP](mcp.md#start-a-new-harness-with-a-clear-workflow) |
 | `TIMELINE_MCP_TOOLS` | MCP bridge | the whole profile | JSON array of exact tool names; `[]` exposes none. | [MCP](mcp.md) |
 | `TIMELINE_OTEL_PORT` | `signals:otel` | `4318` | Port of the local OTLP/HTTP receiver. | [Harnesses](harnesses.md#opentelemetry-as-a-system) |

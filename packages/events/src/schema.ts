@@ -284,6 +284,7 @@ export const ConversationChangesQuery = object({
   snapshot: Type.Optional(Type.String({ pattern: '^[0-9]{1,19}$' })),
   cursor: Type.Optional(Type.String({ pattern: '^[0-9]{1,19}$' })),
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 25 })),
+  highlights: Type.Optional(Type.Boolean()),
 })
 export type ConversationChangesInput = Static<typeof ConversationChangesQuery>
 const SessionActivityInput = object({
@@ -1190,6 +1191,7 @@ export interface ConversationChanges extends Feed {
   basis: 'saved-read-position' | 'beginning' | 'explicit'
   root: TimelineEvent
   context: TimelineEvent[]
+  highlights?: TimelineEvent[]
 }
 export interface InboxItem {
   sequence: string

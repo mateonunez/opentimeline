@@ -113,7 +113,11 @@ export function onboardingChecks(bridge: Bridge, responder: Responder | undefine
     responder?.instance === bridge.instance &&
     responder?.responsibleActorId === bridge.responsibleActorId
   const checks: Check[] = [
-    { capability: 'identity', state: 'verified', detail: `Attributed connection: ${bridge.instance}.` },
+    {
+      capability: 'identity',
+      state: 'verified',
+      detail: `${bridge.instance} is connected to ${bridge.workspace}. Profile: ${bridge.profile}. Scopes: ${bridge.scopes?.join(', ') ?? 'membership defaults'}.`,
+    },
   ]
   if (capabilities.length) {
     if (!responder)
@@ -223,6 +227,9 @@ export async function inspectAgentOnboarding(
     client,
     actorId: bridge.actorId,
     instance: bridge.instance,
+    workspace: bridge.workspace,
+    profile: bridge.profile,
+    scopes: bridge.scopes,
     ...onboardingChecks(bridge, responder, [...new Set(capabilities)]),
   }
 }

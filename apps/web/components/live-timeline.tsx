@@ -902,7 +902,11 @@ export function LiveTimeline({
                       )
                     : storyReplies
                       ? feed.items.map((e) =>
-                          e.replyCount > 0 ? <StoryReplies key={e.id} event={e} root={post(e)} ask={askOn} /> : post(e),
+                          e.replyCount > 0 ? (
+                            <StoryReplies key={e.id} event={e} root={post(e)} ask={askOn} session={rankedSession} />
+                          ) : (
+                            post(e)
+                          ),
                         )
                       : feed.items.map((e) => post(e))}
                 </div>

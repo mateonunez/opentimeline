@@ -83,6 +83,7 @@ test('should use its dedicated token file and share the authenticated API contra
     await writeFile(join(directory, 'identity.json'), JSON.stringify({ actorId: actor, organizationId: org }))
     const checked = await checkClient(checkedConfig)
     assert.equal(checked.actorId, actor)
+    assert.equal(checked.workspace, org)
     assert.equal(checked.inference, false)
     await writeFile(join(directory, 'identity.json'), JSON.stringify({ actorId: actor, organizationId: randomUUID() }))
     await assert.rejects(checkClient(checkedConfig), /Organization differs/)
@@ -399,6 +400,13 @@ test('should use its dedicated token file and share the authenticated API contra
     const linkedAnswer = parse(await client.callTool({ name: 'timeline_get_event', arguments: { id: answerLink } }))
     assert.equal(linkedAnswer.id, answered.event.id)
     assert.equal(linkedAnswer.parentId, question.json().event.id)
+    const legacy = parse(
+      await client.callTool({
+        name: 'timeline_get_event',
+        arguments: { id: answerLink.replace('/events/', '/event/') },
+      }),
+    )
+    assert.equal(legacy.id, answered.event.id)
     const foreignLink = parse(
       await client.callTool({
         name: 'timeline_get_event',

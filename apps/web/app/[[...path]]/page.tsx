@@ -14,7 +14,8 @@ import { cache } from 'react'
 import { AccessRequired } from '@/components/access-required'
 import { LiveTimeline } from '@/components/live-timeline'
 import { serverApi } from '@/lib/api'
-import { mediaSearchFilter, parseTimelinePath, profileSearch, routes, spaceSearchFilter } from '@/lib/routes'
+import { readHomeFeed } from '@/lib/home-branch'
+import { mediaSearchFilter, parseTimelinePath, profileSearch, routes, routeUuid, spaceSearchFilter } from '@/lib/routes'
 import { sidebarSpacesCookie, sidebarSpacesOpen } from '@/lib/spaces'
 export const dynamic = 'force-dynamic'
 type Props = {
@@ -113,15 +114,15 @@ export default async function Page({ params, searchParams }: Props) {
     let [feedResponse, peopleResponse, spacesResponse] = await Promise.all([
       feedless
         ? Response.json({ items: [], nextCursor: null })
-        : serverApi(
-            profileId
-              ? profileSearch(profileId, filters.kind)
-              : searching
-                ? `search?${search}`
-                : view === 'home'
-                  ? 'feed'
+        : view === 'home' && !searching
+          ? readHomeFeed(serverApi, routeUuid(query.session), routeUuid(query.branch))
+          : serverApi(
+              profileId
+                ? profileSearch(profileId, filters.kind)
+                : searching
+                  ? `search?${search}`
                   : `events?${new URLSearchParams({ view: view === 'following' || view === 'saved' ? view : 'all', replies: 'include', ...(route.space ? { space: route.space } : {}), ...(status ? { status } : {}) })}`,
-          ),
+            ),
       read('people'),
       read('spaces'),
     ])

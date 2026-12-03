@@ -607,7 +607,7 @@ export function createMcp(options: {
   function contributionId(reference: string) {
     if (uuid.test(reference)) return reference
     const url = URL.parse(reference)
-    const id = url?.pathname.match(/^\/events\/([^/]+)\/?$/)?.[1]
+    const id = url?.pathname.match(/^\/events?\/([^/]+)\/?$/)?.[1]
     if (!url || url.username || url.password || !id || !uuid.test(id))
       throw new McpRequestError({
         code: 'INVALID_EVENT_LINK',

@@ -83,12 +83,13 @@ export async function previewGitHubPull(
       throw new TimelineError('GITHUB_RESPONSE_INVALID', 'GitHub returned an invalid pull request.', 502)
     const head = pull.head.sha
     const [runs, statuses] = await Promise.all([
-      github(`${path}/commits/${head}/check-runs?filter=latest&per_page=20`, read).catch(() => null),
-      github(`${path}/commits/${head}/status?per_page=1`, read).catch(() => null),
+      github(`${path}/commits/${head}/check-runs?filter=latest&per_page=20`, read),
+      github(`${path}/commits/${head}/status?per_page=1`, read),
     ])
+    if (!Value.Check(Runs, runs) || !Value.Check(Statuses, statuses) || statuses.sha !== head)
+      throw new TimelineError('GITHUB_RESPONSE_INVALID', 'GitHub could not verify checks on this head. Try again.', 502)
     const status = pull.merged ? 'Merged' : pull.state === 'closed' ? 'Closed' : pull.draft ? 'Draft' : 'Open'
-    const hasRuns = Value.Check(Runs, runs)
-    const checks = (hasRuns ? runs.check_runs : [])
+    const checks = runs.check_runs
       .filter((run) => run.head_sha === head)
       .sort((a, b) => a.name.localeCompare(b.name) || (a.details_url ?? '').localeCompare(b.details_url ?? ''))
     const rows: GitHubPullSnapshot['table']['rows'] = [
@@ -96,14 +97,10 @@ export async function previewGitHubPull(
       ['Base branch', detail(pull.base.ref) || 'Unknown'],
       ['PR head commit', head],
       ['Merge commit', pull.merged ? (pull.merge_commit_sha ?? 'Unavailable') : 'Pending'],
-      ['Check runs on PR head', hasRuns ? `${checks.length} of ${runs.total_count} listed` : 'Unavailable'],
+      ['Check runs on PR head', `${checks.length} of ${runs.total_count} listed`],
       [
         'Commit statuses on PR head',
-        Value.Check(Statuses, statuses) && statuses.sha === head
-          ? statuses.total_count
-            ? `${statuses.state} (${statuses.total_count})`
-            : 'None reported'
-          : 'Unavailable',
+        statuses.total_count ? `${statuses.state} (${statuses.total_count})` : 'None reported',
       ],
       ...checks.map((check) => [detail(check.name) || 'Check', detail(check.conclusion ?? check.status) || 'Unknown']),
     ]

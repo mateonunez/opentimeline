@@ -56,6 +56,7 @@ export function GitHubPullSource({
       setPreview(await clientApi<GitHubPullPreview>('sources/github-preview', 'POST', { url }))
       intent.current = null
     } catch (cause) {
+      setPreview(undefined)
       setError(cause instanceof Error ? cause.message : 'GitHub could not provide this source.')
     } finally {
       setBusy(null)

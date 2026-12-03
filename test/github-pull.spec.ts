@@ -130,3 +130,24 @@ test('returning to older observed facts creates a new revision and retrying an u
   assert.equal(versionGitHubPull(good, failedEvent).snapshot.origin.revision, recovered.snapshot.origin.revision)
   assert.equal(versionGitHubPull(good, recoveredEvent).unchanged, true)
 })
+
+test('a failed or inconsistent check read cannot masquerade as changed evidence', async () => {
+  const ordinary = gateway()
+  const capture = await preview(ordinary)
+  assert.equal(capture.table.rows.at(-1)?.[1], 'success')
+  const limited = await previewGitHubPull(url, (input, config) =>
+    String(input).includes('/check-runs')
+      ? Promise.resolve(new Response(null, { status: 429 }))
+      : ordinary(input, config),
+  )
+  assert(!limited.ok)
+  assert.equal(limited.error.code, 'GITHUB_RATE_LIMITED')
+  const inconsistent = await previewGitHubPull(url, (input, config) =>
+    new URL(String(input)).pathname.endsWith('/status')
+      ? Promise.resolve(Response.json({ sha: merge, state: 'success', total_count: 1 }))
+      : ordinary(input, config),
+  )
+  assert(!inconsistent.ok)
+  assert.equal(inconsistent.error.code, 'GITHUB_RESPONSE_INVALID')
+  assert.equal((await preview(ordinary)).origin.revision, capture.origin.revision)
+})

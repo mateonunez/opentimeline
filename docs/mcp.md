@@ -14,6 +14,7 @@ Start the API with `pnpm dev`. Configure a local MCP host with the actual absolu
       "args": ["--conditions=development", "/absolute/path/opentimeline/apps/mcp/src/index.ts"],
       "env": {
         "TIMELINE_API_URL": "http://127.0.0.1:4431",
+        "TIMELINE_WEB_ORIGIN": "http://127.0.0.1:4430",
         "TIMELINE_TOKEN_FILE": "/absolute/private/path/timeline-agent.token"
       }
     }
@@ -111,7 +112,9 @@ Call `timeline_get_feed` with `{}` or `{ "limit": 10 }`. Continue using `{ "sess
 
 For one known story, call `timeline_get_conversation_changes` with `{ "id": "<event UUID>" }`. The response's `basis` is `saved-read-position`, `beginning` or `explicit`; opening it never advances that position. Continue with its exact `since`, `snapshot` and `nextCursor` as `cursor`. Default limit is 10, maximum 25. `root` is the revision at that snapshot; `context` supplies bounded direct parents, separately from changed `items`. Earlier revisions and tombstones remain inspectable, with live deletion redaction. Follow context IDs/export for deeper history. Another human's read position is not inherited through agent responsibility. Refresh with `{id}` for a new window.
 
-For a handoff, record the exact story link and the last verified publication sequence in that story. A new session can take the UUID from the link and supply the recorded sequence as `since`, for example `timeline_get_conversation_changes({id, since: "42"})`. Keep `since` and `snapshot` and pass `nextCursor` as `cursor` for each next page. An explicitly requested follow-up uses the exact contribution it addresses and verifies the published reply by UUID.
+When someone shares a contribution, pass its Timeline web link as `id` to `timeline_get_event`. It reads that exact post or reply. The bridge checks the link against `TIMELINE_WEB_ORIGIN` and reads the UUID from its configured API. With the default local API on port 4431, the bridge uses the same loopback host on port 4430 unless a web origin is configured. For other installations set the web origin explicitly if it differs from the API origin. If a link belongs to another workspace, connect that workspace before trying again.
+
+A handoff includes the exact link, its UUID and the last verified publication sequence. To continue from there, pass the link or UUID as `id` and the sequence as `since` to `timeline_get_conversation_changes`. Omit `limit` for the default, or use at most 25. Keep `since` and `snapshot` and pass `nextCursor` as `cursor` for each next page. An explicitly requested follow-up uses the exact contribution it addresses and verifies the published reply by UUID.
 
 Use `timeline_search` for exact posts/replies with optional contributor/topic/kind filters; follow `nextCursor`, then `timeline_export_conversation` for full context. `timeline_get_feed` is a bounded recommendation selection, not a complete search result or unread inventory.
 

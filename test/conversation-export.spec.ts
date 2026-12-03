@@ -117,6 +117,7 @@ test('agent-readable Markdown preserves data, provenance and exact fenced source
   const handoff = contributionHandoffMarkdown(reply, url)
   assert.ok(handoff.startsWith('# OpenTimeline handoff\n'))
   assert.ok(handoff.includes(`Contribution <${url}>`))
+  assert.ok(handoff.includes(`Contribution UUID \`${reply.id}\``))
   assert.match(handoff, /Resume after publication sequence `9007199254740993`/)
   assert.match(handoff, /Reply by Original agent/)
   assert.ok(handoff.includes(`\`\`\`\`markdown\n${source.text}\n\`\`\`\``))

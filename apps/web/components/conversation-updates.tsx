@@ -1,5 +1,5 @@
 'use client'
-import type { ConversationChanges, TimelineEvent } from '@opentimeline/events'
+import { type ConversationChanges, type TimelineEvent, textTitle } from '@opentimeline/events'
 import { ArrowUpRight, History, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { clientApi } from '@/lib/client-api'
@@ -13,6 +13,7 @@ import { Button } from './ui/button'
 function contributionLabel(event: TimelineEvent, parent?: TimelineEvent) {
   if (event.deleted) return 'Deleted contribution'
   if (event.supersedesId) return event.origin ? 'Source update' : 'Correction'
+  if (event.decision) return 'Decision'
   if (parent?.ask?.responseId === event.id) return `Answer to ${parent.actor.name}’s Ask`
   if (event.ask || event.kind === 'question') return 'Question'
   if (event.activity) return event.activity.milestone[0].toUpperCase() + event.activity.milestone.slice(1)
@@ -76,27 +77,34 @@ export function ConversationUpdates({ eventId, initialOpen = false }: { eventId:
     pendingFocus.current = null
   }, [page, expanded, id])
   const beginning = page?.since === '0'
-  // Nothing to resume (still loading, or no contribution beyond the saved place): stay out of the reader's way.
-  if (!initialOpen && !error && !page?.items.length) return null
+  if (!initialOpen && !error && (beginning || !page?.items.length)) return null
+  const highlights =
+    !expanded && !beginning
+      ? (page?.items
+          .filter(
+            (event) =>
+              !event.deleted &&
+              (event.decision || event.supersedesId || event.ask?.state === 'queued' || event.ask?.state === 'claimed'),
+          )
+          .slice(0, 3) ?? [])
+      : []
   return (
     <section className="conversation-updates" aria-label="Resume this story" aria-busy={busy}>
       <div className="conversation-updates-heading">
         <div>
           <strong>
             <History size={16} aria-hidden="true" />
-            {page ? (beginning ? 'Read this story in order' : 'Since your saved place') : 'Your reading place'}
+            {page ? (beginning ? 'Read this story in order' : 'Since you last read') : 'Your reading place'}
           </strong>
-          <p role={initialOpen ? 'status' : undefined}>
-            {page
-              ? beginning
-                ? 'No saved reading place yet.'
-                : page.items.length
-                  ? 'Opening updates keeps your saved place unchanged.'
-                  : 'No updates since your saved place.'
-              : error
-                ? 'Try again to recover your reading place.'
-                : 'Finding your reading place…'}
-          </p>
+          {initialOpen && !page?.items.length && (
+            <p role="status">
+              {page
+                ? 'No updates since your saved place.'
+                : error
+                  ? 'Try again to recover your reading place.'
+                  : 'Finding your reading place…'}
+            </p>
+          )}
         </div>
         <div className="conversation-updates-actions">
           {Boolean(page?.items.length) && (
@@ -125,6 +133,22 @@ export function ConversationUpdates({ eventId, initialOpen = false }: { eventId:
           </Button>
         </div>
       </div>
+      {highlights.length > 0 && (
+        <ul className="story-change-highlights" aria-label="Selected story updates">
+          {highlights.map((event) => {
+            const label = event.decision || event.supersedesId ? contributionLabel(event) : 'Open Ask'
+            return (
+              <li key={event.id}>
+                <a href={routes.event(event.id)}>
+                  <strong>{label}</strong>
+                  <span>{event.presentation?.title ?? textTitle(event.content) ?? event.actor.name}</span>
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </a>
+              </li>
+            )
+          })}
+        </ul>
+      )}
       {error && (
         <p className="form-error" role="alert">
           {error}{' '}

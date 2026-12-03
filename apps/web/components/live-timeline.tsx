@@ -958,7 +958,7 @@ export function LiveTimeline({
                   people={people}
                   items={feed.items}
                   link={link}
-                  actions={forYou && <AskAnywhere principal={principal} people={people} immersive />}
+                  actions={forYou && <AskAnywhere principal={principal} people={people} />}
                 />
               )}
             </div>

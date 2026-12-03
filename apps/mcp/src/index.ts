@@ -47,6 +47,7 @@ if (allowedTools !== undefined && (!Array.isArray(allowedTools) || allowedTools.
   throw new Error('TIMELINE_MCP_TOOLS must be a JSON array of tool names.')
 const server = createMcp({
   apiUrl,
+  webOrigin: process.env.TIMELINE_WEB_ORIGIN,
   token: current,
   renewToken,
   allowedTools,

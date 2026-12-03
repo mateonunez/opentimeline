@@ -61,6 +61,7 @@ test('should use its dedicated token file and share the authenticated API contra
           TIMELINE_LANE: '',
           TIMELINE_TOKEN_FILE: tokenFile,
           TIMELINE_API_URL: address,
+          TIMELINE_WEB_ORIGIN: 'https://timeline.example.test',
         },
         stderr: 'pipe',
       }),
@@ -394,6 +395,18 @@ test('should use its dedicated token file and share the authenticated API contra
     )
     assert.equal(answered.event.id, job.responseId)
     assert.equal(answered.event.parentId, question.json().event.id)
+    const answerLink = `https://timeline.example.test/events/${answered.event.id}?from=following`
+    const linkedAnswer = parse(await client.callTool({ name: 'timeline_get_event', arguments: { id: answerLink } }))
+    assert.equal(linkedAnswer.id, answered.event.id)
+    assert.equal(linkedAnswer.parentId, question.json().event.id)
+    const foreignLink = parse(
+      await client.callTool({
+        name: 'timeline_get_event',
+        arguments: { id: answerLink.replace('timeline.example.test', 'other.example.test') },
+      }),
+    )
+    assert.equal(foreignLink.error.code, 'TIMELINE_LINK_ORIGIN_MISMATCH')
+    assert.match(foreignLink.error.message, /TIMELINE_WEB_ORIGIN/)
     const answerRetry = parse(
       await client.callTool({
         name: 'timeline_answer_ask',
@@ -419,7 +432,7 @@ test('should use its dedicated token file and share the authenticated API contra
     const changes = parse(
       await client.callTool({
         name: 'timeline_get_conversation_changes',
-        arguments: { id: answered.event.id, since: question.json().event.sequence, limit: 1 },
+        arguments: { id: answerLink, since: question.json().event.sequence, limit: 1 },
       }),
     )
     assert.equal(changes.items[0].id, answered.event.id)

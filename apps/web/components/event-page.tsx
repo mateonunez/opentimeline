@@ -17,6 +17,7 @@ import { includeAskAnswers, refreshAskReplies } from '@/lib/ask-replies'
 import { clientApi } from '@/lib/client-api'
 import { withoutRunNoise } from '@/lib/conversation-replies'
 import { appendFeedPage } from '@/lib/feed-state'
+import { returningFromBranch } from '@/lib/home-branch'
 import { readingMinutes } from '@/lib/reading-time'
 import { routes } from '@/lib/routes'
 import { AppSidebar } from './app-sidebar'
@@ -68,7 +69,7 @@ export function EventPage({
   people,
   returnTo,
   resume,
-  feedReturn,
+  fromHome,
   fromFollowing = false,
   openUpdates = false,
 }: {
@@ -80,14 +81,14 @@ export function EventPage({
   people: Person[]
   returnTo?: string | null
   resume?: string
-  feedReturn?: string | null
+  fromHome?: boolean
   fromFollowing?: boolean
   openUpdates?: boolean
 }) {
   const backLabel = returnTo
     ? 'Back to search results'
-    : feedReturn
-      ? 'Back to Immersive'
+    : fromHome
+      ? 'Back to Home'
       : fromFollowing
         ? 'Back to Following'
         : 'Back to timeline'
@@ -277,8 +278,24 @@ export function EventPage({
               href={
                 returnTo
                   ? `${returnTo}${resume ? `&resume=${resume}` : ''}`
-                  : (feedReturn ?? routes.view(fromFollowing ? 'inbox' : 'home'))
+                  : fromHome
+                    ? `/#branch-${currentEvent.conversationId}`
+                    : routes.view(fromFollowing ? 'inbox' : 'home')
               }
+              onClick={(event) => {
+                if (
+                  !fromHome ||
+                  !returningFromBranch(initialEvent.id) ||
+                  event.button !== 0 ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                )
+                  return
+                event.preventDefault()
+                history.back()
+              }}
               aria-label={backLabel}
               title={backLabel}
             >
@@ -342,7 +359,7 @@ export function EventPage({
               An updated version is available · Read the correction <ArrowUpRight size={14} />
             </a>
           )}
-          {openUpdates && <ConversationUpdates key={currentEvent.id} eventId={currentEvent.id} initialOpen />}
+          <ConversationUpdates key={currentEvent.id} eventId={currentEvent.id} initialOpen={openUpdates} />
           <article
             id="contribution"
             data-event-id={currentEvent.id}
@@ -560,7 +577,6 @@ export function EventPage({
                 {error}
               </p>
             )}
-            {!openUpdates && <ConversationUpdates key={`updates-${currentEvent.id}`} eventId={currentEvent.id} />}
           </section>
           <ReadingTracker eventId={currentEvent.id} />
           <AskAnywhere principal={principal} people={people} story={currentEvent.deleted ? undefined : currentEvent} />

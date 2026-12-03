@@ -51,7 +51,7 @@ export async function timelineJson(url: URL, init: RequestInit, phase: 'identity
           ? 'RATE_LIMITED'
           : 'TIMELINE_UNAVAILABLE',
     message: rejected
-      ? 'Timeline rejected this credential. Check expiry, revocation and membership for this agent.'
+      ? 'Timeline rejected this credential. Check that the selected agent is a member of this workspace and that its dedicated credential is current, then reconnect this host.'
       : refused && typed && typeof error.message === 'string'
         ? error.message.slice(0, 800)
         : status === 429

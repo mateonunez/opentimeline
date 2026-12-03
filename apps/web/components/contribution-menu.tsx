@@ -1,10 +1,12 @@
 'use client'
 import type { TimelineEvent } from '@opentimeline/events'
+import { contributionHandoffMarkdown } from '@opentimeline/events/conversation-markdown'
 import {
   ArrowUpRight,
   Check,
   Copy,
   FileCheck2,
+  FileText,
   Link2,
   LoaderCircle,
   MessageCircleQuestion,
@@ -23,6 +25,14 @@ import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
 import { Textarea } from './ui/input'
 
+const copyTitles = { link: 'Copy link', handoff: 'Copy handoff', conversation: 'Copy conversation' }
+const copiedNotices = {
+  link: 'Copied contribution link.',
+  handoff: 'Copied handoff for this contribution.',
+  conversation: 'Copied conversation as Markdown, including replies and revisions.',
+}
+type CopyMode = keyof typeof copyTitles
+
 /** The one overflow menu of a contribution: rare actions live here so rows keep only Reply, Like and Save. */
 export function ContributionMenu({
   event,
@@ -40,7 +50,7 @@ export function ContributionMenu({
   const [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(''),
     [error, setError] = useState(''),
-    [fallback, setFallback] = useState(''),
+    [fallback, setFallback] = useState<{ value: string; mode: CopyMode }>(),
     [context, setContext] = useState(false),
     [relevance, setRelevance] = useState(false)
   const id = useId(),
@@ -57,27 +67,32 @@ export function ContributionMenu({
     const timer = setTimeout(() => setNotice(''), 6000)
     return () => clearTimeout(timer)
   }, [notice, busy])
-  async function copy(linkOnly = false) {
+  async function copy(mode: CopyMode) {
     setBusy(true)
     setError('')
-    if (!linkOnly) setNotice('Preparing the full conversation…')
+    setNotice(
+      mode === 'conversation' ? 'Preparing the full conversation…' : mode === 'handoff' ? 'Preparing the handoff…' : '',
+    )
     try {
-      const markdown = linkOnly
-        ? `${window.location.origin}${routes.event(event.id)}`
-        : `Timeline web origin: <${window.location.origin}>\n\n${await collectConversationMarkdown((query) => clientApi(`events/${event.id}/export?${query}`))}`
+      let prepared = `${window.location.origin}${routes.event(event.id)}`
+      if (mode === 'handoff') {
+        const selected = await clientApi<TimelineEvent>(`events/${event.id}`)
+        if (selected.deleted) throw new Error('This contribution was deleted. Nothing was copied.')
+        prepared = contributionHandoffMarkdown(selected, prepared)
+      } else if (mode === 'conversation') {
+        prepared = `Timeline web origin: <${window.location.origin}>\n\n${await collectConversationMarkdown((query) => clientApi(`events/${event.id}/export?${query}`))}`
+      }
       if (!active.current) return
       try {
-        await navigator.clipboard.writeText(markdown)
-        setNotice(
-          linkOnly ? 'Conversation link copied.' : 'Conversation copied as Markdown, including replies and revisions.',
-        )
+        await navigator.clipboard.writeText(prepared)
+        setNotice(copiedNotices[mode])
       } catch {
-        setFallback(markdown)
+        setFallback({ value: prepared, mode })
         setNotice('Clipboard access was blocked. Select and copy the prepared content below.')
       }
     } catch (cause) {
       setNotice('')
-      setError(cause instanceof Error ? cause.message : 'Could not export this conversation. Nothing was copied.')
+      setError(cause instanceof Error ? cause.message : 'Could not prepare this copy. Nothing was copied.')
     } finally {
       setBusy(false)
     }
@@ -85,11 +100,11 @@ export function ContributionMenu({
   return (
     <div className="contribution-menu">
       <ActionMenu
-        label={busy ? 'Preparing conversation copy' : label}
+        label={busy ? 'Preparing copy' : label}
         icon={
           busy ? (
             <LoaderCircle size={18} className="ui-spinner" aria-hidden="true" />
-          ) : notice.startsWith('Conversation') ? (
+          ) : notice.startsWith('Copied ') ? (
             <Check size={18} aria-hidden="true" />
           ) : undefined
         }
@@ -109,20 +124,32 @@ export function ContributionMenu({
               disabled={busy}
               onClick={() => {
                 close()
-                void copy(true)
+                void copy('link')
               }}
             >
               <Link2 size={16} aria-hidden="true" /> Copy link
             </button>
+            {!event.deleted && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  close()
+                  void copy('handoff')
+                }}
+              >
+                <FileText size={16} aria-hidden="true" /> Copy handoff
+              </button>
+            )}
             <button
               type="button"
               disabled={busy}
               onClick={() => {
                 close()
-                void copy()
+                void copy('conversation')
               }}
             >
-              <Copy size={16} aria-hidden="true" /> Copy as Markdown
+              <Copy size={16} aria-hidden="true" /> Copy conversation as Markdown
             </button>
             {askAnywhereReady() && !event.deleted && (
               <button
@@ -176,13 +203,13 @@ export function ContributionMenu({
         </Dialog>
       )}
       {fallback && (
-        <Dialog open onClose={() => setFallback('')} title="Copy conversation">
+        <Dialog open onClose={() => setFallback(undefined)} title={copyTitles[fallback.mode]}>
           <p>
-            Clipboard access is blocked. Select the content, then use your device’s Copy action. It contains
-            organization-visible content; share it with an appropriate audience.
+            Clipboard access is blocked. Select the content, then use your device’s Copy action. Share it with the
+            intended audience.
           </p>
           <label htmlFor={id}>Prepared copy</label>
-          <Textarea id={id} ref={field} value={fallback} readOnly rows={12} />
+          <Textarea id={id} ref={field} value={fallback.value} readOnly rows={12} />
           <Button
             onClick={() => {
               field.current?.focus()

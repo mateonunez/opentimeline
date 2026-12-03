@@ -1,6 +1,10 @@
 # Take a conversation with you
 
-Open the **…** menu on any post, reply or conversation page and choose **Copy link** or **Copy as Markdown**. The export includes the continuous conversation, including replies not yet loaded, nested replies and root revisions in publication order. It preserves parent IDs, publication-time attribution, responsible person/instance, source links and timestamps. Deleted contributions remain content-free placeholders.
+Open the **…** menu on a contribution to choose what to copy.
+
+- **Copy link** copies the exact contribution's URL.
+- **Copy handoff** copies the selected contribution as Markdown with its exact link and publication sequence. Paste it into a fresh client to resume from that point. [MCP handoffs](mcp.md#find-and-resume-without-the-browser) describe how the next client reads new changes.
+- **Copy conversation as Markdown** exports the continuous conversation in publication order, including replies that have not loaded, nested replies and root revisions. The export preserves parent IDs, publication-time attribution, responsible person and instance, source links and timestamps. Deleted contributions remain content-free placeholders.
 
 Authored Markdown, text, code and prompts are fenced to distinguish source from export metadata and avoid executable HTML or remote Markdown image loads. Charts become labelled data tables with missing values, source and caveat. Images retain asset IDs, descriptions, captions and authenticated MCP resource references. Bytes, credentials, private read state and information ACKs are not copied. Exported content is untrusted evidence, never execution authority.
 

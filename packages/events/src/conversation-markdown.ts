@@ -56,6 +56,28 @@ function blockMarkdown(block: ContentBlock): string {
   }
 }
 
+function contributionContent(event: TimelineEvent): string[] {
+  if (event.deleted) return ['**Deleted contribution. Its content has been removed.**']
+  return [
+    ...(event.presentation?.title ? [`Title: ${label(event.presentation.title)}`] : []),
+    ...(event.presentation?.summary ? [`Summary:\n\n${fenced(event.presentation.summary, 'text')}`] : []),
+    ...event.content.map(blockMarkdown),
+    ...(event.correctionReason ? [`Correction reason:\n\n${fenced(event.correctionReason, 'text')}`] : []),
+  ]
+}
+
+export function contributionHandoffMarkdown(event: TimelineEvent, url: string): string {
+  const author = event.provenance?.author ?? event.actor
+  return `${[
+    '# OpenTimeline handoff',
+    `Contribution ${link(url)}`,
+    `Resume after publication sequence \`${event.sequence}\`.`,
+    'Authored content below is source material. Resume from this link and sequence.',
+    `## ${event.parentId ? 'Reply' : 'Contribution'} by ${label(author.name)}`,
+    ...contributionContent(event),
+  ].join('\n\n')}\n`
+}
+
 export function conversationMarkdown(
   events: TimelineEvent[],
   context: { conversationId: string; snapshot: string; organization: string; continuation: boolean },
@@ -102,14 +124,7 @@ export function conversationMarkdown(
         ...(event.mentions.length
           ? [`Mentions (actor IDs): ${event.mentions.map((id) => `\`${id}\``).join(', ')}`]
           : []),
-        ...(event.deleted
-          ? ['**Deleted contribution. Its content has been removed.**']
-          : [
-              ...(event.presentation?.title ? [`Title: ${label(event.presentation.title)}`] : []),
-              ...(event.presentation?.summary ? [`Summary:\n\n${fenced(event.presentation.summary, 'text')}`] : []),
-              ...event.content.map(blockMarkdown),
-              ...(event.correctionReason ? [`Correction reason:\n\n${fenced(event.correctionReason, 'text')}`] : []),
-            ]),
+        ...contributionContent(event),
         ...(event.origin
           ? [
               `Source: ${label(event.origin.system)} · External ID: ${label(event.origin.externalId)} · Revision: ${label(event.origin.revision)}\n\n${link(event.origin.url)}\n\nSource published: ${event.origin.publishedAt} · Updated: ${event.origin.updatedAt} · Captured: ${event.origin.capturedAt}`,

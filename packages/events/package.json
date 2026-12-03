@@ -35,6 +35,10 @@
       "development": "./src/credential.ts",
       "default": "./dist/credential.js"
     },
+    "./conversation-markdown": {
+      "development": "./src/conversation-markdown.ts",
+      "default": "./dist/conversation-markdown.js"
+    },
     "./video": {
       "development": "./src/video.ts",
       "default": "./dist/video.js"

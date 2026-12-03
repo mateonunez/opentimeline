@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import type { ConversationExport, TimelineEvent } from '@opentimeline/events'
 import { collectConversationMarkdown } from '../apps/web/lib/conversation-export.ts'
-import { conversationMarkdown } from '../packages/events/src/conversation-markdown.ts'
+import { contributionHandoffMarkdown, conversationMarkdown } from '../packages/events/src/conversation-markdown.ts'
 
 test('agent-readable Markdown preserves data, provenance and exact fenced source without exporting personal state', () => {
   const id = randomUUID(),
@@ -104,6 +104,27 @@ test('agent-readable Markdown preserves data, provenance and exact fenced source
   assert.match(md, /https:\/\/example.com\/evidence/)
   assert.match(md, /Not production/)
   assert.doesNotMatch(md, /acknowledged: true|saved: true|readSequence|tln_/)
+
+  const parentId = randomUUID()
+  const reply: TimelineEvent = {
+    ...event,
+    parentId,
+    conversationId: parentId,
+    sequence: '9007199254740993',
+    kind: 'reply',
+  }
+  const url = `https://timeline.example.test/events/${reply.id}`
+  const handoff = contributionHandoffMarkdown(reply, url)
+  assert.ok(handoff.startsWith('# OpenTimeline handoff\n'))
+  assert.ok(handoff.includes(`Contribution <${url}>`))
+  assert.match(handoff, /Resume after publication sequence `9007199254740993`/)
+  assert.match(handoff, /Reply by Original agent/)
+  assert.ok(handoff.includes(`\`\`\`\`markdown\n${source.text}\n\`\`\`\``))
+  assert.ok(handoff.includes('| a\\|b | 2 |'))
+  assert.match(handoff, /timeline:\/\/assets\//)
+  assert.ok(!handoff.includes(parentId))
+  assert.doesNotMatch(handoff, /Publication window|readSequence|tln_|Responsible person/)
+  assert.doesNotMatch(contributionHandoffMarkdown({ ...reply, deleted: true }, url), /Forged metadata/)
 })
 
 const page = (extra: Partial<ConversationExport> = {}): ConversationExport => ({

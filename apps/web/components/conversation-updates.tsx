@@ -6,6 +6,7 @@ import { clientApi } from '@/lib/client-api'
 import { highlightPreview } from '@/lib/feed-state'
 import { routes } from '@/lib/routes'
 import { EventTime } from './event-time'
+import { inboxChanged } from './inbox'
 import { PersonAvatar } from './person-avatar'
 import { SearchExcerpt } from './search-excerpt'
 import { Button } from './ui/button'
@@ -20,11 +21,24 @@ function contributionLabel(event: TimelineEvent, parent?: TimelineEvent) {
   return parent ? `Reply to ${parent.actor.name}` : event.parentId ? 'Reply' : 'Post'
 }
 
-export function ConversationUpdates({ eventId, initialOpen = false }: { eventId: string; initialOpen?: boolean }) {
+export function ConversationUpdates({
+  eventId,
+  initialOpen = false,
+  branch = false,
+  canMarkBranch = false,
+}: {
+  eventId: string
+  initialOpen?: boolean
+  branch?: boolean
+  canMarkBranch?: boolean
+}) {
   const [page, setPage] = useState<ConversationChanges | null>(null)
   const [expanded, setExpanded] = useState(initialOpen),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState('')
+    [error, setError] = useState(''),
+    [marking, setMarking] = useState(false),
+    [marked, setMarked] = useState(''),
+    [markError, setMarkError] = useState('')
   const generation = useRef(0),
     pendingFocus = useRef<string | null>(null)
   const id = useId()
@@ -35,9 +49,12 @@ export function ConversationUpdates({ eventId, initialOpen = false }: { eventId:
       setError('')
       const query = new URLSearchParams({
         limit: '5',
+        ...(branch ? { scope: 'branch' } : {}),
         ...(previous
           ? { since: previous.since, snapshot: previous.snapshot, cursor: previous.nextCursor! }
-          : { highlights: 'true' }),
+          : branch
+            ? {}
+            : { highlights: 'true' }),
       })
       try {
         const next = await clientApi<ConversationChanges>(`events/${eventId}/changes?${query}`)
@@ -53,6 +70,7 @@ export function ConversationUpdates({ eventId, initialOpen = false }: { eventId:
                 ],
                 context: [...new Map([...previous.context, ...next.context].map((e) => [e.id, e])).values()],
                 nextCursor: next.nextCursor,
+                storyRootId: next.storyRootId,
               }
             : next,
         )
@@ -63,7 +81,7 @@ export function ConversationUpdates({ eventId, initialOpen = false }: { eventId:
         if (current === generation.current) setBusy(false)
       }
     },
-    [eventId],
+    [branch, eventId],
   )
   useEffect(() => {
     setPage(null)
@@ -78,21 +96,46 @@ export function ConversationUpdates({ eventId, initialOpen = false }: { eventId:
     document.getElementById(`${id}-${pendingFocus.current}`)?.focus({ preventScroll: true })
     pendingFocus.current = null
   }, [page, expanded, id])
+  async function markBranch(sequence: string) {
+    if (marking || marked === sequence) return
+    setMarking(true)
+    setMarkError('')
+    try {
+      await clientApi(`events/${eventId}/branch`, 'PUT', { readSequence: sequence })
+      setMarked(sequence)
+      window.dispatchEvent(new Event(inboxChanged))
+    } catch (reason) {
+      setMarkError(reason instanceof Error ? reason.message : 'Could not mark this branch read. Try again.')
+    } finally {
+      setMarking(false)
+    }
+  }
+
+  const through = page?.items.at(-1)?.sequence
+  const heading = branch ? 'Updates in this branch' : 'Resume this story'
   const beginning = page?.since === '0'
   if (!initialOpen && !error && (beginning || !page?.items.length)) return null
   const highlights = !expanded ? (page?.highlights ?? []) : []
   return (
-    <section className="conversation-updates" aria-label="Resume this story" aria-busy={busy}>
+    <section className="conversation-updates" aria-label={heading} aria-busy={busy}>
       <div className="conversation-updates-heading">
         <div>
           <strong>
             <History size={16} aria-hidden="true" />
-            {page ? (beginning ? 'Read this story in order' : 'Since you last read') : 'Your reading place'}
+            {branch
+              ? heading
+              : page
+                ? beginning
+                  ? 'Read this story in order'
+                  : 'Since you last read'
+                : 'Your reading place'}
           </strong>
           {initialOpen && !page?.items.length && (
             <p role="status">
               {page
-                ? 'No updates since your saved place.'
+                ? branch
+                  ? 'No new replies in this branch.'
+                  : 'No updates since your saved place.'
                 : error
                   ? 'Try again to recover your reading place.'
                   : 'Finding your reading place…'}
@@ -117,8 +160,8 @@ export function ConversationUpdates({ eventId, initialOpen = false }: { eventId:
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Check for story updates"
-            title="Check for story updates"
+            aria-label={branch ? 'Check for branch updates' : 'Check for story updates'}
+            title={branch ? 'Check for branch updates' : 'Check for story updates'}
             loading={busy}
             onClick={() => void load()}
           >
@@ -159,7 +202,8 @@ export function ConversationUpdates({ eventId, initialOpen = false }: { eventId:
         <div id={id}>
           <ol className="story-change-list" aria-label="Contributions in publication order">
             {page.items.map((event) => {
-              const parent = page.context.find((p) => p.id === event.parentId)
+              const parent =
+                event.parentId === page.root.id ? page.root : page.context.find((p) => p.id === event.parentId)
               const preview = highlightPreview(event)
               const summary = event.activity?.summary ?? event.presentation?.summary ?? preview.text
               return (
@@ -172,7 +216,13 @@ export function ConversationUpdates({ eventId, initialOpen = false }: { eventId:
                   <a
                     id={`${id}-${event.id}`}
                     className="story-change-link"
-                    href={initialOpen ? routes.followingStory(event.id) : routes.event(event.id)}
+                    href={
+                      branch
+                        ? routes.branchContribution(event.id, eventId)
+                        : initialOpen
+                          ? routes.followingStory(event.id)
+                          : routes.event(event.id)
+                    }
                   >
                     {contributionLabel(event, parent)}
                     <ArrowUpRight size={14} aria-hidden="true" />
@@ -189,7 +239,13 @@ export function ConversationUpdates({ eventId, initialOpen = false }: { eventId:
                   {parent && parent.id !== page.root.id && (
                     <a
                       className="story-change-parent"
-                      href={initialOpen ? routes.followingStory(parent.id) : routes.event(parent.id)}
+                      href={
+                        branch
+                          ? routes.branchContribution(parent.id, eventId)
+                          : initialOpen
+                            ? routes.followingStory(parent.id)
+                            : routes.event(parent.id)
+                      }
                     >
                       {parent.deleted ? 'Parent contribution was deleted' : 'View preceding context'}
                     </a>
@@ -208,11 +264,31 @@ export function ConversationUpdates({ eventId, initialOpen = false }: { eventId:
                 Continue reading
               </Button>
             )}
-            <a href={routes.event(page.root.id)}>
+            {branch && through && !page.nextCursor && canMarkBranch && (
+              <Button
+                size="sm"
+                variant="outline"
+                aria-disabled={marking || marked === through}
+                onClick={() => void markBranch(through)}
+              >
+                {marked === through ? 'Branch marked read' : marking ? 'Marking branch read…' : 'Mark branch read'}
+              </Button>
+            )}
+            <a href={routes.event(branch ? (page.storyRootId ?? page.conversationId) : page.root.id)}>
               Full story
               <ArrowUpRight size={14} aria-hidden="true" />
             </a>
           </div>
+          {branch && (
+            <span className="visually-hidden" role="status">
+              {marked && 'Branch marked read.'}
+            </span>
+          )}
+          {markError && (
+            <p className="form-error" role="alert">
+              {markError}
+            </p>
+          )}
         </div>
       )}
     </section>

@@ -1,4 +1,5 @@
 import type pg from 'pg'
+import { branchUnreadCount, followedBranches } from './branches.ts'
 import { storyTitle } from './reading.ts'
 import { attempt, TimelineError } from './result.ts'
 import {
@@ -101,11 +102,18 @@ export function createInbox({ pool, getRaw }: Core) {
       }),
     inboxStatus: (p: Principal) =>
       attempt(async (): Promise<InboxStatus> => {
-        const r = await pool.query(
-          `SELECT count(*)::int AS unread FROM (SELECT 1 FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable}${spaceRows(p)} LIMIT 100) r`,
-          [p.organization.id, p.actor.id],
-        )
-        return { unread: r.rows[0].unread as number, capped: r.rows[0].unread === 100 }
+        const [r, branchUnread] = await Promise.all([
+          pool.query(
+            `SELECT count(*)::int AS unread FROM (SELECT 1 FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable}${spaceRows(p)} LIMIT 100) r`,
+            [p.organization.id, p.actor.id],
+          ),
+          branchUnreadCount(pool, p),
+        ])
+        return {
+          unread: r.rows[0].unread as number,
+          capped: r.rows[0].unread === 100,
+          ...(branchUnread > 0 && { branchUnread }),
+        }
       }),
     inbox: (p: Principal, cursor?: string) =>
       attempt(async (): Promise<Inbox> => {
@@ -215,16 +223,19 @@ export function createInbox({ pool, getRaw }: Core) {
             subscribed: row.subscribed,
           }
         }
-        const [r, count] = await Promise.all([
+        const [r, count, branches] = await Promise.all([
           stories(),
+          // Branch rows are the fixed first-page section.
           pool.query(
             `SELECT count(*)::int AS unread FROM notifications n WHERE n.organization_id=$1 AND n.actor_id=$2 AND n.read_at IS NULL AND ${readable}${spaceRows(p)}`,
             [p.organization.id, p.actor.id],
           ),
+          cursor ? [] : followedBranches(pool, p),
         ])
         const rows = r.rows.slice(0, 20)
         return {
           items: rows.map(item),
+          ...(branches.length > 0 && { branches }),
           nextCursor: r.rows.length > 20 ? rows[rows.length - 1].cursor : null,
           unread: count.rows[0].unread,
         }

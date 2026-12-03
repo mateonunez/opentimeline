@@ -1,10 +1,11 @@
 'use client'
-import type { Feed, Person, Principal, TimelineEvent } from '@opentimeline/events'
+import type { BranchState, Feed, Person, Principal, TimelineEvent } from '@opentimeline/events'
 import { credentialAllows } from '@opentimeline/events'
 import {
   ArrowLeft,
   ArrowUpRight,
   Bookmark,
+  GitBranch,
   Heart,
   MessageCircle,
   MessagesSquare,
@@ -14,7 +15,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { includeAskAnswers, refreshAskReplies } from '@/lib/ask-replies'
-import { clientApi } from '@/lib/client-api'
+import { ClientApiError, clientApi } from '@/lib/client-api'
 import { withoutRunNoise } from '@/lib/conversation-replies'
 import { appendFeedPage } from '@/lib/feed-state'
 import { readingMinutes } from '@/lib/reading-time'
@@ -39,6 +40,7 @@ import { EventContent } from './event-content'
 import { EventContext } from './event-context'
 import { EventMentions } from './event-mentions'
 import { EventTime } from './event-time'
+import { inboxChanged } from './inbox'
 import { OrganizationRail } from './live-timeline-feed'
 import { LiveTopbar } from './live-timeline-shell'
 import { PersonAvatar } from './person-avatar'
@@ -72,6 +74,9 @@ export function EventPage({
   homeSession,
   fromFollowing = false,
   openUpdates = false,
+  openBranch = false,
+  branchReturn,
+  initialBranch,
 }: {
   principal: Principal
   initialEvent: TimelineEvent
@@ -85,16 +90,22 @@ export function EventPage({
   homeSession?: string
   fromFollowing?: boolean
   openUpdates?: boolean
+  openBranch?: boolean
+  branchReturn?: string
+  initialBranch: BranchState | null
 }) {
   const backLabel = returnTo
     ? 'Back to search results'
     : fromHome
       ? 'Back to Home'
-      : fromFollowing
-        ? 'Back to Following'
-        : 'Back to timeline'
+      : branchReturn
+        ? 'Back to branch'
+        : fromFollowing
+          ? 'Back to Following'
+          : 'Back to timeline'
   const [currentEvent, setCurrentEvent] = useState(initialEvent)
-  const conversation = useConversationControls(currentEvent)
+  const branchView = openBranch || Boolean(branchReturn)
+  const conversation = useConversationControls(currentEvent, !branchView)
   const [replyTarget, setReplyTarget] = useState<TimelineEvent | null>(null)
   // The reply box stays one quiet line until the reader asks for it (Reply, a reply's Reply, or a quoted Ask).
   const [composing, setComposing] = useState(false)
@@ -141,6 +152,35 @@ export function EventPage({
       }
     },
   )
+  const [branch, setBranch] = useState(initialBranch)
+  const [branchBusy, setBranchBusy] = useState(false)
+  const [branchNotice, setBranchNotice] = useState('')
+  const [replaceBranch, setReplaceBranch] = useState(false)
+  async function toggleBranch(replaceHidden = false) {
+    if (!branch || branchBusy) return
+    setBranchBusy(true)
+    setBranchNotice('')
+    try {
+      const updated = await clientApi<BranchState>(`events/${branch.branchId}/branch`, 'PUT', {
+        subscribed: !branch.subscribed,
+        ...(replaceHidden && { replaceHidden: true }),
+      })
+      setReplaceBranch(false)
+      setBranch(updated)
+      setBranchNotice(
+        updated.subscribed ? 'Branch followed. New replies will appear in Following.' : 'Branch unfollowed.',
+      )
+      window.dispatchEvent(new Event(inboxChanged))
+    } catch (reason) {
+      if (reason instanceof ClientApiError && reason.code === 'BRANCH_REPLACEMENT_AVAILABLE') setReplaceBranch(true)
+      else {
+        setReplaceBranch(false)
+        setBranchNotice(reason instanceof Error ? reason.message : 'Could not change the branch follow. Try again.')
+      }
+    } finally {
+      setBranchBusy(false)
+    }
+  }
   const isAnswer = Boolean(parent?.ask?.responseId === currentEvent.id)
   async function remove(target: TimelineEvent) {
     if (deleteBusy) return
@@ -281,7 +321,9 @@ export function EventPage({
                   ? `${returnTo}${resume ? `&resume=${resume}` : ''}`
                   : fromHome
                     ? routes.homeBranchReturn(currentEvent.conversationId, homeSession)
-                    : routes.view(fromFollowing ? 'inbox' : 'home')
+                    : branchReturn
+                      ? routes.followingBranch(branchReturn)
+                      : routes.view(fromFollowing ? 'inbox' : 'home')
               }
               aria-label={backLabel}
               title={backLabel}
@@ -295,7 +337,7 @@ export function EventPage({
                 label="Conversation options"
                 canTune={credentialAllows(principal, 'participate')}
               >
-                <ConversationMenuItems controls={conversation} />
+                {!branchView && <ConversationMenuItems controls={conversation} />}
                 <DecisionMenuItem
                   event={currentEvent}
                   principal={principal}
@@ -330,7 +372,11 @@ export function EventPage({
           {currentEvent.parentId && (
             <div className="conversation-context">
               {parent ? (
-                <EventContext event={parent} answer={isAnswer} />
+                <EventContext
+                  event={parent}
+                  answer={isAnswer}
+                  href={branchReturn ? routes.branchContribution(parent.id, branchReturn) : undefined}
+                />
               ) : (
                 <p className="field-help">The parent contribution is unavailable.</p>
               )}
@@ -346,7 +392,15 @@ export function EventPage({
               An updated version is available · Read the correction <ArrowUpRight size={14} />
             </a>
           )}
-          <ConversationUpdates key={currentEvent.id} eventId={currentEvent.id} initialOpen={openUpdates} />
+          {!branchReturn && (
+            <ConversationUpdates
+              key={currentEvent.id}
+              eventId={currentEvent.id}
+              initialOpen={openUpdates}
+              branch={openBranch}
+              canMarkBranch={Boolean(branch?.subscribed)}
+            />
+          )}
           <article
             id="contribution"
             data-event-id={currentEvent.id}
@@ -456,11 +510,44 @@ export function EventPage({
                       <span className="action-label">{currentEvent.saved ? 'Saved' : 'Save'}</span>
                     </Button>
                   </ButtonGroup>
+                  {branch && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-pressed={branch.subscribed}
+                      loading={branchBusy}
+                      onClick={() => void toggleBranch()}
+                    >
+                      <GitBranch size={18} aria-hidden="true" />
+                      {branch.subscribed ? 'Following branch' : 'Follow branch'}
+                    </Button>
+                  )}
                   <a className="ui-button ui-button-ghost ui-button-sm post-conversation" href="#replies-title">
                     <MessagesSquare size={18} aria-hidden="true" />
                     <span>View replies</span>
                   </a>
                 </fieldset>
+                {replaceBranch && (
+                  <Dialog
+                    open
+                    title="Replace a hidden branch follow?"
+                    onClose={() => {
+                      if (!branchBusy) setReplaceBranch(false)
+                    }}
+                  >
+                    <p>
+                      You follow 32 branches. Replacing the oldest hidden follow removes its saved reading position.
+                    </p>
+                    <Button variant="solid" loading={branchBusy} onClick={() => void toggleBranch(true)}>
+                      Replace hidden follow
+                    </Button>
+                  </Dialog>
+                )}
+                {branch && branchNotice && (
+                  <p className="field-help" role="status">
+                    {branchNotice}
+                  </p>
+                )}
                 {signalError && (
                   <p className="form-error" role="alert">
                     {signalError}
@@ -489,7 +576,7 @@ export function EventPage({
             )}
           </article>
           {/* End of the story: follow it, mark it read or acknowledge it, before the replies begin. */}
-          <ConversationControls controls={conversation} />
+          {!branchView && <ConversationControls controls={conversation} />}
           <section className="reading-replies" id="replies" aria-labelledby="replies-title">
             <div className="conversation-divider reading-replies-head">
               <h2 id="replies-title" tabIndex={-1}>
@@ -503,6 +590,7 @@ export function EventPage({
               <ConversationReplies
                 items={replies.items}
                 context={currentEvent}
+                branchId={openBranch ? currentEvent.id : branchReturn}
                 people={people}
                 principal={principal}
                 onRepliesLoaded={(events) =>

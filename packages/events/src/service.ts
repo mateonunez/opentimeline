@@ -6,6 +6,7 @@ import { createAgentEnrollment } from './agent-enrollment.ts'
 import { createArtifacts } from './artifacts.ts'
 import { createAsks, type Publisher } from './asks.ts'
 import { assetKey, type BlobStore, blobStoreFromEnv } from './blob-store.ts'
+import { createBranches } from './branches.ts'
 import { conversationMarkdown } from './conversation-markdown.ts'
 import { createDecisions } from './decisions.ts'
 import type { Embedder } from './embeddings.ts'
@@ -1039,7 +1040,7 @@ export function createService(
         requireWriter(p)
         const removedAssets = await transaction(async (db) => {
           const r = await db.query(
-            `SELECT e.actor_id,e.deleted_at FROM events e WHERE e.organization_id=$1 AND e.id=$2 AND ${visible('e', '$3')} FOR UPDATE`,
+            `SELECT e.actor_id,e.deleted_at,e.parent_id FROM events e WHERE e.organization_id=$1 AND e.id=$2 AND ${visible('e', '$3')} FOR UPDATE`,
             [p.organization.id, id, p.actor.id],
           )
           if (!r.rowCount) throw new TimelineError('NOT_FOUND', 'Event not found.', 404)
@@ -1073,6 +1074,12 @@ export function createService(
           // A deleted contribution is no decision, and a deleted story leaves the spaces that pinned it (ADR 0075) and
           // loses its status (ADR 0076).
           await db.query('DELETE FROM decisions WHERE organization_id=$1 AND event_id=$2', [p.organization.id, id])
+          if (r.rows[0].parent_id)
+            await db.query('DELETE FROM branch_follows WHERE organization_id=$1 AND branch_id=$2', [
+              p.organization.id,
+              id,
+            ])
+
           for (const table of ['space_pins', 'story_statuses'])
             await db.query(
               `DELETE FROM ${table} WHERE organization_id=$1 AND conversation_id=(SELECT conversation_id FROM events WHERE organization_id=$1 AND id=$2 AND parent_id IS NULL)`,
@@ -1109,6 +1116,7 @@ export function createService(
     ...createUploads(core, { mediaDir, blobs }),
     ...createPeople(core),
     ...createInbox(core),
+    ...createBranches(core),
     ...createAccess(core),
     ...createAgentEnrollment(core),
     ...createSpaces(core),

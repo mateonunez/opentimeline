@@ -32,6 +32,7 @@ interface Props {
   context: TimelineEvent
   people: Person[]
   principal: Principal
+  branchId?: string
   onReply: (event: TimelineEvent) => void
   onRepliesLoaded: (events: TimelineEvent[]) => void
   onUpdated?: (event: TimelineEvent) => void
@@ -64,6 +65,7 @@ function ReplyMessage({
   row,
   people,
   principal,
+  branchId,
   onReply,
   onRepliesLoaded,
   onUpdated,
@@ -97,6 +99,7 @@ function ReplyMessage({
       setBusy(false)
     }
   }
+  const replyHref = branchId ? routes.branchContribution(event.id, branchId) : routes.event(event.id)
   const name = <ContributorName person={event.actor} />
   const author = (
     <div className="message-identity">
@@ -107,7 +110,7 @@ function ReplyMessage({
         </a>
         <a
           className="message-time"
-          href={routes.event(event.id)}
+          href={replyHref}
           aria-label={`Open reply by ${event.actor.name} from ${timelineDate(event.time, 'full')}`}
         >
           <EventTime value={event.time} precise />
@@ -136,7 +139,12 @@ function ReplyMessage({
       <header className="message-header">
         {author}
         <DecisionBadge event={event} principal={principal} />
-        <ContributionMenu event={event} label={`Options for ${event.actor.name}'s reply`} openLabel="Open reply">
+        <ContributionMenu
+          event={event}
+          label={`Options for ${event.actor.name}'s reply`}
+          openLabel="Open reply"
+          openHref={replyHref}
+        >
           <DecisionMenuItem
             event={event}
             principal={principal}
@@ -170,7 +178,14 @@ function ReplyMessage({
           Replying to {row.parent.actor.name}
         </p>
       ) : row.missingParent ? (
-        <a className="message-context" href={routes.event(event.parentId ?? event.conversationId)}>
+        <a
+          className="message-context"
+          href={
+            branchId && event.parentId
+              ? routes.branchContribution(event.parentId, branchId)
+              : routes.event(event.parentId ?? event.conversationId)
+          }
+        >
           <CornerDownRight size={14} aria-hidden="true" />
           Reply to an earlier contribution
         </a>
@@ -267,7 +282,7 @@ function ReplyMessage({
       )}
       {error && (
         <p className="form-error" role="alert">
-          {error} <a href={routes.event(event.id)}>Open reply</a>
+          {error} <a href={replyHref}>Open reply</a>
         </p>
       )}
     </article>

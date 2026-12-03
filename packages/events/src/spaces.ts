@@ -105,6 +105,11 @@ async function forgetNonMembers(db: pg.PoolClient, organizationId: string, space
     [organizationId, spaceId],
   )
   await db.query(
+    `DELETE FROM branch_follows b USING events e WHERE b.organization_id=$1 AND e.organization_id=b.organization_id
+     AND e.id=b.branch_id AND e.space_id=$2 AND NOT EXISTS${outside.replace('%s', 'b.actor_id')}`,
+    [organizationId, spaceId],
+  )
+  await db.query(
     `DELETE FROM space_follows f WHERE f.organization_id=$1 AND f.space_id=$2 AND NOT EXISTS${outside.replace('%s', 'f.actor_id')}`,
     [organizationId, spaceId],
   )
@@ -148,7 +153,9 @@ export function createSpaces({ pool, transaction, audit, getRaw, getManyRaw }: C
       p.organization.id,
       current.id,
     ])
-    return current
+    const locked = await load(db, p, current.id)
+    if (!locked.manageable) throw cannotManage()
+    return locked
   }
   async function members(db: pg.Pool | pg.PoolClient, p: Principal, id: string) {
     const rows = await db.query(

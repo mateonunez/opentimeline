@@ -301,7 +301,7 @@ const tools = [
   {
     name: 'timeline_get_conversation_changes',
     description:
-      'Read changes after an explicit since sequence or this identity’s saved place. Pass the exact contribution UUID or its Timeline web link as id. Returns ascending contributions, the root and bounded direct-parent context. Continue with the original since and snapshot, using nextCursor as cursor. Omit limit to use the default, or pass at most 25. This read never marks anything read or invokes agents.',
+      'Read changes after an explicit since sequence or this identity’s saved place. Pass the exact contribution UUID or its Timeline web link as id. Set scope to "branch" for descendants of the selected reply, as directed by a branch handoff. Returns ascending contributions, the root or branch anchor, and bounded direct-parent context. Continue with the original since and snapshot, using nextCursor as cursor. Omit limit to use the default, or pass at most 25. This read never marks anything read or invokes agents.',
     inputSchema: { ...identifier, properties: { id: contributionReference, ...ConversationChangesQuery.properties } },
     annotations: { readOnlyHint: true },
   },
@@ -350,7 +350,7 @@ const tools = [
   {
     name: 'timeline_get_following',
     description:
-      'What moved for you, one row per story: stories you follow and contributions addressed to you, newest first. Each row has why (mention, reply to you, or following), unread count, latest contribution, contributors and subscription. Mark a story read with timeline_set_conversation readSequence = latest.sequence. Does not mark anything read or invoke agents.',
+      'What moved for you, one row per story: stories you follow and contributions addressed to you, newest first. Each row has why (mention, reply to you, following, or new story in a followed space), unread count, latest contribution, contributors and subscription. The first page may include branches with exact reply IDs and independent checkpoints. Mark a story read with timeline_set_conversation readSequence = latest.sequence. Does not mark anything read or invoke agents.',
     inputSchema: { type: 'object', properties: { cursor }, additionalProperties: false },
     annotations: { readOnlyHint: true },
   },

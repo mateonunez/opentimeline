@@ -1,4 +1,4 @@
-import { type TimelineEvent, textTitle } from '@opentimeline/events'
+import { type BranchState, credentialAllows, type Principal, type TimelineEvent, textTitle } from '@opentimeline/events'
 import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
@@ -34,13 +34,15 @@ export default async function Page({
     resume = searchResumeId(query.resume),
     fromFollowing = query.from === 'following',
     openUpdates = fromFollowing && query.updates === '1',
+    openBranch = openUpdates && query.scope === 'branch',
+    branchReturn = fromFollowing ? routeUuid(query.branch) : undefined,
     fromHome = query.from === 'home',
     homeSession = fromHome ? routeUuid(query.session) : undefined
   if (!/^[0-9a-fA-F-]{36}$/.test(id)) notFound()
   const me = await serverApi('me')
   if (me.status === 401)
     redirect(
-      `/login?next=${encodeURIComponent(returnTo ? contributionReturnHref(routes.event(id), returnTo, resume) : fromFollowing ? routes.followingStory(id, openUpdates) : fromHome ? routes.homeBranch(id, homeSession) : routes.event(id))}`,
+      `/login?next=${encodeURIComponent(returnTo ? contributionReturnHref(routes.event(id), returnTo, resume) : openBranch ? routes.followingBranch(id) : branchReturn ? routes.branchContribution(id, branchReturn) : fromFollowing ? routes.followingStory(id, openUpdates) : fromHome ? routes.homeBranch(id, homeSession) : routes.event(id))}`,
     )
   if (me.status === 403) return <AccessRequired />
   if (!me.ok) throw new Error('Timeline unavailable')
@@ -48,10 +50,17 @@ export default async function Page({
   if (loaded.status === 404) notFound()
   if (!loaded.event) throw new Error('Timeline unavailable')
   const contribution = loaded.event
-  const [replies, people, parentResponse] = await Promise.all([
+  const principal = (await me.json()) as Principal
+  const [replies, people, parentResponse, branchResponse] = await Promise.all([
     serverApi(`events/${id}/replies?limit=8`),
     serverApi('people'),
     contribution.parentId ? serverApi(`events/${contribution.parentId}`) : Promise.resolve(null),
+    contribution.parentId &&
+    !contribution.deleted &&
+    contribution.space?.visibility !== 'private' &&
+    credentialAllows(principal, 'participate')
+      ? serverApi(`events/${id}/branch`)
+      : null,
   ])
   if (!replies.ok) throw new Error('Timeline unavailable')
   if (!people.ok) throw new Error('Timeline unavailable')
@@ -66,7 +75,8 @@ export default async function Page({
   )
   return (
     <EventPage
-      principal={await me.json()}
+      principal={principal}
+      initialBranch={branchResponse?.ok ? ((await branchResponse.json()) as BranchState) : null}
       people={await people.json()}
       initialEvent={contribution}
       parent={parentResponse?.ok ? await parentResponse.json() : null}
@@ -78,6 +88,8 @@ export default async function Page({
       homeSession={homeSession}
       fromFollowing={fromFollowing}
       openUpdates={openUpdates}
+      openBranch={openBranch && Boolean(contribution.parentId)}
+      branchReturn={branchReturn !== id ? branchReturn : undefined}
     />
   )
 }

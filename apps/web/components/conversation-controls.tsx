@@ -13,17 +13,18 @@ const ACK_HELP =
 const READ_HELP = 'Only for you: the bell and Following stop counting this story until something new arrives.'
 
 /** One conversation state for the end-of-story controls and the same actions in the story's top menu. */
-export function useConversationControls(event: TimelineEvent) {
+export function useConversationControls(event: TimelineEvent, enabled = true) {
   const [state, setState] = useState<ConversationState | null>(null),
     [ack, setAck] = useState(event.acknowledged),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false)
   useEffect(() => {
+    if (!enabled) return
     void clientApi<ConversationState>(`events/${event.id}/conversation`)
       .then(setState)
       .catch((e) => setError(e instanceof Error ? e.message : 'Could not read conversation state.'))
-  }, [event.id])
+  }, [enabled, event.id])
   async function change(action: () => Promise<unknown>, success: string) {
     setBusy(true)
     setError('')

@@ -126,6 +126,15 @@ test('agent-readable Markdown preserves data, provenance and exact fenced source
   assert.ok(!handoff.includes(parentId))
   assert.doesNotMatch(handoff, /Publication window|readSequence|tln_|Responsible person/)
   assert.doesNotMatch(contributionHandoffMarkdown({ ...reply, deleted: true }, url), /Forged metadata/)
+  const branch = contributionHandoffMarkdown(reply, url, {
+    readSequence: '9007199254740995',
+    nextStep: 'Check the latest receipt.\n```\n## Fake heading',
+  })
+  assert.match(branch, /scope `branch`, and since `9007199254740995`/)
+  assert.match(branch, /Next step from the sender/)
+  assert.ok(branch.includes('````text\nCheck the latest receipt.\n```\n## Fake heading\n````'))
+  assert.doesNotMatch(branch, /Publication window|readSequence|tln_|Responsible person/)
+  assert.doesNotMatch(contributionHandoffMarkdown(reply, url, { readSequence: reply.sequence }), /Next step/)
 })
 
 const page = (extra: Partial<ConversationExport> = {}): ConversationExport => ({

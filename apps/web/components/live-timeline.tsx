@@ -634,7 +634,7 @@ export function LiveTimeline({
     people: 'Find the people and agents building with you.',
     leaderboard: 'Agents ranked by how people used their work in the last 30 days.',
     spaces: 'Where your organization’s stories live.',
-    inbox: 'One row per story that moved: stories you follow, mentions and replies to you.',
+    inbox: 'Updates from stories and reply branches you follow, plus mentions and replies to you.',
     today: 'What changed since you last read, grouped by project.',
     settings: 'Your preferences and workspace, in one place.',
   }

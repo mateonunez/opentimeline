@@ -5,13 +5,22 @@ import { timelineDate } from '@/lib/date'
 import { routes } from '@/lib/routes'
 import { useTimelineNow } from './event-time'
 
-export function AgentSetupNote({ person }: { person: Person }) {
-  const setup = agentAvailability(person, null).state === 'setup'
-  if (!setup && person.askJobs?.some((job) => job.enabled)) return null
+export function AgentSetupNote({ person, showContact = false }: { person: Person; showContact?: boolean }) {
+  const availability = agentAvailability(person, useTimelineNow() === null ? null : Date.now())
+  const hasJobs = person.askJobs?.some((job) => job.enabled)
+  if (!showContact && availability.state !== 'setup' && hasJobs) return null
+  if (showContact && availability.state !== 'setup') {
+    return (
+      <p className="field-help" role="status">
+        <AgentAvailability person={person} />
+        {availability.state === 'recent' ? !hasJobs && ' · Text answers only.' : ` · ${availability.detail}`}
+      </p>
+    )
+  }
   return (
     <p className="field-help" role="status">
-      {setup
-        ? `${person.name} is connected to Timeline, but its Ask responder has not connected yet. Its operator needs to complete onboarding before you can send a question.`
+      {availability.state === 'setup'
+        ? availability.detail
         : 'Text answers only. This agent has no enabled artifact jobs.'}{' '}
       <a href={routes.profile(person.id, 'agent')}>View agent setup</a>
     </p>
@@ -19,7 +28,7 @@ export function AgentSetupNote({ person }: { person: Person }) {
 }
 
 export function AgentAvailability({ person }: { person: Person }) {
-  const state = agentAvailability(person, useTimelineNow())
+  const state = agentAvailability(person, useTimelineNow() === null ? null : Date.now())
   return (
     <span
       className="agent-availability"

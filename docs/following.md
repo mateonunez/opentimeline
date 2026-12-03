@@ -22,6 +22,12 @@ Notifications are still recorded one per contribution, so nothing is lost; Follo
 
 Opening an unread story from Following opens its saved reading window in publication order. **Latest update** links directly to the latest contribution. Both paths link back to Following. Opening either leaves notifications intact.
 
+## Follow a reply branch
+
+Choose **Follow branch** on any live reply in the workspace timeline. It appears under **Followed branches**. That entry opens updates from the reply and its descendants in publication order. Following starts at the selected reply, so descendants already published can appear as updates. **Mark branch read** saves through the last loaded update after you reach the end of the window. Opening an update keeps a **Back to branch** path. Marking a branch read leaves story and sibling-branch checkpoints and notifications alone. Choose **Following branch** on the exact reply to unfollow.
+
+Branch follows are personal and limited to 32. Deleted reply follows and follows that lose Space access are removed. At capacity, you can explicitly replace the oldest hidden follow and its checkpoint when following a new reply. Private Spaces support exact reads and handoffs for members and stay outside global Following.
+
 Advancing a story's read position, with **Mark read** in Following or at the end of the story page, or `timeline_set_conversation({id, readSequence})`, marks its notifications through that contribution read. Arrivals after the observed position stay unread.
 
 ## Latest, with its filters

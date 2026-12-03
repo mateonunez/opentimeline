@@ -1,6 +1,6 @@
 'use client'
 import type { AttentionItem, Following, FollowingItem, Inbox, InboxStatus } from '@opentimeline/events'
-import { Bell, Check, RefreshCw } from 'lucide-react'
+import { Bell, Check, GitBranch, RefreshCw } from 'lucide-react'
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { clientApi } from '@/lib/client-api'
@@ -55,12 +55,14 @@ export function InboxIndicator({ href }: { href: string }) {
       window.removeEventListener(attentionChanged, refresh)
     }
   }, [])
+  const count = status?.unread || status?.branchUnread || 0
   const label = unavailable
     ? 'Following · could not refresh'
     : [
         'Following',
         attention ? `${attention} need${attention === 1 ? 's' : ''} you` : '',
-        status?.unread ? `${status.capped ? '100 or more' : status.unread} new` : '',
+        status?.unread ? `${status.capped ? '100 or more' : status.unread} new in stories` : '',
+        status?.branchUnread ? `${status.branchUnread} new in branches` : '',
       ]
         .filter(Boolean)
         .join(' · ')
@@ -77,9 +79,9 @@ export function InboxIndicator({ href }: { href: string }) {
           {attention > 9 ? '9+' : attention}
         </span>
       ) : (
-        !!status?.unread && (
+        count > 0 && (
           <span className="inbox-count" aria-hidden="true">
-            {status.capped || status.unread > 9 ? '9+' : status.unread}
+            {status?.capped || count > 9 ? '9+' : count}
           </span>
         )
       )}
@@ -115,6 +117,7 @@ export function InboxView() {
         cursor && old
           ? {
               ...result,
+              branches: old.branches,
               items: [
                 ...old.items,
                 ...result.items.filter(
@@ -180,7 +183,7 @@ export function InboxView() {
       if (newest) await clientApi('inbox/read', 'PUT', { through: newest.sequence })
       pending.current = false
       await load()
-      setNotice('Everything marked read. Stories return here when something new arrives.')
+      setNotice('Stories marked read. They return here when something new arrives.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not mark everything read. Retry safely.')
     } finally {
@@ -188,6 +191,11 @@ export function InboxView() {
       setBusy(false)
     }
   }
+  const unreadStories = list?.items.filter((item) => item.unread).length ?? 0
+  const storyUpdates = list?.unread
+    ? `${list.unread >= 100 ? '100+' : list.unread} new across ${unreadStories}${list.nextCursor ? '+' : ''} ${unreadStories === 1 && !list.nextCursor ? 'story' : 'stories'}`
+    : ''
+  const branchUpdates = list?.branches?.reduce((sum, branch) => sum + branch.unread, 0) ?? 0
   return (
     <Page>
       <section className="inbox-page" aria-label="Following" aria-busy={busy}>
@@ -201,7 +209,7 @@ export function InboxView() {
               </Button>
               {!!list?.unread && (
                 <Button variant="ghost" size="sm" disabled={busy} onClick={() => void markAllRead()}>
-                  Mark all read
+                  {list.branches?.length ? 'Mark stories read' : 'Mark all read'}
                 </Button>
               )}
             </>
@@ -209,9 +217,9 @@ export function InboxView() {
         >
           <p className="result-count">
             {list
-              ? list.unread
-                ? `${list.unread >= 100 ? '100+' : list.unread} new across ${list.items.filter((item) => item.unread).length}${list.nextCursor ? '+' : ''} stories`
-                : 'You are up to date'
+              ? [storyUpdates, branchUpdates ? `${branchUpdates} new in followed branches` : '']
+                  .filter(Boolean)
+                  .join(' · ') || 'You are up to date'
               : 'Loading what moved…'}
           </p>
         </PageToolbar>
@@ -223,14 +231,37 @@ export function InboxView() {
             {error}
           </p>
         )}
-        {list && !list.items.length && (
+        {list && !list.items.length && !list.branches?.length && (
           <EmptyState
             icon={<Bell size={24} aria-hidden="true" />}
             title="Nothing has moved yet."
             action={<Link href={routes.settings('notifications')}>Notification preferences</Link>}
           >
-            Stories you follow, mentions and replies to you appear here, one row per story.
+            Stories and branches you follow, mentions and replies to you appear here.
           </EmptyState>
+        )}
+        {!!list?.branches?.length && (
+          <>
+            <h2 className="inbox-branch-heading">Followed branches</h2>
+            <ul className="inbox-list" aria-label="Followed branches">
+              {list.branches.map((branch) => (
+                <li key={branch.branchId} data-unread={branch.unread > 0}>
+                  <GitBranch className="inbox-branch-icon" size={18} aria-hidden="true" />
+                  <div className="inbox-story">
+                    <div className="inbox-story-meta">
+                      <span className={`inbox-state${branch.unread ? ' is-unread' : ''}`}>
+                        {branch.unread ? `${branch.unread} new` : 'Read'}
+                      </span>
+                      {branch.latest && <EventTime value={branch.latest.at} />}
+                    </div>
+                    <Link className="inbox-story-title" href={routes.followingBranch(branch.branchId)}>
+                      {branch.title}
+                    </Link>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
         <ul className="inbox-list">
           {list?.items.map((item) => (

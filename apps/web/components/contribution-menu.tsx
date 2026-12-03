@@ -1,5 +1,5 @@
 'use client'
-import type { TimelineEvent } from '@opentimeline/events'
+import type { BranchState, TimelineEvent } from '@opentimeline/events'
 import { contributionHandoffMarkdown } from '@opentimeline/events/conversation-markdown'
 import {
   ArrowUpRight,
@@ -38,12 +38,14 @@ export function ContributionMenu({
   event,
   label,
   openLabel,
+  openHref,
   children,
   canTune = false,
 }: {
   event: TimelineEvent
   label: string
   openLabel?: string
+  openHref?: string
   children?: ReactNode
   canTune?: boolean
 }) {
@@ -51,6 +53,8 @@ export function ContributionMenu({
     [notice, setNotice] = useState(''),
     [error, setError] = useState(''),
     [fallback, setFallback] = useState<{ value: string; mode: CopyMode }>(),
+    [handoff, setHandoff] = useState(false),
+    [nextStep, setNextStep] = useState(''),
     [context, setContext] = useState(false),
     [relevance, setRelevance] = useState(false)
   const id = useId(),
@@ -76,7 +80,10 @@ export function ContributionMenu({
     try {
       let prepared = `${window.location.origin}${routes.event(event.id)}`
       if (mode === 'handoff') {
-        // A refresh already in flight may have read the contribution before it was deleted.
+        const branch = event.parentId
+          ? await clientApi<BranchState>(`events/${event.id}/branch`, 'GET', undefined, AbortSignal.timeout(35000))
+          : undefined
+        // Read content after the checkpoint, with a fresh request, so a deleted reply cannot be copied from cache.
         const selected = await clientApi<TimelineEvent>(
           `events/${event.id}`,
           'GET',
@@ -84,7 +91,13 @@ export function ContributionMenu({
           AbortSignal.timeout(35000),
         )
         if (selected.deleted) throw new Error('This contribution was deleted. Nothing was copied.')
-        prepared = contributionHandoffMarkdown(selected, prepared)
+        prepared = contributionHandoffMarkdown(
+          selected,
+          prepared,
+          branch && { readSequence: branch.readSequence, nextStep },
+        )
+        setHandoff(false)
+        setNextStep('')
       } else if (mode === 'conversation') {
         prepared = `Timeline web origin: <${window.location.origin}>\n\n${await collectConversationMarkdown((query) => clientApi(`events/${event.id}/export?${query}`))}`
       }
@@ -118,7 +131,7 @@ export function ContributionMenu({
         {(close) => (
           <>
             {openLabel && (
-              <a href={routes.event(event.id)}>
+              <a href={openHref ?? routes.event(event.id)}>
                 <ArrowUpRight size={16} aria-hidden="true" /> {openLabel}
               </a>
             )}
@@ -141,7 +154,10 @@ export function ContributionMenu({
                 disabled={busy}
                 onClick={() => {
                   close()
-                  void copy('handoff')
+                  if (event.parentId) {
+                    setError('')
+                    setHandoff(true)
+                  } else void copy('handoff')
                 }}
               >
                 <FileText size={16} aria-hidden="true" /> Copy handoff
@@ -197,7 +213,7 @@ export function ContributionMenu({
       <span role="status" className="visually-hidden">
         {notice}
       </span>
-      {error && (
+      {error && !handoff && (
         <p role="alert" className="copy-feedback">
           {error}
         </p>
@@ -206,6 +222,40 @@ export function ContributionMenu({
       {relevance && (
         <Dialog open title="Relevance for you" onClose={() => setRelevance(false)}>
           <RelevanceControls eventId={event.id} />
+        </Dialog>
+      )}
+      {handoff && (
+        <Dialog
+          open
+          title="Copy handoff"
+          onClose={() => {
+            if (!busy) {
+              setHandoff(false)
+              setError('')
+            }
+          }}
+        >
+          <p>Copy this reply and the checkpoint an agent can use to read this branch’s updates.</p>
+          <label htmlFor={`${id}-next`}>
+            Next step <span className="field-help">· Optional</span>
+          </label>
+          <Textarea
+            id={`${id}-next`}
+            value={nextStep}
+            onChange={(e) => setNextStep(e.target.value)}
+            maxLength={600}
+            rows={3}
+            disabled={busy}
+            placeholder="What should the next agent pick up?"
+          />
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          <Button variant="solid" loading={busy} onClick={() => void copy('handoff')}>
+            Copy handoff
+          </Button>
         </Dialog>
       )}
       {fallback && (

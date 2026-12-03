@@ -22,6 +22,8 @@ import {
   AttentionAckInput,
   artifactLimits,
   askClaimWaitMs,
+  BranchInput,
+  type BranchWrite,
   type CardActivity,
   CardActivityInput,
   type CatchUpInput,
@@ -426,6 +428,7 @@ export async function buildApp(
                             '/inbox/read',
                             '/catch-up/checkpoint',
                             '/events/:id/conversation',
+                            '/events/:id/branch',
                             '/events/:id/ack',
                             '/events/:id/like',
                             '/events/:id/save',
@@ -558,6 +561,15 @@ export async function buildApp(
         async (r, s) =>
           send(r, s, await api.timeline.readNotifications(r.principal, r.body.through, r.body.conversationId)),
       )
+
+      api.get<{ Params: { id: string } }>('/events/:id/branch', { schema: { params } }, async (r, s) =>
+        send(r, s, await api.timeline.branch(r.principal, r.params.id)),
+      )
+      api.put<{ Params: { id: string }; Body: BranchWrite }>(
+        '/events/:id/branch',
+        { schema: { params, body: BranchInput } },
+        async (r, s) => send(r, s, await api.timeline.setBranch(r.principal, r.params.id, r.body)),
+      )
       api.get<{ Params: { id: string } }>('/events/:id/conversation', { schema: { params } }, async (r, s) =>
         send(r, s, await api.timeline.conversation(r.principal, r.params.id)),
       )
@@ -583,11 +595,15 @@ export async function buildApp(
           send(
             r,
             s,
-            await api.timeline.conversationChanges(r.principal, r.params.id, {
-              ...r.query,
-              ...(r.query.limit !== undefined ? { limit: Number(r.query.limit) } : { limit: undefined }),
-              highlights: r.query.highlights === 'true',
-            }),
+            await (r.query.scope === 'branch' ? api.timeline.branchChanges : api.timeline.conversationChanges)(
+              r.principal,
+              r.params.id,
+              {
+                ...r.query,
+                ...(r.query.limit !== undefined ? { limit: Number(r.query.limit) } : { limit: undefined }),
+                highlights: r.query.highlights === 'true',
+              },
+            ),
           ),
       )
       api.get<{ Params: { id: string }; Querystring: { cursor?: string; snapshot?: string } }>(

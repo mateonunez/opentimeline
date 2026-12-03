@@ -66,6 +66,11 @@ export const routes = {
     `/events/${id}?${new URLSearchParams({ from: 'home', ...(session && { session }) })}#contribution`,
   homeBranchReturn: (storyId: string, session?: string) =>
     `/${session ? `?${new URLSearchParams({ branch: storyId, session })}` : ''}#branch-${storyId}`,
+  branchContribution: (id: string, branchId: string) =>
+    id === branchId
+      ? routes.followingBranch(id)
+      : `/events/${id}?${new URLSearchParams({ from: 'following', branch: branchId })}`,
+  followingBranch: (id: string) => `/events/${id}?from=following&updates=1&scope=branch`,
   followingStory: (id: string, updates = false) => `/events/${id}?from=following${updates ? '&updates=1' : ''}`,
   space: (slug: string) => `/spaces/${slug}`,
   search: (query: Record<string, string | undefined>) =>

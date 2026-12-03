@@ -8,10 +8,12 @@ export function EventContext({
   event,
   answer = false,
   compact = false,
+  href,
 }: {
   event: TimelineEvent
   answer?: boolean
   compact?: boolean
+  href?: string
 }) {
   const text = (event.readingEdition?.content ?? event.content).find((block) => block.type === 'text')
   return (
@@ -25,7 +27,7 @@ export function EventContext({
           {answer ? `${event.actor.name} asked` : `About ${event.actor.name}’s ${event.parentId ? 'reply' : 'post'}`}
         </span>
         <a
-          href={routes.event(event.id)}
+          href={href ?? routes.event(event.id)}
           target={compact ? '_blank' : undefined}
           rel={compact ? 'noopener noreferrer' : undefined}
         >

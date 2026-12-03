@@ -37,7 +37,13 @@ async function identity(name: string, role = 'member', org: string = randomUUID(
   return { org, id, headers: { authorization: `Bearer ${token}` } }
 }
 type Who = Awaited<ReturnType<typeof identity>>
-async function call(who: Who, path: string, method: 'GET' | 'PUT' | 'POST' = 'GET', payload?: object, status = 200) {
+async function call(
+  who: Who,
+  path: string,
+  method: 'GET' | 'PUT' | 'POST' | 'PATCH' | 'DELETE' = 'GET',
+  payload?: object,
+  status = 200,
+) {
   const response = await app.inject({ url: `/v1/${path}`, method, headers: who.headers, payload })
   assert.equal(response.statusCode, status, response.body)
   return response.json()
@@ -112,4 +118,148 @@ test('Following pages by story and rejects a malformed cursor', async () => {
   assert.equal(second.nextCursor, null)
   assert.ok(!first.items.some((item) => item.conversationId === second.items[0].conversationId))
   await call(owner, 'following?cursor=abc', 'GET', undefined, 400)
+})
+
+test('following a reply isolates descendants, freezes pagination and marks only its own observed window', async () => {
+  const owner = await identity('Reader', 'owner')
+  const peer = await identity('Peer', 'member', owner.org)
+  const outside = await identity('Outside')
+  const root = await publish(peer)
+  const reply = async (parentId: string) => publish(peer, { kind: 'reply', parentId })
+  const anchor = await reply(root.id)
+  const first = await reply(anchor.id)
+  const sibling = await reply(root.id)
+  const nested = await reply(first.id)
+  const path = `events/${anchor.id}`
+  const changes = `${path}/changes?scope=branch`
+  await call(owner, `events/${root.id}/conversation`, 'PUT', { subscribed: true })
+  assert.deepEqual(await call(owner, `${path}/branch`), {
+    branchId: anchor.id,
+    subscribed: false,
+    readSequence: anchor.sequence,
+  })
+  const enroll = () => call(owner, `${path}/branch`, 'PUT', { subscribed: true })
+  await Promise.all([enroll(), enroll()])
+  assert.equal((await call(peer, `${path}/branch`)).subscribed, false)
+  assert.equal((await call(owner, 'following')).branches[0].unread, 2)
+  assert.equal((await call(owner, 'inbox/status')).branchUnread, 2)
+  assert.equal(
+    (await call(owner, `${changes}&since=${sibling.sequence}`, 'GET', undefined, 400)).error.code,
+    'INVALID_CURSOR',
+  )
+  await call(owner, `events/${root.id}/changes?scope=branch`, 'GET', undefined, 400)
+  await call(outside, changes, 'GET', undefined, 404)
+  await call(outside, `${path}/branch`, 'PUT', { subscribed: true }, 404)
+
+  const page = await call(owner, `${changes}&limit=1`)
+  assert.equal(page.root.id, anchor.id)
+  assert.equal(page.branchId, anchor.id)
+  assert.equal(page.since, anchor.sequence)
+  assert.equal(page.snapshot, nested.sequence)
+  assert.deepEqual(
+    page.items.map(({ id }: { id: string }) => id),
+    [first.id],
+  )
+  const arrived = await reply(first.id)
+  await reply(sibling.id)
+  const corrected = await publish(peer, {
+    supersedesId: root.id,
+    correctionReason: 'The label was corrected.',
+  })
+  const continuation = await call(
+    owner,
+    `${changes}&since=${page.since}&snapshot=${page.snapshot}&cursor=${page.nextCursor}`,
+  )
+  assert.deepEqual(
+    continuation.items.map(({ id }: { id: string }) => id),
+    [nested.id],
+  )
+  assert.deepEqual(
+    continuation.context.map(({ id }: { id: string }) => id),
+    [first.id],
+  )
+  assert.equal(continuation.nextCursor, null)
+  assert.equal(continuation.storyRootId, corrected.id)
+  assert.equal((await call(owner, 'following')).branches[0].unread, 3)
+  await call(owner, `${path}/branch`, 'PUT', { readSequence: sibling.sequence }, 400)
+  await call(owner, `${path}/branch`, 'PUT', { readSequence: nested.sequence })
+  await call(owner, `${path}/branch`, 'PUT', { readSequence: first.sequence })
+  const list = await call(owner, 'following')
+  assert.equal(list.branches[0].readSequence, nested.sequence)
+  assert.equal(list.branches[0].unread, 1)
+  assert.equal(list.branches[0].latest.eventId, arrived.id)
+  assert.equal(row(list, root.id).unread, 3, 'Branch reads preserve all story notifications, including its correction')
+  assert.equal((await call(owner, changes)).items[0].id, arrived.id)
+  assert.equal((await call(peer, `${changes}&since=${anchor.sequence}`)).items.length, 3)
+  await call(owner, `${path}/branch`, 'PUT', { subscribed: false })
+  assert.equal((await call(owner, 'following')).branches, undefined)
+})
+
+test('private branches remain explicit reads and stay out of global Following', async () => {
+  const owner = await identity('Private reader', 'owner')
+  const peer = await identity('Private outsider', 'member', owner.org)
+  await call(owner, 'spaces', 'POST', { name: 'Private work', slug: 'private-work', visibility: 'private' }, 201)
+  const story = await publish(owner, { space: 'private-work' })
+  const anchor = await publish(owner, { kind: 'reply', parentId: story.id })
+  const update = await publish(owner, { kind: 'reply', parentId: anchor.id })
+  const path = `events/${anchor.id}`
+  assert.equal((await call(owner, `${path}/changes?scope=branch`)).items[0].id, update.id)
+  await call(peer, `${path}/changes?scope=branch`, 'GET', undefined, 404)
+  await call(owner, `${path}/branch`, 'PUT', { subscribed: true }, 409)
+  assert.equal((await call(owner, 'following')).branches, undefined)
+})
+
+test('deletion and privacy changes free unavailable branch slots without changing an accessible follow', async () => {
+  const owner = await identity('Space owner', 'owner')
+  const reader = await identity('Branch reader', 'member', owner.org)
+  const space = await call(owner, 'spaces', 'POST', { name: 'Branch space', slug: 'branch-space' }, 201)
+  const privateLater = await publish(owner, { space: space.slug })
+  const publicStory = await publish(owner)
+  const replyTo = (parentId: string) => publish(owner, { kind: 'reply', parentId })
+  const toBeHidden = await replyTo(privateLater.id)
+  const toBeDeleted = await replyTo(publicStory.id)
+  const toBeReplaced = await replyTo(publicStory.id)
+  const replacement = await replyTo(publicStory.id)
+  const extra = await replyTo(publicStory.id)
+  const follow = (event: { id: string }, status = 200) =>
+    call(reader, `events/${event.id}/branch`, 'PUT', { subscribed: true }, status)
+
+  const kept = []
+  for (let i = 0; i < 30; i++) {
+    const branch = await publish(owner, {
+      kind: 'reply',
+      parentId: publicStory.id,
+      topics: i === 0 ? ['old-branch'] : [],
+    })
+    kept.push(branch.id)
+    await follow(branch)
+  }
+  await follow(toBeHidden)
+  await follow(toBeDeleted)
+  assert.equal((await follow(toBeReplaced, 409)).error.code, 'BRANCH_FOLLOW_LIMIT')
+  await call(owner, `spaces/${space.id}`, 'PATCH', { visibility: 'private' })
+  await call(reader, `events/${toBeHidden.id}/branch`, 'GET', undefined, 404)
+  await follow(toBeReplaced)
+  await call(owner, `events/${toBeDeleted.id}`, 'DELETE')
+  assert.equal((await call(reader, `events/${toBeDeleted.id}/branch`)).subscribed, false)
+  await follow(replacement)
+
+  await call(owner, `spaces/${space.id}`, 'PATCH', { visibility: 'open' })
+  assert.equal((await call(reader, `events/${toBeHidden.id}/branch`)).subscribed, false)
+  const list: Following = await call(reader, 'following')
+  assert.deepEqual(
+    new Set(list.branches?.map((row) => row.branchId)),
+    new Set([...kept, toBeReplaced.id, replacement.id]),
+  )
+
+  await call(reader, 'preferences', 'PUT', {
+    notifications: 'participating',
+    mutedActors: [],
+    mutedTopics: ['old-branch'],
+  })
+  assert.equal((await follow(extra, 409)).error.code, 'BRANCH_REPLACEMENT_AVAILABLE')
+  assert.equal((await call(reader, `events/${kept[0]}/branch`)).subscribed, true)
+  await call(reader, `events/${extra.id}/branch`, 'PUT', { subscribed: true, replaceHidden: true })
+  assert.equal((await call(reader, `events/${kept[0]}/branch`)).subscribed, false)
+  assert.equal((await call(reader, `events/${extra.id}/branch`)).subscribed, true)
 })

@@ -279,7 +279,13 @@ export const ConversationInput = object({
   subscribed: Type.Optional(Type.Boolean()),
   readSequence: Type.Optional(Type.String({ pattern: '^[0-9]{1,19}$' })),
 })
+export const BranchInput = object({
+  ...ConversationInput.properties,
+  replaceHidden: Type.Optional(Type.Boolean()),
+})
+export type BranchWrite = Static<typeof BranchInput>
 export const ConversationChangesQuery = object({
+  scope: Type.Optional(Type.Literal('branch')),
   since: Type.Optional(Type.String({ pattern: '^[0-9]{1,19}$' })),
   snapshot: Type.Optional(Type.String({ pattern: '^[0-9]{1,19}$' })),
   cursor: Type.Optional(Type.String({ pattern: '^[0-9]{1,19}$' })),
@@ -1185,6 +1191,8 @@ export interface ConversationState {
   acknowledgements: { actorId: string; name: string; at: string }[]
 }
 export interface ConversationChanges extends Feed {
+  branchId?: string
+  storyRootId?: string
   conversationId: string
   since: string
   snapshot: string
@@ -1229,7 +1237,20 @@ export interface FollowingItem {
   contributors: string[]
   subscribed: boolean
 }
+export interface BranchState {
+  branchId: string
+  subscribed: boolean
+  readSequence: string
+}
+export interface FollowedBranch {
+  branchId: string
+  title: string
+  readSequence: string
+  unread: number
+  latest?: { eventId: string; sequence: string; at: string }
+}
 export interface Following {
+  branches?: FollowedBranch[]
   items: FollowingItem[]
   nextCursor: string | null
   unread: number
@@ -1240,6 +1261,7 @@ export interface Inbox {
   unread: number
 }
 export interface InboxStatus {
+  branchUnread?: number
   unread: number
   capped: boolean
 }

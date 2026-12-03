@@ -7,8 +7,7 @@ import { AccessRequired } from '@/components/access-required'
 import { EventPage } from '@/components/event-page'
 import { serverApi } from '@/lib/api'
 import { includeAskAnswers } from '@/lib/ask-replies'
-import { immersiveReturnPath, immersiveStoryHref } from '@/lib/immersive-navigation'
-import { routes } from '@/lib/routes'
+import { routes, routeUuid } from '@/lib/routes'
 import { contributionReturnHref, searchResumeId, searchReturnPath } from '@/lib/search-navigation'
 export const dynamic = 'force-dynamic'
 // One read per request, shared by the tab title and the page.
@@ -35,13 +34,13 @@ export default async function Page({
     resume = searchResumeId(query.resume),
     fromFollowing = query.from === 'following',
     openUpdates = fromFollowing && query.updates === '1',
-    fromScroll = query.from === 'scroll',
-    feedReturn = fromScroll ? immersiveReturnPath(query.feedReturn) : null
+    fromHome = query.from === 'home',
+    homeSession = fromHome ? routeUuid(query.session) : undefined
   if (!/^[0-9a-fA-F-]{36}$/.test(id)) notFound()
   const me = await serverApi('me')
   if (me.status === 401)
     redirect(
-      `/login?next=${encodeURIComponent(returnTo ? contributionReturnHref(routes.event(id, fromScroll), returnTo, resume) : feedReturn ? immersiveStoryHref(id, feedReturn) : fromFollowing ? routes.followingStory(id, openUpdates) : routes.event(id, fromScroll))}`,
+      `/login?next=${encodeURIComponent(returnTo ? contributionReturnHref(routes.event(id), returnTo, resume) : fromFollowing ? routes.followingStory(id, openUpdates) : fromHome ? routes.homeBranch(id, homeSession) : routes.event(id))}`,
     )
   if (me.status === 403) return <AccessRequired />
   if (!me.ok) throw new Error('Timeline unavailable')
@@ -75,7 +74,8 @@ export default async function Page({
       initialTheme={(await cookies()).get('timeline_theme')?.value === 'light' ? 'light' : 'dark'}
       returnTo={returnTo}
       resume={resume}
-      feedReturn={fromScroll ? (feedReturn ?? routes.feedScroll) : null}
+      fromHome={fromHome}
+      homeSession={homeSession}
       fromFollowing={fromFollowing}
       openUpdates={openUpdates}
     />

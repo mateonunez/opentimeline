@@ -103,6 +103,7 @@ export function serverConfig(client: string, directory = root, apiUrl = 'http://
     args: ['--conditions=development', resolve(directory, 'apps/mcp/src/index.ts')],
     env: {
       TIMELINE_API_URL: localUrl(apiUrl),
+      ...(process.env.WEB_ORIGIN && { TIMELINE_WEB_ORIGIN: process.env.WEB_ORIGIN }),
       TIMELINE_TOKEN_FILE: resolve(directory, `.local/clients/${client}/token`),
       TIMELINE_MCP_PROFILE: 'contributor',
     },

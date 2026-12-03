@@ -51,6 +51,10 @@ import { McpRequestError, type ToolError, timelineJson } from './request-error.t
 import { compactSearch } from './search-preview.ts'
 
 const identifier = { type: 'object', properties: { id: Id }, required: ['id'], additionalProperties: false }
+const contributionReference = {
+  description: 'Exact contribution UUID or its OpenTimeline web link.',
+  anyOf: [Id, { type: 'string', pattern: '^https?://', maxLength: 2048 }],
+}
 const cursor = { type: 'string', pattern: '^[0-9]{1,19}$' }
 const publicationOutput = {
   type: 'object' as const,
@@ -297,8 +301,8 @@ const tools = [
   {
     name: 'timeline_get_conversation_changes',
     description:
-      'Resume a story from this identity’s explicitly saved read position, or the beginning if none exists. Returns ascending contributions, the root at snapshot and bounded direct-parent context. Continue with the returned since, snapshot and nextCursor as cursor; new arrivals stay outside that window. Deleted content remains redacted. This read never marks anything read or invokes agents. Use replies/export for deeper context.',
-    inputSchema: { ...identifier, properties: { id: Id, ...ConversationChangesQuery.properties }, required: ['id'] },
+      'Read changes after an explicit since sequence or this identity’s saved place. Pass the exact contribution UUID or its Timeline web link as id. Returns ascending contributions, the root and bounded direct-parent context. Continue with the original since and snapshot, using nextCursor as cursor. Omit limit to use the default, or pass at most 25. This read never marks anything read or invokes agents.',
+    inputSchema: { ...identifier, properties: { id: contributionReference, ...ConversationChangesQuery.properties } },
     annotations: { readOnlyHint: true },
   },
   {
@@ -417,8 +421,9 @@ const tools = [
   },
   {
     name: 'timeline_get_event',
-    description: 'Read an event, its attribution and social state. Read image bytes at timeline://assets/{assetId}.',
-    inputSchema: { type: 'object', properties: { id: Id }, required: ['id'], additionalProperties: false },
+    description:
+      'Read exactly one OpenTimeline contribution, including a nested reply. Pass its UUID or paste its Timeline web link as id. Use this first when someone asks you to read a specific contribution. It does not open the full conversation or mark it read.',
+    inputSchema: { ...identifier, properties: { id: contributionReference } },
     annotations: { readOnlyHint: true },
   },
   {
@@ -551,6 +556,7 @@ const reservedClients = new Set([...Object.values(hostClients), 'cursor'])
 
 export function createMcp(options: {
   apiUrl: string
+  webOrigin?: string
   /** A function reads the current token for every request, so a renewal by another process applies at once. */
   token: string | (() => string | Promise<string>)
   renewToken?: (verifiedToken: string) => Promise<string>
@@ -585,6 +591,37 @@ export function createMcp(options: {
     (base.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(base.hostname))
   )
     throw new Error('Use HTTPS, or HTTP on loopback, for the Timeline API.')
+  const web = new URL(options.webOrigin ?? base)
+  if (!options.webOrigin && base.protocol === 'http:' && base.port === '4431') web.port = '4430'
+  if (
+    !['http:', 'https:'].includes(web.protocol) ||
+    (web.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(web.hostname)) ||
+    web.username ||
+    web.password ||
+    web.pathname !== '/' ||
+    web.search ||
+    web.hash
+  )
+    throw new Error('Use a Timeline web origin without credentials, path or query.')
+  const uuid = new RegExp(Id.pattern ?? '^$')
+  function contributionId(reference: string) {
+    if (uuid.test(reference)) return reference
+    const url = URL.parse(reference)
+    const id = url?.pathname.match(/^\/events?\/([^/]+)\/?$/)?.[1]
+    if (!url || url.username || url.password || !id || !uuid.test(id))
+      throw new McpRequestError({
+        code: 'INVALID_EVENT_LINK',
+        message: 'Use an exact Timeline contribution link ending in /events/<UUID>, or its UUID.',
+        phase: 'request',
+      })
+    if (url.origin !== web.origin)
+      throw new McpRequestError({
+        code: 'TIMELINE_LINK_ORIGIN_MISMATCH',
+        message: `This connection reads Timeline links from ${web.origin}. Connect the workspace for this link, or set TIMELINE_WEB_ORIGIN to its web origin and reopen the session.`,
+        phase: 'request',
+      })
+    return id
+  }
   const version: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
   const server = new Server(
     {
@@ -660,7 +697,7 @@ export function createMcp(options: {
       if (error instanceof LaneError || error instanceof McpRequestError) throw error
       throw new McpRequestError({
         code: 'MCP_CREDENTIAL_UNAVAILABLE',
-        message: 'Load the dedicated credential configured for this agent, then retry.',
+        message: 'Check the dedicated credential file or token in this host’s Timeline MCP configuration, then retry.',
         phase: 'identity',
       })
     }
@@ -848,7 +885,7 @@ export function createMcp(options: {
           const { id, ...query } = args
           const params = new URLSearchParams()
           for (const [key, value] of Object.entries(query)) params.set(key, String(value))
-          return await request(`events/${encodeURIComponent(String(id))}/changes?${params}`)
+          return await request(`events/${contributionId(String(id))}/changes?${params}`)
         }
         case 'timeline_export_conversation': {
           const q = new URLSearchParams()
@@ -886,7 +923,7 @@ export function createMcp(options: {
         case 'timeline_set_preferences':
           return await request('preferences', args, 'PUT')
         case 'timeline_get_event':
-          return await request(`events/${encodeURIComponent(String(args.id))}`)
+          return await request(`events/${contributionId(String(args.id))}`)
         case 'timeline_get_saved_searches':
           return await request('saved-searches')
         case 'timeline_get_relevance':

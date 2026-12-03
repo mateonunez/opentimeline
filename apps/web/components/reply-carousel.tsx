@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { clientApi } from '@/lib/client-api'
 import { previewOf } from '@/lib/event-preview'
+import { rememberHomeBranch, restoreBranchFocus } from '@/lib/home-branch'
 import { routes } from '@/lib/routes'
 import { askAbout } from './ask-anywhere'
 import { ContributorName } from './attribution'
@@ -18,7 +19,17 @@ import { PersonAvatar } from './person-avatar'
 const replyPreviewCount = 4
 
 /** Fetch the best replies as a story nears the reader. */
-export function StoryReplies({ event, root, ask }: { event: TimelineEvent; root: ReactNode; ask?: boolean }) {
+export function StoryReplies({
+  event,
+  root,
+  ask,
+  session,
+}: {
+  event: TimelineEvent
+  root: ReactNode
+  ask?: boolean
+  session?: string
+}) {
   const stack = useRef<HTMLDivElement>(null)
   const [page, setPage] = useState<Feed>()
   const replies = page?.items.filter((reply) => !reply.deleted) ?? []
@@ -42,12 +53,12 @@ export function StoryReplies({ event, root, ask }: { event: TimelineEvent; root:
   }, [event.id])
   if (!replies.length)
     return (
-      <div ref={stack} className="reply-stack">
+      <div ref={stack} id={`branch-${event.conversationId}`} className="reply-stack">
         {root}
       </div>
     )
   return (
-    <section className="reply-stack" aria-label="Story and selected replies">
+    <section id={`branch-${event.conversationId}`} className="reply-stack" aria-label="Story and selected replies">
       {root}
       <ReplyGrid
         replies={replies}
@@ -55,6 +66,7 @@ export function StoryReplies({ event, root, ask }: { event: TimelineEvent; root:
         total={event.replyCount}
         rootId={event.id}
         ask={Boolean(ask)}
+        session={session}
       />
     </section>
   )
@@ -66,54 +78,82 @@ function ReplyGrid({
   total,
   rootId,
   ask,
+  session,
 }: {
   replies: TimelineEvent[]
   parents?: Feed['replyParents']
   total: number
   rootId: string
   ask: boolean
+  session?: string
 }) {
   const visible = replies.slice(0, replyPreviewCount)
-  const leadIndex = visible.findIndex((reply) => previewOf(reply, undefined, { evidenceCards: true }).visual)
-  const lead = visible[leadIndex]
+  // Use only context the API confirmed this reader can see.
+  const nested = visible.find((reply) => reply.parentId && parents?.[reply.parentId])
+  const parentId = nested?.parentId
+  const branchParent = parentId ? parents?.[parentId] : undefined
+  const branchLink = useRef<HTMLAnchorElement>(null)
+  const storyId = visible[0]?.conversationId
+  useEffect(() => {
+    if (nested && storyId && branchLink.current) return restoreBranchFocus(branchLink.current, storyId)
+  }, [nested, storyId])
+  const selectedParent = branchParent ? visible.find((reply) => reply.id === parentId) : undefined
+  const branch = branchParent
+    ? [...(selectedParent ? [selectedParent] : []), ...visible.filter((reply) => reply.parentId === parentId)]
+    : []
+  const others = branchParent
+    ? visible.filter((reply) => reply.id !== parentId && reply.parentId !== parentId)
+    : visible
+  const lead = visible.find((reply) => previewOf(reply, undefined, { evidenceCards: true }).visual)
   const more = total > 1
   const count =
     total > visible.length
       ? `Top ${visible.length} of ${total} replies`
       : `${total} ${total === 1 ? 'reply' : 'replies'}`
-  const card = (reply: TimelineEvent, index: number, featured = false) => {
+  const card = (reply: TimelineEvent, grouped = false) => {
     const parent = reply.parentId ? parents?.[reply.parentId] : undefined
     const sibling = parent ? undefined : replies.find((item) => item.id === reply.parentId)
     return (
       <Slide
         key={reply.id}
         reply={reply}
-        position={`${index + 1} of ${visible.length}`}
+        position={`${visible.indexOf(reply) + 1} of ${visible.length}`}
         parent={parent ?? (sibling ? { author: sibling.actor.name } : undefined)}
         rootId={rootId}
         ask={ask}
         inGrid
-        lead={featured}
+        lead={reply === lead}
+        grouped={grouped}
+        session={session}
       />
     )
   }
-  const compact = (items: TimelineEvent[], offset = 0) =>
-    items.length > 0 && (
-      <div className="reply-grid-items">{items.map((reply, index) => card(reply, offset + index))}</div>
-    )
+  const compact = (items: TimelineEvent[], grouped = false) =>
+    items.length > 0 && <div className="reply-grid-items">{items.map((reply) => card(reply, grouped))}</div>
   return (
     <section className="reply-grid" aria-label={count}>
       <h3 className="reply-grid-heading">{count}</h3>
       <div className="preview-body" data-cut={more ? 'end' : undefined}>
-        {lead ? (
-          <>
-            {compact(visible.slice(0, leadIndex))}
-            {card(lead, leadIndex, true)}
-            {compact(visible.slice(leadIndex + 1), leadIndex + 1)}
-          </>
-        ) : (
-          compact(visible)
+        {nested && branchParent && parentId && (
+          <section className="reply-branch" aria-label="Reply branch">
+            <div className="reply-branch-header">
+              <Link href={routes.event(parentId)} className="reply-branch-parent">
+                <span>Replying to {branchParent.author}</span>
+                {!selectedParent && branchParent.label && <strong>{branchParent.label}</strong>}
+              </Link>
+              <Link
+                ref={branchLink}
+                href={routes.homeBranch(nested.id, session)}
+                onNavigate={() => rememberHomeBranch(nested.conversationId, session, branchLink.current)}
+                className="reply-slide-open"
+              >
+                Open branch <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+            </div>
+            {compact(branch, true)}
+          </section>
         )}
+        {compact(others)}
       </div>
       {more && (
         <div className="preview-continue">
@@ -261,6 +301,8 @@ function Slide({
   ask,
   inGrid = false,
   lead = false,
+  grouped = false,
+  session,
   parent,
   rootId,
 }: {
@@ -269,6 +311,8 @@ function Slide({
   ask: boolean
   inGrid?: boolean
   lead?: boolean
+  grouped?: boolean
+  session?: string
   parent?: ReplyParentPreview
   rootId?: string
 }) {
@@ -288,6 +332,7 @@ function Slide({
   const video = content.some((b) => b.type === 'video')
   const parentId = reply.parentId
   const Heading = inGrid ? 'h4' : 'h3'
+  const openLink = useRef<HTMLAnchorElement>(null)
   return (
     <article
       className="reply-slide"
@@ -303,7 +348,7 @@ function Slide({
         </span>
         <EventTime value={reply.time} />
       </div>
-      {inGrid && parentId && parentId !== rootId && parentId !== reply.conversationId && (
+      {inGrid && !grouped && parentId && parentId !== rootId && parentId !== reply.conversationId && (
         <Link href={routes.event(parentId)} className="reply-slide-parent">
           <span>{parent ? `Reply to ${parent.label ?? parent.author}` : 'Parent contribution'}</span>
           <ArrowUpRight size={12} aria-hidden="true" />
@@ -327,7 +372,14 @@ function Slide({
         </div>
       )}
       <div className="reply-slide-actions">
-        <Link href={routes.event(reply.id)} className="reply-slide-open">
+        <Link
+          ref={openLink}
+          href={grouped ? routes.homeBranch(reply.id, session) : routes.event(reply.id)}
+          onNavigate={
+            grouped ? () => rememberHomeBranch(reply.conversationId, session, openLink.current, reply.id) : undefined
+          }
+          className="reply-slide-open"
+        >
           {video ? 'Watch the video' : 'Open reply'} <ArrowUpRight size={14} aria-hidden="true" />
         </Link>
         {ask && !reply.deleted && (

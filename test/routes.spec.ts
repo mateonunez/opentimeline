@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { normalizeSearchCriteria } from '@opentimeline/events'
+import { readHomeFeed } from '../apps/web/lib/home-branch.ts'
 import {
   immersivePosition,
   immersivePositionHref,
@@ -122,4 +123,32 @@ test('old query links redirect to their path, keeping filters and a one-time the
     [{ view: 'latest', relatedTo: id }, `/search?relatedTo=${id}`],
   ]
   for (const [query, expected] of cases) assert.equal(legacyTimelinePath(query), expected, JSON.stringify(query))
+})
+test('returning to a Home branch resumes the ranked session through the selected story', async () => {
+  const session = '9ed085e4-57d6-45ef-8882-bdddacab864a'
+  const story = '8c2f0a42-acae-48ff-b919-20514440f2ea'
+  const calls: string[] = []
+  const read = async (path: string) => {
+    calls.push(path)
+    return Response.json({
+      ranking: { sessionId: session, policy: 'attention-v16' },
+      items: path.includes('after=49') ? [{ id: 'target-revision', conversationId: story }] : [{ id: 'first' }],
+      nextCursor: path.includes('after=49') ? '99' : '49',
+    })
+  }
+  const restored = await (await readHomeFeed(read, session, story)).json()
+  assert.deepEqual(
+    restored.items.map((item: { id: string }) => item.id),
+    ['first', 'target-revision'],
+  )
+  assert.deepEqual(calls, [`feed?session=${session}&limit=50`, `feed?session=${session}&limit=50&after=49`])
+  assert.equal(restored.nextCursor, '99')
+  assert.equal(routes.homeBranchReturn(story, session), `/?branch=${story}&session=${session}#branch-${story}`)
+
+  const expired = await readHomeFeed(
+    async (path) => (path === 'feed' ? Response.json({ items: ['fresh'] }) : new Response(null, { status: 410 })),
+    session,
+    story,
+  )
+  assert.deepEqual(await expired.json(), { items: ['fresh'] })
 })

@@ -902,7 +902,11 @@ export function LiveTimeline({
                       )
                     : storyReplies
                       ? feed.items.map((e) =>
-                          e.replyCount > 0 ? <StoryReplies key={e.id} event={e} root={post(e)} ask={askOn} /> : post(e),
+                          e.replyCount > 0 ? (
+                            <StoryReplies key={e.id} event={e} root={post(e)} ask={askOn} session={rankedSession} />
+                          ) : (
+                            post(e)
+                          ),
                         )
                       : feed.items.map((e) => post(e))}
                 </div>
@@ -958,7 +962,7 @@ export function LiveTimeline({
                   people={people}
                   items={feed.items}
                   link={link}
-                  actions={forYou && <AskAnywhere principal={principal} people={people} immersive />}
+                  actions={forYou && <AskAnywhere principal={principal} people={people} />}
                 />
               )}
             </div>

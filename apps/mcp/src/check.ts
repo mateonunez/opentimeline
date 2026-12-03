@@ -108,6 +108,7 @@ export async function checkClient(configFile: string) {
       state: 'ready',
       actorId: principal.actor.id,
       organizationId: principal.organization.id,
+      workspace: principal.organization.slug,
       instance: principal.actor.agent.instance,
       responsible: principal.actor.agent.responsible.username ?? principal.actor.agent.responsible.name,
       responsibleActorId: principal.actor.agent.responsible.id,

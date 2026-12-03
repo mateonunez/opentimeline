@@ -139,8 +139,27 @@ export function createReading(
         )
         if (!root.rowCount) throw new TimelineError('NOT_FOUND', 'Story root unavailable.', 404)
         const page = rows.rows.slice(0, limit)
+        const highlights =
+          query.highlights && query.cursor === undefined && since !== '0'
+            ? await pool.query<{ id: string }>(
+                `SELECT e.id FROM events e JOIN memberships viewer
+                 ON viewer.organization_id=e.organization_id AND viewer.actor_id=$2 AND viewer.active
+               WHERE e.organization_id=$1 AND e.conversation_id=$3 AND e.sequence>$4 AND e.sequence<=$5 AND ${eligible}
+                 AND (e.supersedes_id IS NOT NULL
+                   OR EXISTS(SELECT 1 FROM decisions d WHERE d.organization_id=e.organization_id AND d.event_id=e.id)
+                   OR EXISTS(SELECT 1 FROM ask_requests a WHERE a.organization_id=e.organization_id
+                     AND a.question_id=e.id AND a.state IN ('queued','claimed') AND a.expires_at>now()))
+               ORDER BY e.sequence DESC LIMIT 3`,
+                [p.organization.id, p.actor.id, conversationId, since, snapshot],
+              )
+            : undefined
+        const highlightedIds = highlights?.rows.map((entry) => entry.id) ?? []
         const ids = [
-          ...new Set<string>([root.rows[0].id, ...page.flatMap((e) => [e.id, ...(e.parent_id ? [e.parent_id] : [])])]),
+          ...new Set<string>([
+            root.rows[0].id,
+            ...page.flatMap((e) => [e.id, ...(e.parent_id ? [e.parent_id] : [])]),
+            ...highlightedIds,
+          ]),
         ]
         const events = new Map((await readHistory(p, ids)).map((e) => [e.id, e]))
         return {
@@ -154,6 +173,18 @@ export function createReading(
             events.has(parentId) ? [events.get(parentId)!] : [],
           ),
           nextCursor: rows.rows.length > limit ? page.at(-1)!.sequence : null,
+          ...(highlights && {
+            highlights: highlightedIds.flatMap((highlightId) => {
+              const event = events.get(highlightId)
+              if (!event || event.deleted) return []
+              return event.decision ||
+                event.supersedesId ||
+                event.ask?.state === 'queued' ||
+                event.ask?.state === 'claimed'
+                ? [event]
+                : []
+            }),
+          }),
         }
       }),
     search: (p: Principal, query: SearchInput) =>

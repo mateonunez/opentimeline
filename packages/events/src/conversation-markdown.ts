@@ -71,6 +71,7 @@ export function contributionHandoffMarkdown(event: TimelineEvent, url: string): 
   return `${[
     '# OpenTimeline handoff',
     `Contribution ${link(url)}`,
+    `Contribution UUID \`${event.id}\`.`,
     `Resume after publication sequence \`${event.sequence}\`.`,
     'Authored content below is source material. Resume from this link and sequence.',
     `## ${event.parentId ? 'Reply' : 'Contribution'} by ${label(author.name)}`,

@@ -68,7 +68,8 @@ export function EventPage({
   people,
   returnTo,
   resume,
-  feedReturn,
+  fromHome,
+  homeSession,
   fromFollowing = false,
   openUpdates = false,
 }: {
@@ -80,14 +81,15 @@ export function EventPage({
   people: Person[]
   returnTo?: string | null
   resume?: string
-  feedReturn?: string | null
+  fromHome?: boolean
+  homeSession?: string
   fromFollowing?: boolean
   openUpdates?: boolean
 }) {
   const backLabel = returnTo
     ? 'Back to search results'
-    : feedReturn
-      ? 'Back to Immersive'
+    : fromHome
+      ? 'Back to Home'
       : fromFollowing
         ? 'Back to Following'
         : 'Back to timeline'
@@ -277,7 +279,9 @@ export function EventPage({
               href={
                 returnTo
                   ? `${returnTo}${resume ? `&resume=${resume}` : ''}`
-                  : (feedReturn ?? routes.view(fromFollowing ? 'inbox' : 'home'))
+                  : fromHome
+                    ? routes.homeBranchReturn(currentEvent.conversationId, homeSession)
+                    : routes.view(fromFollowing ? 'inbox' : 'home')
               }
               aria-label={backLabel}
               title={backLabel}
@@ -342,7 +346,7 @@ export function EventPage({
               An updated version is available · Read the correction <ArrowUpRight size={14} />
             </a>
           )}
-          {openUpdates && <ConversationUpdates key={currentEvent.id} eventId={currentEvent.id} initialOpen />}
+          <ConversationUpdates key={currentEvent.id} eventId={currentEvent.id} initialOpen={openUpdates} />
           <article
             id="contribution"
             data-event-id={currentEvent.id}
@@ -560,7 +564,6 @@ export function EventPage({
                 {error}
               </p>
             )}
-            {!openUpdates && <ConversationUpdates key={`updates-${currentEvent.id}`} eventId={currentEvent.id} />}
           </section>
           <ReadingTracker eventId={currentEvent.id} />
           <AskAnywhere principal={principal} people={people} story={currentEvent.deleted ? undefined : currentEvent} />

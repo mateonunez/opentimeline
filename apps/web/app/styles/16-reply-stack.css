@@ -203,8 +203,43 @@
   min-width: 0;
   gap: var(--space-3);
 }
-.reply-grid-items > :last-child:nth-child(odd) {
+.reply-grid-items:not(:has(> [data-lead])) > :last-child:nth-child(odd),
+.reply-grid-items:has(> [data-lead]) > :last-child:nth-child(even),
+.reply-grid-items > [data-lead] {
   grid-column: 1 / -1;
+}
+.reply-stack[id],
+.reply-branch {
+  scroll-margin-block-start: 5rem;
+}
+.reply-branch {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid var(--border);
+}
+.reply-branch-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+.reply-branch-parent {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--foreground);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.reply-branch-parent span {
+  font-size: var(--text-sm);
+}
+.reply-branch-header .reply-slide-open {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
 }
 .reply-grid .reply-slide-text {
   max-height: 4.65em;

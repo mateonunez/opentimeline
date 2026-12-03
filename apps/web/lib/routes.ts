@@ -33,6 +33,7 @@ const settingsSections = [
   'agents',
 ]
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const routeUuid = (value: unknown) => (typeof value === 'string' && uuid.test(value) ? value : undefined)
 const searchKeys = ['q', 'authorId', 'kind', 'media', 'topic', 'order', 'relatedTo', 'conversationId', 'space']
 export const searchMedia = [
   ['files', 'Files'],
@@ -61,6 +62,10 @@ export const routes = {
   people: (filter = 'all') => (filter === 'all' ? '/folks' : `/folks?${new URLSearchParams({ filter })}`),
   leaderboard: () => '/folks/leaderboard',
   event: (id: string, fromScroll = false) => `/events/${id}${fromScroll ? '?from=scroll' : ''}`,
+  homeBranch: (id: string, session?: string) =>
+    `/events/${id}?${new URLSearchParams({ from: 'home', ...(session && { session }) })}#contribution`,
+  homeBranchReturn: (storyId: string, session?: string) =>
+    `/${session ? `?${new URLSearchParams({ branch: storyId, session })}` : ''}#branch-${storyId}`,
   followingStory: (id: string, updates = false) => `/events/${id}?from=following${updates ? '&updates=1' : ''}`,
   space: (slug: string) => `/spaces/${slug}`,
   search: (query: Record<string, string | undefined>) =>

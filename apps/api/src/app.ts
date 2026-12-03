@@ -561,7 +561,10 @@ export async function buildApp(
       api.get<{ Params: { id: string } }>('/events/:id/conversation', { schema: { params } }, async (r, s) =>
         send(r, s, await api.timeline.conversation(r.principal, r.params.id)),
       )
-      api.get<{ Params: { id: string }; Querystring: Omit<ConversationChangesInput, 'limit'> & { limit?: string } }>(
+      api.get<{
+        Params: { id: string }
+        Querystring: Omit<ConversationChangesInput, 'limit' | 'highlights'> & { limit?: string; highlights?: string }
+      }>(
         '/events/:id/changes',
         {
           schema: {
@@ -570,6 +573,7 @@ export async function buildApp(
               {
                 ...ConversationChangesQuery.properties,
                 limit: Type.Optional(Type.String({ pattern: '^(?:[1-9]|1[0-9]|2[0-5])$' })),
+                highlights: Type.Optional(Type.Union([Type.Literal('true'), Type.Literal('false')])),
               },
               { additionalProperties: false },
             ),
@@ -582,6 +586,7 @@ export async function buildApp(
             await api.timeline.conversationChanges(r.principal, r.params.id, {
               ...r.query,
               ...(r.query.limit !== undefined ? { limit: Number(r.query.limit) } : { limit: undefined }),
+              highlights: r.query.highlights === 'true',
             }),
           ),
       )

@@ -11,6 +11,7 @@ const bridge = {
   state: 'ready',
   actorId: 'agent',
   organizationId: 'org',
+  workspace: 'local-workspace',
   instance: 'scout-local',
   responsible: 'operator',
   responsibleActorId: 'person',

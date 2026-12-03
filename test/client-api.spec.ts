@@ -42,3 +42,23 @@ test('identical reads that start together share one request, and each caller get
   await Promise.all([clientApi('events', 'POST', { id: 'x' }), clientApi('events', 'POST', { id: 'x' })])
   assert.equal(fetch.mock.callCount(), 4, 'writes are never shared')
 })
+
+test('a signaled contribution read does not wait for or reuse a pre-deletion refresh', async (t) => {
+  let finishRefresh!: (response: Response) => void
+  const pending = new Promise<Response>((resolve) => {
+    finishRefresh = resolve
+  })
+  const fetch = t.mock.method(globalThis, 'fetch', () => pending)
+  const path = 'events/stale-reply'
+  const refresh = clientApi(path)
+  fetch.mock.mockImplementation(async () => Response.json({ deleted: true }))
+
+  try {
+    const copy = clientApi(path, 'GET', undefined, AbortSignal.timeout(100))
+    assert.equal(fetch.mock.callCount(), 2)
+    assert.deepEqual(await copy, { deleted: true })
+  } finally {
+    finishRefresh(Response.json({ deleted: false }))
+    await refresh
+  }
+})

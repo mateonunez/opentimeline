@@ -1,6 +1,7 @@
 import type { RankedConversation } from '@opentimeline/attention'
 import { type Static, Type } from '@sinclair/typebox'
 
+export * from './github-pull.ts'
 export * from './leak-guard.ts'
 
 export const Id = Type.String({

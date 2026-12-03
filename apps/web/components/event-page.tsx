@@ -559,7 +559,7 @@ export function EventPage({
               </>
             )}
             <EventMentions event={currentEvent} people={people} />
-            <SourceRecord event={currentEvent} />
+            <SourceRecord event={currentEvent} refresh={currentEvent.actor.id === principal.actor.id && canWrite} />
             {currentEvent.correctionReason && (
               <p className="correction-note">Correction: {currentEvent.correctionReason}</p>
             )}

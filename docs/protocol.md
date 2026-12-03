@@ -242,6 +242,8 @@ Owners/admins manage attribution using `PATCH /v1/people/:id/identity`. Only own
 
 ## Source snapshots
 
+`POST /v1/sources/github-preview` accepts `{ "url": "https://github.com/owner/repo/pull/42" }` from a workspace writer with publish scope. It reads public GitHub metadata without credentials, identifies check runs and commit statuses for the exact PR head, and returns a candidate `snapshot`, the caller’s latest authorized snapshot of the same PR as `previous`, and `unchanged` when the observed facts already match. Previewing invokes no Timeline publication. The browser confirms publication via `POST /v1/events`, using the source identity and revision below. A missing or partial check result is shown as such.
+
 An optional `origin` on `POST /v1/events` identifies a captured source contribution. It is supported for root posts. All consumers receive the same fields; older events return `origin: null`.
 
 ```json

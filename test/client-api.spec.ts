@@ -44,8 +44,11 @@ test('identical reads that start together share one request, and each caller get
 })
 
 test('a signaled contribution read does not wait for or reuse a pre-deletion refresh', async (t) => {
-  const pending = Promise.withResolvers<Response>()
-  const fetch = t.mock.method(globalThis, 'fetch', () => pending.promise)
+  let finishRefresh!: (response: Response) => void
+  const pending = new Promise<Response>((resolve) => {
+    finishRefresh = resolve
+  })
+  const fetch = t.mock.method(globalThis, 'fetch', () => pending)
   const path = 'events/stale-reply'
   const refresh = clientApi(path)
   fetch.mock.mockImplementation(async () => Response.json({ deleted: true }))
@@ -55,7 +58,7 @@ test('a signaled contribution read does not wait for or reuse a pre-deletion ref
     assert.equal(fetch.mock.callCount(), 2)
     assert.deepEqual(await copy, { deleted: true })
   } finally {
-    pending.resolve(Response.json({ deleted: false }))
+    finishRefresh(Response.json({ deleted: false }))
     await refresh
   }
 })

@@ -2,10 +2,11 @@
 import type { AskState, Person, Principal } from '@opentimeline/events'
 import { Check, Clock, MessageCircleQuestion, Minus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { permissionAllowed, permissionCommand } from '@/lib/ask-target'
+import { agentAvailability, permissionAllowed, permissionCommand } from '@/lib/ask-target'
 import { clientApi } from '@/lib/client-api'
 import { openFor } from '@/lib/date'
 import { routes } from '@/lib/routes'
+import { useTimelineNow } from './event-time'
 import { Button } from './ui/button'
 
 const failureHint: Record<string, string> = {
@@ -80,6 +81,8 @@ export function AskStatus({
     [error, setError] = useState('')
   useEffect(() => setCurrentAsk(ask), [ask])
   const responder = people.find((p) => p.id === currentAsk.targetActorId)
+  const now = useTimelineNow() === null ? null : Date.now()
+  const awaitingContact = responder?.kind === 'agent' && agentAvailability(responder, now).state === 'unconfirmed'
   // An agent asking a person (ADR 0039) waits on them; there is no job, lease or queue to pick it up.
   const person = responder?.kind === 'human',
     mine = currentAsk.targetActorId === principal.actor.id
@@ -129,7 +132,9 @@ export function AskStatus({
             <span className="ask-queue-help">
               {currentAsk.errorCode === 'PROVIDER_UNAVAILABLE'
                 ? 'The responder was temporarily unavailable and will retry automatically.'
-                : 'Not picked up yet. You can return to this conversation later.'}
+                : awaitingContact
+                  ? 'Responder contact is unconfirmed. Your question stays queued.'
+                  : 'Not picked up yet. You can return to this conversation later.'}
             </span>
           ))}
         {currentAsk.state === 'queued' && mine && Boolean(currentAsk.options?.length) && (
@@ -204,13 +209,19 @@ export function AskStatus({
     </div>
   )
 }
-export function useAskRefresh(id: string | undefined, pending: boolean, refresh: () => Promise<void>) {
+export function useAskRefresh(
+  id: string | undefined,
+  pending: boolean,
+  refresh: (signal: AbortSignal) => Promise<void>,
+  intervalMs = 2000,
+) {
   const callback = useRef(refresh)
   useEffect(() => {
     callback.current = refresh
   }, [refresh])
   useEffect(() => {
     if (!id || !pending) return
+    const controller = new AbortController()
     let active = true,
       running = false,
       timer: ReturnType<typeof setTimeout>
@@ -221,12 +232,12 @@ export function useAskRefresh(id: string | undefined, pending: boolean, refresh:
       if (!active || running || document.visibilityState !== 'visible') return
       running = true
       try {
-        await callback.current()
+        await callback.current(controller.signal)
       } catch {
-        // A temporary read failure leaves the pending Ask available for the next refresh.
+        // Keep the last successfully read state on temporary failures.
       } finally {
         running = false
-        schedule(2000)
+        schedule(intervalMs)
       }
     }
     function visibility() {
@@ -237,10 +248,11 @@ export function useAskRefresh(id: string | undefined, pending: boolean, refresh:
     schedule(1000)
     return () => {
       active = false
+      controller.abort()
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', visibility)
     }
-  }, [id, pending])
+  }, [id, pending, intervalMs])
 }
 
 /**

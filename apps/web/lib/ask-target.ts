@@ -21,6 +21,13 @@ export function canAnswerAsk(person: Person) {
   )
 }
 
+/** Keep the chosen recipient when the directory changes, including when that recipient can no longer be selected. */
+export function askRecipient(people: Person[], id: string | undefined, fallback?: Person) {
+  return id
+    ? people.find((person) => person.id === id && (person.kind === 'agent' || person.active !== false))
+    : fallback
+}
+
 export function agentAvailability(person: Person, now: number | null = Date.now()) {
   if (person.retiredAt)
     return {

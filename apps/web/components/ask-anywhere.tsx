@@ -13,7 +13,7 @@ import {
 } from '@opentimeline/events'
 import { Value } from '@sinclair/typebox/value'
 import { ArrowUpRight, Check, Copy, MessageCircleQuestion, Plus, Quote, SquarePen, X } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   addToBasket,
@@ -25,7 +25,7 @@ import {
   restoreBasket,
 } from '@/lib/ask-basket'
 import { includeAskAnswers } from '@/lib/ask-replies'
-import { agentAvailability, askTarget, canAnswerAsk } from '@/lib/ask-target'
+import { agentAvailability, askRecipient, askTarget, canAnswerAsk } from '@/lib/ask-target'
 import { ClientApiError, clientApi } from '@/lib/client-api'
 import { contributorDescription } from '@/lib/compose-tools'
 import { composerPublicationIssue } from '@/lib/composer-draft'
@@ -115,6 +115,7 @@ function AskChat({ principal, people, story }: AskAnywhereProps) {
     [sources, setSources] = useState<TimelineEvent[]>([]),
     [text, setText] = useState(''),
     [targetId, setTargetId] = useState(''),
+    [directory, setDirectory] = useState<{ key: string; people: Person[] }>(),
     [job, setJob] = useState(''),
     [busy, setBusy] = useState(false),
     [uncertain, setUncertain] = useState(false),
@@ -132,18 +133,32 @@ function AskChat({ principal, people, story }: AskAnywhereProps) {
     leakAccepted = useRef(''),
     field = useRef<HTMLTextAreaElement>(null),
     threadView = useRef<HTMLDivElement>(null)
-  const agents = people
+  const livePeople = directory?.key === base ? directory.people : people
+  const suggested = useMemo(() => {
+    const candidates = people.filter(canAnswerAsk)
+    return (
+      (story && askTarget(story, candidates)) ??
+      candidates.find((p) => agentAvailability(p).state === 'recent') ??
+      candidates[0]
+    )
+  }, [people, story])
+  const agents = livePeople
     .filter(canAnswerAsk)
     .sort((a, b) => Number(agentAvailability(b).state === 'recent') - Number(agentAvailability(a).state === 'recent'))
   // People are notified, agents are asked (ADR 0038): the same two groups as the composer's picker.
-  const persons = people.filter((p) => p.kind === 'human' && p.id !== principal.actor.id && p.active !== false)
-  const target =
-    [...agents, ...persons].find((p) => p.id === targetId) ??
-    (story ? askTarget(story, agents) : undefined) ??
-    agents[0]
+  const persons = livePeople.filter((p) => p.kind === 'human' && p.id !== principal.actor.id && p.active !== false)
+  const target = askRecipient(livePeople, targetId || suggested?.id, agents[0])
+  const recipient = useRef<string | undefined>(undefined)
+  recipient.current = targetId || target?.id
   const setupIncomplete = target?.kind === 'agent' && agentAvailability(target, null).state === 'setup'
+  const blockedTarget = target?.kind === 'agent' && (setupIncomplete || !canAnswerAsk(target))
   const jobs = target?.kind === 'agent' ? (target.askJobs?.filter((j) => j.enabled) ?? []) : [],
     chosenJob = jobs.find((j) => j.name === job)
+  const unavailableJob = target?.kind === 'agent' && Boolean(job) && !chosenJob
+  function chooseJob(name: string) {
+    if (target) setTargetId(target.id)
+    setJob(name)
+  }
   const questions = thread.flatMap((id) => items.filter((e) => e.id === id))
   const answerTo = (q: TimelineEvent) => items.find((e) => e.id === q.ask?.responseId && e.parentId === q.id)
   const storyId = questions[0]?.conversationId ?? anchor?.conversationId
@@ -191,7 +206,11 @@ function AskChat({ principal, people, story }: AskAnywhereProps) {
         collect?: unknown
         targetId?: unknown
       }
-      if (typeof detail.targetId === 'string' && uuid.test(detail.targetId)) setTargetId(detail.targetId.toLowerCase())
+      if (!intent.current && typeof detail.targetId === 'string' && uuid.test(detail.targetId)) {
+        const next = detail.targetId.toLowerCase()
+        if (recipient.current !== next) setJob('')
+        setTargetId(next)
+      }
       if (typeof detail.eventId === 'string') {
         const current = collected.current
         const next = addToBasket(current, {
@@ -244,13 +263,28 @@ function AskChat({ principal, people, story }: AskAnywhereProps) {
     if (open && turns) threadView.current?.scrollTo({ top: threadView.current.scrollHeight })
   }, [open, turns])
   useAskRefresh(thread.at(-1), open && items.some((e) => e.ask && ['queued', 'claimed'].includes(e.ask.state)), refresh)
+  useAskRefresh(
+    base,
+    open,
+    async (signal) => {
+      const current = await clientApi<Person[]>(
+        'people',
+        'GET',
+        undefined,
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      )
+      setDirectory({ key: base, people: current })
+    },
+    10000,
+  )
 
   async function send() {
     if (busy) return
-    if (!uncertain && setupIncomplete) {
-      setError('This agent’s Ask setup is incomplete. Your question is kept here until its responder connects.')
+    if (!uncertain && blockedTarget) {
+      setError('This agent cannot accept the question yet. Your draft is still here.')
       return
     }
+    if (!uncertain && unavailableJob) return
     setError('')
     let payload: Omit<Publish, 'id'>
     if (uncertain && intent.current) payload = JSON.parse(intent.current.payload)
@@ -394,6 +428,7 @@ function AskChat({ principal, people, story }: AskAnywhereProps) {
                         aria-pressed={p.id === target?.id}
                         onClick={() => {
                           setTargetId(p.id)
+                          setJob('')
                           close()
                         }}
                       >
@@ -453,14 +488,14 @@ function AskChat({ principal, people, story }: AskAnywhereProps) {
           {thread.length > 0 && !questions.length && !error && <p className="field-help">Loading this chat…</p>}
           {questions.map((q) => {
             const answer = answerTo(q)
-            const notified = !q.ask && people.find((p) => q.mentions.includes(p.id))
+            const notified = !q.ask && livePeople.find((p) => q.mentions.includes(p.id))
             return (
               <article className="ask-turn" key={q.id} aria-label="Your question and its answer">
                 <div className="ask-bubble ask-bubble-mine">
                   <EventContent content={q.content} full />
                 </div>
                 {q.ask ? (
-                  <AskStatus ask={q.ask} people={people} principal={principal} answerVisible={Boolean(answer)} />
+                  <AskStatus ask={q.ask} people={livePeople} principal={principal} />
                 ) : (
                   <p className="ask-turn-note">
                     {notified ? `${notified.name} was notified. ` : ''}Replies appear in the story.
@@ -484,8 +519,20 @@ function AskChat({ principal, people, story }: AskAnywhereProps) {
           })}
         </div>
         <div className="ask-compose">
-          {target?.kind === 'agent' && (!setupIncomplete || thread.length > 0) && <AgentSetupNote person={target} />}
-          {jobs.length > 0 && target && (
+          {targetId && !target && (
+            <p className="field-help" role="status">
+              Choose an available recipient to send your saved draft.
+            </p>
+          )}
+          {target?.kind === 'agent' && (!setupIncomplete || thread.length > 0) && (
+            <AgentSetupNote person={target} showContact />
+          )}
+          {unavailableJob && (
+            <p className="field-help" role="status">
+              The selected job is unavailable. Choose Answer or another job.
+            </p>
+          )}
+          {(jobs.length > 0 || unavailableJob) && target && (
             <fieldset className="compose-ask-jobs" disabled={locked}>
               <legend>What should {target.name} do?</legend>
               {[
@@ -496,8 +543,8 @@ function AskChat({ principal, people, story }: AskAnywhereProps) {
                   <input
                     type="radio"
                     name={`ask-job-${textId}`}
-                    checked={(chosenJob?.name ?? '') === j.name}
-                    onChange={() => setJob(j.name)}
+                    checked={job === j.name}
+                    onChange={() => chooseJob(j.name)}
                   />
                   <span>
                     <strong>{j.title}</strong>
@@ -507,7 +554,7 @@ function AskChat({ principal, people, story }: AskAnywhereProps) {
               ))}
             </fieldset>
           )}
-          {target && <AskJobHint who={target.name} text={text} jobs={jobs} chosen={chosenJob} choose={setJob} />}
+          {target && <AskJobHint who={target.name} text={text} jobs={jobs} chosen={chosenJob} choose={chooseJob} />}
           {(basket.length > 0 || (anchor && !thread.length)) && (
             <ul className="ask-chips" aria-label="Attached sources">
               {/* Before the first question only: afterwards the chat already lives in its story. */}
@@ -578,7 +625,10 @@ function AskChat({ principal, people, story }: AskAnywhereProps) {
             value={text}
             readOnly={locked}
             placeholder={target ? `Ask ${target.name}…` : 'Ask a question…'}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => {
+              if (!targetId && target) setTargetId(target.id)
+              setText(event.target.value)
+            }}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
                 event.preventDefault()
@@ -627,7 +677,7 @@ function AskChat({ principal, people, story }: AskAnywhereProps) {
             <Button
               variant="solid"
               loading={busy}
-              disabled={busy || (!uncertain && (!text.trim() || setupIncomplete))}
+              disabled={busy || (!uncertain && (!text.trim() || !target || blockedTarget || unavailableJob))}
               onClick={send}
             >
               {uncertain ? 'Retry exact question' : target?.kind === 'agent' ? 'Send question' : 'Send'}

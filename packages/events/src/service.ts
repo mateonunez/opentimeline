@@ -7,6 +7,7 @@ import { createArtifacts } from './artifacts.ts'
 import { createAsks, type Publisher } from './asks.ts'
 import { assetKey, type BlobStore, blobStoreFromEnv } from './blob-store.ts'
 import { createBranches } from './branches.ts'
+import type { EventCitation } from './citations.ts'
 import { conversationMarkdown } from './conversation-markdown.ts'
 import { createDecisions } from './decisions.ts'
 import type { Embedder } from './embeddings.ts'
@@ -396,6 +397,35 @@ export function createService(
     get: (p: Principal, id: string) => attempt(() => getRaw(p, id)),
     getMany: (p: Principal, ids: string[]) =>
       attempt(async (): Promise<{ items: TimelineEvent[] }> => ({ items: await getManyRaw(p, ids) })),
+    citations: (p: Principal, ids: string[]) =>
+      attempt(async (): Promise<{ items: EventCitation[] }> => {
+        const { rows } = await pool.query<{
+          id: string
+          deleted: boolean
+          successor: string | null
+          successor_deleted: boolean
+        }>(
+          `SELECT e.id,e.deleted_at IS NOT NULL AS deleted,s.id AS successor,s.deleted_at IS NOT NULL AS successor_deleted
+           FROM events e LEFT JOIN LATERAL (
+             SELECT revision.id,revision.deleted_at FROM events revision
+             WHERE revision.organization_id=e.organization_id AND revision.conversation_id=e.conversation_id
+               AND revision.parent_id IS NULL AND revision.sequence>e.sequence AND ${visible('revision', '$2')}
+             ORDER BY revision.deleted_at IS NOT NULL,revision.sequence DESC LIMIT 1
+           ) s ON e.parent_id IS NULL AND e.deleted_at IS NULL
+           WHERE e.organization_id=$1 AND e.id=ANY($3::uuid[]) AND ${visible('e', '$2')}
+           ORDER BY array_position($3::uuid[],e.id)`,
+          [p.organization.id, p.actor.id, ids],
+        )
+        return {
+          items: rows.map(({ id, deleted, successor, successor_deleted }) =>
+            deleted
+              ? { id, state: 'withdrawn' }
+              : successor
+                ? { id, state: 'superseded', ...(!successor_deleted && { replacementId: successor }) }
+                : { id, state: 'available' },
+          ),
+        }
+      }),
     exportConversation: (p: Principal, id: string, query: { cursor?: string; snapshot?: string } = {}) =>
       attempt(async (): Promise<ConversationExport> => {
         for (const value of [query.cursor, query.snapshot])

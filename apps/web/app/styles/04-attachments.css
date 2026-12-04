@@ -414,3 +414,21 @@
   color: var(--muted-foreground);
   font-size: var(--text-sm);
 }
+
+.citation-state {
+  display: inline-block;
+  margin-inline-start: var(--space-1);
+  padding-inline: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+a.citation-state {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.citation-reading-scope {
+  display: contents;
+}

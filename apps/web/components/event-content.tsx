@@ -30,6 +30,7 @@ import { Textarea } from '@/components/ui/input'
 import { textArtifactBlock } from '@/lib/artifact-preview'
 import { clientApi } from '@/lib/client-api'
 import { timelineDate } from '@/lib/date'
+import { CitationLink, CitationScope, useCitationLookup } from './citation-link'
 import { EventChart } from './event-chart'
 import { EventTable } from './event-table'
 import { MarkdownText } from './markdown'
@@ -39,11 +40,15 @@ type Props = {
   compact?: boolean
   full?: boolean
   outline?: boolean
+  citations?: boolean
   edition?: TimelineEvent['readingEdition']
 }
-export function EventContent({ edition, ...props }: Props) {
-  if (!edition) return <EventBody {...props} />
-  return (
+export function EventContent({ edition, citations = false, ...props }: Props) {
+  const scope = useRef<HTMLDivElement>(null)
+  const lookup = useCitationLookup(scope, citations)
+  const rendered = !edition ? (
+    <EventBody {...props} />
+  ) : (
     <div className="reading-edition">
       <EventBody {...props} content={edition.content} />
       <details className="reading-original">
@@ -53,6 +58,15 @@ export function EventContent({ edition, ...props }: Props) {
         <EventBody {...props} full outline={false} />
       </details>
     </div>
+  )
+  return citations ? (
+    <CitationScope.Provider value={lookup}>
+      <div className="citation-reading-scope" ref={scope}>
+        {rendered}
+      </div>
+    </CitationScope.Provider>
+  ) : (
+    rendered
   )
 }
 function EventBody({ content, compact = false, full = false, outline = false }: Props) {
@@ -160,7 +174,7 @@ function Content({
         <div className="evidence-body">
           <p className="field-help">Captured source material. No live query or action runs here.</p>
           <div className="event-markdown">
-            <MarkdownText text={block.text} />
+            <MarkdownText text={block.text} citationLink={CitationLink} />
           </div>
           <footer>
             <a href={block.source.url} target="_blank" rel="noopener noreferrer">
@@ -187,7 +201,7 @@ function Content({
           <div
             className={`event-markdown${truncate && block.text.length > 600 && !open ? ' event-markdown-preview' : ''}`}
           >
-            <MarkdownText text={block.text} />
+            <MarkdownText text={block.text} citationLink={CitationLink} />
           </div>
         ) : (
           <p className="event-text">
@@ -300,14 +314,14 @@ function Content({
   if (block.type === 'artifact') return <ArtifactContent block={block} />
   if (block.type === 'link')
     return (
-      <a className="content-link" href={block.url} target="_blank" rel="noopener noreferrer">
+      <CitationLink href={block.url} card>
         <span>
           {new URL(block.url).hostname}
           <ExternalLink size={14} />
         </span>
         <strong>{block.title || block.url}</strong>
         {block.description && <p>{block.description}</p>}
-      </a>
+      </CitationLink>
     )
   const src = embedSource(block.url)
   return (

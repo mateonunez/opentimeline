@@ -724,9 +724,10 @@ export async function buildApp(
         const result = await api.timeline.publish(r.principal, r.body)
         return send(r, s, result, result.ok && !result.value.receipt.duplicate ? 201 : 200)
       })
-      api.post<{ Body: EventRead }>('/events/read', { schema: { body: EventReadInput } }, async (r, s) =>
-        send(r, s, await api.timeline.getMany(r.principal, r.body.ids)),
-      )
+      api.post<{ Body: EventRead }>('/events/read', { schema: { body: EventReadInput } }, async (r, s) => {
+        if (r.body.detail === 'citations') return send(r, s, await api.timeline.citations(r.principal, r.body.ids))
+        return send(r, s, await api.timeline.getMany(r.principal, r.body.ids))
+      })
       api.get('/publishing-policy', async () => contributionPolicy)
       api.post<{ Body: Publish }>('/session-updates', { schema: { body: SessionUpdateInput } }, async (r, s) => {
         const result = await api.timeline.publish(r.principal, r.body)

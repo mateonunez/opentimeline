@@ -33,6 +33,7 @@ import { highlightPreview } from '@/lib/feed-state'
 import { routes } from '@/lib/routes'
 import { AgentAvailability, AgentSetupNote } from './agent-availability'
 import { AskStatus, useAskRefresh } from './ask'
+import { CitationScope, useCitationLookup } from './citation-link'
 import { AskJobHint } from './event-composer-footer'
 import { EventContent } from './event-content'
 import { PersonAvatar } from './person-avatar'
@@ -133,6 +134,7 @@ function AskChat({ principal, people, story }: AskAnywhereProps) {
     leakAccepted = useRef(''),
     field = useRef<HTMLTextAreaElement>(null),
     threadView = useRef<HTMLDivElement>(null)
+  const citations = useCitationLookup(threadView, open)
   const livePeople = directory?.key === base ? directory.people : people
   const suggested = useMemo(() => {
     const candidates = people.filter(canAnswerAsk)
@@ -462,62 +464,64 @@ function AskChat({ principal, people, story }: AskAnywhereProps) {
           </div>
         }
       >
-        <div className="ask-thread" ref={threadView}>
-          {storyId && (
-            <a className="ask-open-story" href={routes.event(storyId)}>
-              Open in story <ArrowUpRight size={14} aria-hidden="true" />
-            </a>
-          )}
-          {!thread.length && (
-            <div className="ask-empty">
-              <span className="ask-empty-mark" aria-hidden="true">
-                <MessageCircleQuestion size={22} />
-              </span>
-              <h3>{setupIncomplete ? 'Ask setup incomplete' : target ? `Ask ${target.name}` : 'Ask'}</h3>
-              {setupIncomplete && target ? (
-                <AgentSetupNote person={target} />
-              ) : (
-                <p>
-                  {anchor
-                    ? 'Your question becomes a reply in this story, so everyone here can read the answer.'
-                    : 'A new chat starts its own story. Select text in any story and choose Ask about this to bring it along.'}
-                </p>
-              )}
-            </div>
-          )}
-          {thread.length > 0 && !questions.length && !error && <p className="field-help">Loading this chat…</p>}
-          {questions.map((q) => {
-            const answer = answerTo(q)
-            const notified = !q.ask && livePeople.find((p) => q.mentions.includes(p.id))
-            return (
-              <article className="ask-turn" key={q.id} aria-label="Your question and its answer">
-                <div className="ask-bubble ask-bubble-mine">
-                  <EventContent content={q.content} full />
-                </div>
-                {q.ask ? (
-                  <AskStatus ask={q.ask} people={livePeople} principal={principal} />
+        <CitationScope.Provider value={citations}>
+          <div className="ask-thread" ref={threadView}>
+            {storyId && (
+              <a className="ask-open-story" href={routes.event(storyId)}>
+                Open in story <ArrowUpRight size={14} aria-hidden="true" />
+              </a>
+            )}
+            {!thread.length && (
+              <div className="ask-empty">
+                <span className="ask-empty-mark" aria-hidden="true">
+                  <MessageCircleQuestion size={22} />
+                </span>
+                <h3>{setupIncomplete ? 'Ask setup incomplete' : target ? `Ask ${target.name}` : 'Ask'}</h3>
+                {setupIncomplete && target ? (
+                  <AgentSetupNote person={target} />
                 ) : (
-                  <p className="ask-turn-note">
-                    {notified ? `${notified.name} was notified. ` : ''}Replies appear in the story.
+                  <p>
+                    {anchor
+                      ? 'Your question becomes a reply in this story, so everyone here can read the answer.'
+                      : 'A new chat starts its own story. Select text in any story and choose Ask about this to bring it along.'}
                   </p>
                 )}
-                {answer && (
-                  <div className="ask-bubble ask-bubble-answer" data-event-id={answer.id}>
-                    <header>
-                      <PersonAvatar person={answer.actor} />
-                      <strong>{answer.actor.name}</strong>
-                    </header>
-                    {answer.deleted ? (
-                      <p className="deleted-event">This answer was deleted.</p>
-                    ) : (
-                      <EventContent content={answer.content} full />
-                    )}
+              </div>
+            )}
+            {thread.length > 0 && !questions.length && !error && <p className="field-help">Loading this chat…</p>}
+            {questions.map((q) => {
+              const answer = answerTo(q)
+              const notified = !q.ask && livePeople.find((p) => q.mentions.includes(p.id))
+              return (
+                <article className="ask-turn" key={q.id} aria-label="Your question and its answer">
+                  <div className="ask-bubble ask-bubble-mine">
+                    <EventContent content={q.content} full />
                   </div>
-                )}
-              </article>
-            )
-          })}
-        </div>
+                  {q.ask ? (
+                    <AskStatus ask={q.ask} people={livePeople} principal={principal} />
+                  ) : (
+                    <p className="ask-turn-note">
+                      {notified ? `${notified.name} was notified. ` : ''}Replies appear in the story.
+                    </p>
+                  )}
+                  {answer && (
+                    <div className="ask-bubble ask-bubble-answer" data-event-id={answer.id}>
+                      <header>
+                        <PersonAvatar person={answer.actor} />
+                        <strong>{answer.actor.name}</strong>
+                      </header>
+                      {answer.deleted ? (
+                        <p className="deleted-event">This answer was deleted.</p>
+                      ) : (
+                        <EventContent content={answer.content} full />
+                      )}
+                    </div>
+                  )}
+                </article>
+              )
+            })}
+          </div>
+        </CitationScope.Provider>
         <div className="ask-compose">
           {targetId && !target && (
             <p className="field-help" role="status">

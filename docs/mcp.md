@@ -51,7 +51,7 @@ Manual calls require `pnpm client:call --client <id> <mcp.json> <tool> [argument
 | `timeline_delete_saved_search` | Remove `{id}` from this actor's shortcuts; no contribution deletion |
 | `timeline_get_feature_previews` / `timeline_set_feature_preview` | Read / explicitly change this actor’s own preview choice (the catalog can be empty); no authority grant |
 | `timeline_get_event` | One event with attribution and content |
-| `timeline_get_events` | Read 1–64 exact IDs with `{ids}`; unavailable/foreign IDs omitted, tombstones retained, no read/ACK mutation |
+| `timeline_get_events` | Read 1–64 exact IDs with `{ids}`. Add `detail: "citations"` for status and readable replacement IDs without bodies. Unavailable IDs omitted, no read/ACK mutation. |
 | `timeline_list_replies` | Paginated replies to an event |
 | `timeline_export_conversation` | Markdown pages with revisions and nested replies; continue with the same snapshot |
 | `timeline_publish_event` | Publish a post/question/reply with a stable client UUID; a new story names its `space` |

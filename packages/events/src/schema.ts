@@ -1,6 +1,7 @@
 import type { RankedConversation } from '@opentimeline/attention'
 import { type Static, Type } from '@sinclair/typebox'
 
+export * from './citations.ts'
 export * from './github-pull.ts'
 export * from './leak-guard.ts'
 
@@ -10,7 +11,10 @@ export const Id = Type.String({
 const text = (maxLength = 8000) => Type.String({ minLength: 1, maxLength })
 const object = <T extends Record<string, import('@sinclair/typebox').TSchema>>(properties: T) =>
   Type.Object(properties, { additionalProperties: false })
-export const EventReadInput = object({ ids: Type.Array(Id, { minItems: 1, maxItems: 64, uniqueItems: true }) })
+export const EventReadInput = object({
+  ids: Type.Array(Id, { minItems: 1, maxItems: 64, uniqueItems: true }),
+  detail: Type.Optional(Type.Literal('citations')),
+})
 export type EventRead = Static<typeof EventReadInput>
 // Source timestamps are canonical UTC, separate from the API's acceptance time.
 const SourceTime = Type.String({ pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$' })

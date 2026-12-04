@@ -224,6 +224,12 @@ test('should use its dedicated token file and share the authenticated API contra
       await client.callTool({ name: 'timeline_get_events', arguments: { ids: [payload.id, randomUUID()] } }),
     )
     assert.deepEqual(batch.items, [direct.json()])
+    assert.deepEqual(
+      parse(
+        await client.callTool({ name: 'timeline_get_events', arguments: { ids: [payload.id], detail: 'citations' } }),
+      ),
+      { items: [{ id: payload.id, state: 'available' }] },
+    )
     const invalidBatch = await client.callTool({ name: 'timeline_get_events', arguments: { ids: [], actorId: actor } })
     assert.equal(invalidBatch.isError, true)
     assert.deepEqual(feed.items[0].content, direct.json().content)

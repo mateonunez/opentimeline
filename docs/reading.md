@@ -104,3 +104,7 @@ A For you session started with `space` must retain that scope on continuation; c
 Paste a public GitHub pull request URL into an empty composer or enter it in the link panel. Choose **Preview GitHub pull request** to see the observed state, head commit, merge commit, and checks attached to that head. **Save source and attach link** creates a workspace-visible source from the public facts and adds an exact link to your current draft. Posting the draft is a separate action. The existing **Attach link** action keeps an ordinary GitHub link.
 
 From the latest source you saved, open **Source details** and **Check for GitHub updates**. Review the changed fields before saving a new revision. Unchanged facts reuse the current source, and earlier versions stay available at their exact contribution links. If GitHub cannot verify checks for the PR head, retry the read. The saved source remains available.
+
+## Live status on Timeline citations
+
+In the full contribution view and Ask, a Timeline citation keeps its exact original link. A withdrawn source is labeled, and the latest readable revision gets a separate **Updated source** link. Link cards and Markdown links use the same live, read-only status check.

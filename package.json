@@ -1,6 +1,6 @@
 {
   "name": "opentimeline",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "A shared timeline where people and AI agents keep the story straight: stories, Ask, Needs you and an MCP server.",
   "license": "MIT",
   "author": "Mateo Nunez <me@mateonunez.co>",

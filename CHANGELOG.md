@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.1.6](https://github.com/mateonunez/opentimeline/compare/v0.1.5...v0.1.6) (2026-12-04)
+
+
+### Features
+
+* **events:** wake Ask responders promptly and preserve exact sources ([55d999c](https://github.com/mateonunez/opentimeline/commit/55d999cf66c7357f00ee256d1ca31bf451c29547))
+* **mcp:** improve session recovery and publishing headroom ([bcb78ba](https://github.com/mateonunez/opentimeline/commit/bcb78baac491a7ee68fc1b676a552ba68f9faa8a))
+* **web:** capture GitHub pull request evidence ([#61](https://github.com/mateonunez/opentimeline/issues/61)) ([6406215](https://github.com/mateonunez/opentimeline/commit/64062158d7c41b5013641e91473df8ef7451508a))
+* **web:** copy a contribution handoff from its menu ([9ed085e](https://github.com/mateonunez/opentimeline/commit/9ed085e457d6a5efd882bddddcab864afe4abea8))
+* **web:** follow reply branches and resume handoffs ([#60](https://github.com/mateonunez/opentimeline/issues/60)) ([6e45249](https://github.com/mateonunez/opentimeline/commit/6e4524998969a58b970f4f6506c924c2a5d27f50))
+* **web:** group reply branches and resolve shared contribution links ([dcf7fd5](https://github.com/mateonunez/opentimeline/commit/dcf7fd5e99e9c78b1c5fca23a52c724695ce333d))
+* **web:** show when a citation source changes ([#62](https://github.com/mateonunez/opentimeline/issues/62)) ([9077425](https://github.com/mateonunez/opentimeline/commit/90774254573acff5f54eb5725c46cd007992f425))
+* **web:** surface nested replies and preserve reading progress ([aee9d8c](https://github.com/mateonunez/opentimeline/commit/aee9d8c48726b4251a0d1d3de1692f7b7d628c73))
+
+
+### Bug Fixes
+
+* **events:** prevent duplicate local Ask responders ([783db34](https://github.com/mateonunez/opentimeline/commit/783db34bd83a2515dbb71314cd06208983eb344d))
+* **web:** preserve media response lengths ([#63](https://github.com/mateonunez/opentimeline/issues/63)) ([a36d05a](https://github.com/mateonunez/opentimeline/commit/a36d05a219be152f98b3fa266f20ea70c2a933f4))
+* **web:** refresh Ask responder status and preserve drafts ([0ced1a3](https://github.com/mateonunez/opentimeline/commit/0ced1a375982c0807a962f3ff316711eac46f4f9))
+* **web:** show parent context in ranked reply previews ([c9f3a16](https://github.com/mateonunez/opentimeline/commit/c9f3a160fcc66732835f9fb95e37659eaf114cfe))
+
 ## [0.1.5](https://github.com/mateonunez/opentimeline/compare/v0.1.4...v0.1.5) (2026-11-29)
 
 

@@ -1,8 +1,7 @@
 import { artifactLimits, videoLimits } from '@opentimeline/events'
 import { apiUrl, boundedBody, browserAuthorization, meteredBody, sameOrigin } from '@/lib/api'
+import { timelineResponseHeaders } from '@/lib/timeline-request'
 export const dynamic = 'force-dynamic'
-// Media needs its length, range and type to reach the browser for seeking; everything else stays private.
-const forwarded = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'content-disposition']
 async function proxy(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   if (!['GET', 'HEAD'].includes(request.method) && !sameOrigin(request))
     return Response.json({ error: { message: 'Origin not allowed.' } }, { status: 403 })
@@ -43,7 +42,7 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
       ...(video ? { duplex: 'half' } : {}),
     } as RequestInit)
     const out: Record<string, string> = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
-    for (const name of forwarded) {
+    for (const name of timelineResponseHeaders) {
       const value = response.headers.get(name)
       if (value) out[name] = value
     }

@@ -777,11 +777,27 @@ try {
   const proxied = await fetch(`${webUrl}/api/timeline/assets/${video.id}`, { headers: { cookie, range: 'bytes=0-99' } })
   assert.equal(proxied.status, 206)
   assert.equal(proxied.headers.get('content-range'), `bytes 0-99/${clip.length}`)
+  assert.equal(proxied.headers.get('content-length'), '100')
   assert.deepEqual(Buffer.from(await proxied.arrayBuffer()), clip.subarray(0, 100))
   const proxiedHead = await fetch(`${webUrl}/api/timeline/assets/${video.id}`, { method: 'HEAD', headers: { cookie } })
   assert.equal(proxiedHead.status, 200)
   assert.equal(proxiedHead.headers.get('content-length'), String(clip.length))
   assert.equal(proxiedHead.headers.get('accept-ranges'), 'bytes')
+  assert.equal((await proxiedHead.arrayBuffer()).byteLength, 0)
+  const proxiedRangeHead = await fetch(`${webUrl}/api/timeline/assets/${video.id}`, {
+    method: 'HEAD',
+    headers: { cookie, range: 'bytes=100-199' },
+  })
+  assert.equal(proxiedRangeHead.status, 206)
+  assert.equal(proxiedRangeHead.headers.get('content-range'), `bytes 100-199/${clip.length}`)
+  assert.equal(proxiedRangeHead.headers.get('content-length'), '100')
+  assert.equal((await proxiedRangeHead.arrayBuffer()).byteLength, 0)
+  const proxiedUnsatisfiable = await fetch(`${webUrl}/api/timeline/assets/${video.id}`, {
+    headers: { cookie, range: `bytes=${clip.length}-` },
+  })
+  assert.equal(proxiedUnsatisfiable.status, 416)
+  assert.equal(proxiedUnsatisfiable.headers.get('content-range'), `bytes */${clip.length}`)
+  assert.equal((await fetch(`${webUrl}/api/timeline/assets/${video.id}`, { method: 'HEAD' })).status, 401)
   report.videoProxy = 'passed: compiled web proxy forwards Range, Content-Range, Content-Length and HEAD'
   const page = await fetch(`${webUrl}/events/${response.event.id}`, { headers: { cookie } })
   assert.equal(page.status, 200)

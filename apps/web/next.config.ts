@@ -13,6 +13,15 @@ const config: NextConfig = {
   // Inline the display zone into server and browser alike; a value set only at runtime would make SSR and hydration
   // disagree on every timestamp.
   env: { NEXT_PUBLIC_TIMELINE_TIME_ZONE: process.env.NEXT_PUBLIC_TIMELINE_TIME_ZONE || 'UTC' },
+  async rewrites() {
+    return [
+      {
+        // The App Router strips Content-Length from route responses, even for an authenticated HEAD.
+        source: '/api/timeline/assets/:id([a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12})',
+        destination: '/api/timeline-asset/:id',
+      },
+    ]
+  },
   // Stories moved from /event/:id to /events/:id (ADR 0051), and People & agents became Folks (ADR 0053); old links
   // and bookmarks keep working.
   async redirects() {

@@ -1,15 +1,11 @@
 import 'server-only'
 import { cookies } from 'next/headers'
-import { externalAuth } from './external-auth'
-export const sessionCookie = 'timeline_access'
+import { apiUrl, timelineAuthorization } from './timeline-request'
+
+export { apiUrl, sessionCookie } from './timeline-request'
 export async function browserAuthorization() {
   const jar = await cookies()
-  const shared = externalAuth()?.cookie
-  const token = jar.get(sessionCookie)?.value ?? (shared ? jar.get(shared)?.value : undefined)
-  return token ? `Bearer ${token}` : undefined
-}
-export function apiUrl(path: string) {
-  return new URL(`/v1/${path}`, process.env.TIMELINE_API_URL ?? 'http://127.0.0.1:4431')
+  return timelineAuthorization((name) => jar.get(name)?.value)
 }
 export async function serverApi(path: string, method = 'GET', body?: unknown) {
   const authorization = await browserAuthorization()

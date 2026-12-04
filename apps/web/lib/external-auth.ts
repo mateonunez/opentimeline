@@ -1,4 +1,5 @@
 import 'server-only'
+import { externalSessionCookie } from './timeline-request'
 
 /**
  * External sign-in as configured for this deployment, or null when people sign in with Timeline access tokens only.
@@ -11,7 +12,7 @@ export function externalAuth(env: Record<string, string | undefined> = process.e
     template ? template.replaceAll('{return}', encodeURIComponent(target)) : undefined
   return {
     label: env.TIMELINE_AUTH_LABEL || 'your organization',
-    cookie: env.TIMELINE_AUTH_COOKIE || undefined,
+    cookie: externalSessionCookie(env),
     loginUrl: fill(env.TIMELINE_AUTH_LOGIN_URL, origin),
     logoutUrl: fill(env.TIMELINE_AUTH_LOGOUT_URL, `${origin}/login`),
   }

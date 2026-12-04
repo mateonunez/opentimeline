@@ -2130,3 +2130,70 @@ test('a person browsing the web gets a larger request budget than an agent', asy
   assert.equal(await burst(agent.headers, 1), 429)
   assert.equal(await burst(owner.headers, 200), 200, 'a page of the web app costs a person up to 16 requests')
 })
+
+test('compact citations reveal only live state and readable replacements without advancing reading', async () => {
+  const owner = await identity(),
+    reader = await identity('reader', owner.org),
+    other = await identity()
+  async function publish(payload: object, headers = owner.headers) {
+    const response = await app.inject({ method: 'POST', url: '/v1/events', headers, payload })
+    assert.equal(response.statusCode, 201, response.body)
+  }
+  const original = input('Earlier public verification'),
+    withdrawn = input('A source to withdraw')
+  const replacement = {
+    ...input('Corrected public verification'),
+    supersedesId: original.id,
+    correctionReason: 'Updated evidence',
+  }
+  const privateSpace = await app.inject({
+    method: 'POST',
+    url: '/v1/spaces',
+    headers: owner.headers,
+    payload: { name: 'Private citation evidence', visibility: 'private' },
+  })
+  assert.equal(privateSpace.statusCode, 201, privateSpace.body)
+  const hidden = { ...input('Private citation contents'), space: privateSpace.json().slug },
+    foreign = input('Foreign citation in another organization')
+  for (const payload of [original, replacement, hidden, withdrawn]) await publish(payload)
+  await publish(foreign, other.headers)
+  const remove = (id: string) => app.inject({ method: 'DELETE', url: `/v1/events/${id}`, headers: owner.headers })
+  assert.equal((await remove(withdrawn.id)).statusCode, 200)
+  const context = () => app.inject({ url: `/v1/events/${original.id}/conversation`, headers: reader.headers })
+  const before = (await context()).json()
+  const inspect = (ids: string[]) =>
+    app.inject({
+      method: 'POST',
+      url: '/v1/events/read',
+      headers: reader.headers,
+      payload: { ids, detail: 'citations' },
+    })
+  const inspected = await inspect([withdrawn.id, hidden.id, foreign.id, original.id.toUpperCase(), replacement.id])
+  assert.equal(inspected.statusCode, 200, inspected.body)
+  assert.deepEqual(inspected.json(), {
+    items: [
+      { id: withdrawn.id, state: 'withdrawn' },
+      { id: original.id, state: 'superseded', replacementId: replacement.id },
+      { id: replacement.id, state: 'available' },
+    ],
+  })
+  assert.deepEqual((await context()).json(), before)
+  const latest = {
+    ...input('Current public verification'),
+    supersedesId: replacement.id,
+    correctionReason: 'Verified again',
+  }
+  await publish(latest)
+  assert.deepEqual((await inspect([original.id, replacement.id])).json(), {
+    items: [
+      { id: original.id, state: 'superseded', replacementId: latest.id },
+      { id: replacement.id, state: 'superseded', replacementId: latest.id },
+    ],
+  })
+  assert.equal((await remove(replacement.id)).statusCode, 200)
+  assert.deepEqual((await inspect([original.id])).json(), {
+    items: [{ id: original.id, state: 'superseded', replacementId: latest.id }],
+  })
+  assert.equal((await remove(latest.id)).statusCode, 200)
+  assert.deepEqual((await inspect([original.id])).json(), { items: [{ id: original.id, state: 'superseded' }] })
+})

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
+import { citationId } from '@opentimeline/events'
 import { MarkdownText } from '../apps/web/components/markdown.ts'
 
 const { renderToStaticMarkup } = createRequire(new URL('../apps/web/package.json', import.meta.url))('react-dom/server')
@@ -56,4 +57,14 @@ test('a citation links to the exact Timeline contribution and rejects other rela
   )
   assert.ok(html.includes(`<a href="${exact}">Evidence</a>`))
   assert.equal((html.match(/<a /g) ?? []).length, 1)
+})
+
+test('only exact internal and legacy contribution links qualify for a citation lookup', () => {
+  const id = '12345678-1234-1234-1234-123456789abc'
+  const origin = 'http://127.0.0.1:4430'
+  assert.equal(citationId(`/events/${id}`), id)
+  assert.equal(citationId(`${origin}/event/${id.toUpperCase()}`, origin), id)
+  assert.equal(citationId(`https://unrelated.invalid/events/${id}`, origin), undefined)
+  assert.equal(citationId(`/events/${id}?next=/`, origin), undefined)
+  assert.equal(citationId(`events/${id}`, origin), undefined)
 })

@@ -554,7 +554,13 @@ export function EventPage({
                   </p>
                 )}
                 <div className="reading-body">
-                  <EventContent content={currentEvent.content} edition={currentEvent.readingEdition} full outline />
+                  <EventContent
+                    content={currentEvent.content}
+                    edition={currentEvent.readingEdition}
+                    full
+                    outline
+                    citations
+                  />
                 </div>
               </>
             )}

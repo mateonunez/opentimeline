@@ -141,7 +141,7 @@ const tools = [
   {
     name: 'timeline_get_events',
     description:
-      'Read 1–64 exact contributions in one bounded request. Returns items in requested order; unavailable or foreign IDs are omitted and deleted contributions remain content-free placeholders. Live state, no snapshot, read/ACK mutation or agent invocation.',
+      'Read 1–64 exact contributions in requested order. Use detail="citations" for only the ID, live source state and a readable replacement ID, when present. Unavailable or foreign IDs are omitted. No read/ACK changes or agent invocation.',
     inputSchema: EventReadInput,
     annotations: { readOnlyHint: true },
   },

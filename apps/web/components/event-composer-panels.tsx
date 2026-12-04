@@ -1,12 +1,14 @@
 'use client'
 import type { ContentBlock, Person, TimelineEvent } from '@opentimeline/events'
-import { embedSource, safeLink, timecode } from '@opentimeline/events'
-import type { Dispatch, SetStateAction } from 'react'
+import { embedSource, githubPullUrl, safeLink, timecode } from '@opentimeline/events'
+import { type Dispatch, type SetStateAction, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input, NativeSelect, Textarea } from '@/components/ui/input'
 import { contributorDescription, parseChapters, type ToolDrafts } from '@/lib/compose-tools'
 import { peopleOnly } from '@/lib/mentions'
+import { routes } from '@/lib/routes'
 import { EventContent } from './event-content'
+import { GitHubPullSource } from './github-pull-source'
 import { PersonAvatar } from './person-avatar'
 
 export function LinkPanel({
@@ -26,37 +28,58 @@ export function LinkPanel({
   backToPost: () => void
   editIndex: number | null
 }) {
+  const [githubSaving, setGitHubSaving] = useState(false)
+  const github = panel === 'link' ? githubPullUrl(tools.link.url) : undefined
   return (
     <div className="compose-tool-fields">
-      <p className="field-help">
-        {panel === 'embed'
-          ? 'YouTube and Vimeo videos load only when a reader chooses to play.'
-          : 'Attach a source without leaving the post.'}
-      </p>
+      {!github && (
+        <p className="field-help">
+          {panel === 'embed'
+            ? 'YouTube and Vimeo videos load only when a reader chooses to play.'
+            : 'Attach a source without leaving the post.'}
+        </p>
+      )}
       <label>
         {panel === 'embed' ? 'Video URL' : 'Link URL'}
         <Input
           type="url"
+          disabled={githubSaving}
           value={tools[panel].url}
           onChange={(e) => setTools((t) => ({ ...t, [panel]: { ...t[panel], url: e.target.value } }))}
           placeholder="https://…"
           maxLength={2048}
         />
       </label>
+      {github && (
+        <GitHubPullSource
+          key={github.url}
+          url={github.url}
+          onSavingChange={setGitHubSaving}
+          attach={(event) =>
+            attach({
+              type: 'link',
+              url: new URL(routes.event(event.id), location.origin).href,
+              title: event.presentation?.title ?? 'GitHub pull request evidence',
+            })
+          }
+        />
+      )}
       <label>
         Title{panel === 'link' ? ' · optional' : ''}
         <Input
           value={tools[panel].title}
+          disabled={githubSaving}
           onChange={(e) => setTools((t) => ({ ...t, [panel]: { ...t[panel], title: e.target.value } }))}
           maxLength={160}
         />
       </label>
       <div className="compose-tool-actions">
-        <Button variant="ghost" onClick={backToPost}>
+        <Button variant="ghost" disabled={githubSaving} onClick={backToPost}>
           Back to post
         </Button>
         <Button
-          variant="solid"
+          variant={github ? 'ghost' : 'solid'}
+          disabled={githubSaving}
           onClick={() => {
             const { url, title } = tools[panel]
             if (!safeLink(url) || (panel === 'embed' && (!embedSource(url) || !title.trim()))) {

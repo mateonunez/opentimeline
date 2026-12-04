@@ -98,13 +98,20 @@ import {
 } from '@opentimeline/events'
 import { schemaReady } from '@opentimeline/events/database'
 import { contributionPolicy } from '@opentimeline/events/publishing-policy'
-import { createService, type Embedder, type Result, type TimelineService } from '@opentimeline/events/service'
+import {
+  createService,
+  type Embedder,
+  type Result,
+  TimelineError,
+  type TimelineService,
+} from '@opentimeline/events/service'
 import { type Static, Type } from '@sinclair/typebox'
 import Fastify, { type FastifyError, type FastifyReply, type FastifyRequest, LogController } from 'fastify'
 import fp from 'fastify-plugin'
 import type pg from 'pg'
 import { createAskWake } from './ask-wake.ts'
 import { authConfiguration, type ExternalAuth, verifyExternal } from './auth.ts'
+import { previewGitHubPull, versionGitHubPull } from './github-pull.ts'
 import { postgresRateLimitStore } from './rate-limit-store.ts'
 
 /** One `bytes=` range. Other or malformed forms are ignored and the whole file is served (RFC 9110 §14.2). */
@@ -390,6 +397,7 @@ export async function buildApp(
                     [
                       '/events',
                       '/session-updates',
+                      '/sources/github-preview',
                       '/me/lanes',
                       '/assets',
                       '/assets/base64',
@@ -630,6 +638,35 @@ export async function buildApp(
         send(r, s, await api.timeline.tokens(r.principal, r.params.id)),
       )
       api.get('/audit', async (r, s) => send(r, s, await api.timeline.audit(r.principal)))
+      api.post<{ Body: { url: string } }>(
+        '/sources/github-preview',
+        {
+          bodyLimit: 4096,
+          schema: {
+            body: Type.Object({ url: Type.String({ minLength: 1, maxLength: 2048 }) }, { additionalProperties: false }),
+          },
+          config: {
+            rateLimit: {
+              max: 8,
+              timeWindow: '1 minute',
+              keyGenerator: (request: FastifyRequest) => request.principal?.actor.id ?? request.ip,
+            },
+          },
+        },
+        async (r, s) => {
+          if (r.principal.actor.role === 'reader')
+            return send(r, s, {
+              ok: false,
+              error: new TimelineError('FORBIDDEN', 'Ask a workspace member to capture this source.', 403),
+            })
+          const captured = await previewGitHubPull(r.body.url)
+          if (!captured.ok) return send(r, s, captured)
+          const { system, externalId } = captured.value.origin
+          const previous = await api.timeline.findSource(r.principal, { system, externalId })
+          if (!previous.ok) return send(r, s, previous)
+          return versionGitHubPull(captured.value, previous.value.event)
+        },
+      )
       api.get<{ Querystring: SourceLookup }>(
         '/sources/lookup',
         { schema: { querystring: SourceQuery } },

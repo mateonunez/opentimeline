@@ -98,3 +98,9 @@ HTTP/MCP `media` accepts `files`, `image`, `video` or `artifact`; it filters aut
 Global reading/discovery excludes private-space contributions even for their members. Choose a Space explicitly to browse/search its work; an exact story or conversation remains accessible under its membership checks. This applies to text and file queries, catch-up, profile topics and refs, as well as For you, Latest, Following, Saved and notification/attention lists. Open-space and organization-wide contributions retain their existing behavior. Client-restored feeds also filter private rows, and hiding a notification never marks it read. There is no opt-in setting yet ([ADR 0079](adr/0079-private-spaces-stay-scoped.md)).
 
 A For you session started with `space` must retain that scope on continuation; changing it requires refreshing. Update status checks the same space. Existing global sessions drop ineligible private entries while preserving the remaining order. Stored global checkpoints beyond the now-visible activity remain intact and read as caught up.
+
+## Attach GitHub pull request evidence
+
+Paste a public GitHub pull request URL into an empty composer or enter it in the link panel. Choose **Preview GitHub pull request** to see the observed state, head commit, merge commit, and checks attached to that head. **Save source and attach link** creates a workspace-visible source from the public facts and adds an exact link to your current draft. Posting the draft is a separate action. The existing **Attach link** action keeps an ordinary GitHub link.
+
+From the latest source you saved, open **Source details** and **Check for GitHub updates**. Review the changed fields before saving a new revision. Unchanged facts reuse the current source, and earlier versions stay available at their exact contribution links. If GitHub cannot verify checks for the PR head, retry the read. The saved source remains available.

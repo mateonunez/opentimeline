@@ -1,6 +1,13 @@
 'use client'
 import type { Asset, ContentBlock, Leak, Person, Publish, Space, TimelineEvent } from '@opentimeline/events'
-import { artifactLimits, findLeaks, publicationLength, publicationTexts, videoLimits } from '@opentimeline/events'
+import {
+  artifactLimits,
+  findLeaks,
+  githubPullUrl,
+  publicationLength,
+  publicationTexts,
+  videoLimits,
+} from '@opentimeline/events'
 import { ArrowLeft, AtSign, Eye, LockKeyhole, Pencil, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -1019,8 +1026,17 @@ export function EventComposer({
                       blocks.length < 11 &&
                       !blocks.some((b) => b.type === 'link' && b.url === pasted.url)
                     ) {
-                      // An address pasted into an empty post is the card alone; mid-sentence it stays in the text too.
-                      if (!text.trim()) e.preventDefault()
+                      // A pasted GitHub link can become a verified source without sending anything on paste.
+                      if (!text.trim()) {
+                        e.preventDefault()
+                        if (!pendingTool && githubPullUrl(pasted.url)) {
+                          setTools((current) => ({ ...current, link: { url: pasted.url, title: '' } }))
+                          setEditIndex(null)
+                          setPanel('link')
+                          return
+                        }
+                      }
+
                       setBlocks((current) => [...current, { type: 'link', url: pasted.url }])
                     }
                   }}
@@ -1104,7 +1120,7 @@ export function EventComposer({
             onCancel={backToPost}
           />
         )}
-        {(panel === 'link' || panel === 'embed') && (
+        {(parentId || correctionOf || expanded) && (panel === 'link' || panel === 'embed') && (
           <LinkPanel
             panel={panel}
             tools={tools}

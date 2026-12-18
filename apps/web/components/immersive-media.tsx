@@ -131,6 +131,7 @@ function ImmersiveTable({ block }: { block: TableBlock }) {
 
 function ImmersiveChart({ block }: { block: ChartBlock }) {
   const end = block.labels.length - 1
+  const unit = block.unit ? ` ${block.unit}` : ''
   return (
     <figure className="immersive-data">
       <h3>{block.title}</h3>
@@ -139,7 +140,7 @@ function ImmersiveChart({ block }: { block: ChartBlock }) {
         {block.series.map((series) => (
           <div key={series.name}>
             <dt>{series.name}</dt>
-            <dd>{series.values[end] === null ? 'Not measured' : `${series.values[end]} ${block.unit}`}</dd>
+            <dd>{series.values[end] === null ? 'Not measured' : `${series.values[end]}${unit}`}</dd>
           </div>
         ))}
       </dl>

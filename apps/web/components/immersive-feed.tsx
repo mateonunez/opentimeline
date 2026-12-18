@@ -182,7 +182,7 @@ export function ImmersiveFeed({
   }, [move])
 
   return (
-    <main className="timeline-app immersive-feed" data-theme={theme} aria-labelledby="immersive-title">
+    <main className="immersive-feed" data-theme={theme} aria-labelledby="immersive-title">
       <header className="immersive-top">
         <a href={routes.view('home')} className="ui-button ui-button-ghost immersive-exit">
           <ArrowLeft size={16} aria-hidden="true" /> For you

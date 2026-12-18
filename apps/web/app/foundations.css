@@ -16,7 +16,7 @@
 }
 /* Shared semantic tokens follow shadcn's surface/foreground pairing. */
 :root,
-.timeline-app[data-theme="light"] {
+:is(.timeline-app, .immersive-feed)[data-theme="light"] {
   color-scheme: light;
   /* Lucide chevron-down in --muted-foreground; a data URI cannot read a custom property. */
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2362625e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -106,7 +106,7 @@
   --danger: var(--destructive);
 }
 :root[data-theme="dark"],
-.timeline-app[data-theme="dark"],
+:is(.timeline-app, .immersive-feed)[data-theme="dark"],
 .dark {
   color-scheme: dark;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aaa9a5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");

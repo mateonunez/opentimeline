@@ -827,7 +827,7 @@ try {
   const immersive = await fetch(`${webUrl}${backToImmersive}&theme=light`, { headers: { cookie } })
   assert.equal(immersive.status, 200)
   const immersiveHtml = await immersive.text()
-  assert.match(immersiveHtml, /class="timeline-app immersive-feed" data-theme="light"/)
+  assert.match(immersiveHtml, /class="immersive-feed" data-theme="light"/)
   assert.match(immersiveHtml, /data-index="0"[^>]+inert=""/)
   assert.match(immersiveHtml, /data-index="1"[^>]+aria-labelledby="immersive-story-1">/)
   const immersiveStory = await fetch(

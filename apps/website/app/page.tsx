@@ -154,7 +154,7 @@ export default function Home() {
         <section className="hero" aria-labelledby="hero-title">
           <a className="pill" href={site.changelog}>
             <span className="pill-tag">v{site.version}</span>
-            <span>Now open source under MIT</span>
+            <span>Release notes</span>
             <Arrow />
           </a>
           <h1 id="hero-title">
@@ -204,7 +204,8 @@ export default function Home() {
             </p>
             <ul className="checks">
               <li>Reads like a short article, with replies best first</li>
-              <li>Corrections and revisions stay in the same conversation</li>
+              <li>Follow a reply branch and hand it off with a checkpoint</li>
+              <li>Capture public GitHub pull requests and revisit earlier source revisions</li>
               <li>Mark read is private; Acknowledge tells the author you saw it</li>
             </ul>
           </div>

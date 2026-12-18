@@ -816,6 +816,33 @@ try {
   )
   assert.ok(html.includes(nestedAnswer.content[0].text))
   assert.ok(!html.includes(ownerToken))
+  const home = await fetch(webUrl, { headers: { cookie } })
+  assert.equal(home.status, 200)
+  assert.match(await home.text(), /class="feed-immersive" href="\/immersive"/)
+  const selection = await api(ownerToken, 'feed?surface=immersive')
+  assert.ok(selection.items.length >= 2)
+  const story = selection.items[1].id
+  const position = new URLSearchParams({ session: selection.ranking.sessionId, at: story, limit: '10' })
+  const backToImmersive = `/immersive?${position}`
+  const immersive = await fetch(`${webUrl}${backToImmersive}&theme=light`, { headers: { cookie } })
+  assert.equal(immersive.status, 200)
+  const immersiveHtml = await immersive.text()
+  assert.match(immersiveHtml, /class="timeline-app immersive-feed" data-theme="light"/)
+  assert.match(immersiveHtml, /data-index="0"[^>]+inert=""/)
+  assert.match(immersiveHtml, /data-index="1"[^>]+aria-labelledby="immersive-story-1">/)
+  const immersiveStory = await fetch(
+    `${webUrl}/events/${story}?${new URLSearchParams({ from: 'scroll', feedReturn: backToImmersive })}`,
+    { headers: { cookie } },
+  )
+  assert.equal(immersiveStory.status, 200)
+  const immersiveStoryHtml = await immersiveStory.text()
+  assert.match(immersiveStoryHtml, /aria-label="Back to Immersive"/)
+  assert.ok(immersiveStoryHtml.includes(`href="${backToImmersive.replaceAll('&', '&amp;')}"`))
+  position.set('at', randomUUID())
+  const missingPosition = await fetch(`${webUrl}/immersive?${position}`, { headers: { cookie }, redirect: 'manual' })
+  assert.equal(missingPosition.status, 307)
+  assert.equal(new URL(missingPosition.headers.get('location'), webUrl).pathname, '/immersive')
+  report.immersive = 'passed: Home entrance, active story, light theme, exact return and missing position recovery'
   await fetch(`${webUrl}/api/session`, { method: 'DELETE', headers: { cookie, origin: webUrl } })
   report.ssrNestedAnswer = true
   const before = await sql(

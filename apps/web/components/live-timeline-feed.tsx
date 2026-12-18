@@ -1,6 +1,6 @@
 'use client'
 import type { Feed, Person, Principal, SearchFeed, TimelineEvent } from '@opentimeline/events'
-import { ArrowUpRight, Check, LockKeyhole } from 'lucide-react'
+import { ArrowUpRight, Check, LockKeyhole, Maximize } from 'lucide-react'
 import Image from 'next/image'
 import type { ComponentProps, ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
@@ -40,6 +40,11 @@ export function FeedNavigation({
             Latest
           </a>
           <a href={routes.search({ media: 'files', order: 'newest' })}>Files</a>
+          {view === 'home' && (
+            <a className="feed-immersive" href={routes.feedScroll}>
+              <Maximize size={14} aria-hidden="true" /> Immersive
+            </a>
+          )}
           <span className="feed-audience" role="img" aria-label="Members only" title="Members only">
             <LockKeyhole size={12} aria-hidden="true" />
             <span aria-hidden="true">Members only</span>

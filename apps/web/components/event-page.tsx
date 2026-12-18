@@ -72,6 +72,7 @@ export function EventPage({
   resume,
   fromHome,
   homeSession,
+  feedReturn,
   fromFollowing = false,
   openUpdates = false,
   openBranch = false,
@@ -88,6 +89,7 @@ export function EventPage({
   resume?: string
   fromHome?: boolean
   homeSession?: string
+  feedReturn?: string | null
   fromFollowing?: boolean
   openUpdates?: boolean
   openBranch?: boolean
@@ -102,7 +104,9 @@ export function EventPage({
         ? 'Back to branch'
         : fromFollowing
           ? 'Back to Following'
-          : 'Back to timeline'
+          : feedReturn
+            ? 'Back to Immersive'
+            : 'Back to timeline'
   const [currentEvent, setCurrentEvent] = useState(initialEvent)
   const branchView = openBranch || Boolean(branchReturn)
   const conversation = useConversationControls(currentEvent, !branchView)
@@ -323,7 +327,7 @@ export function EventPage({
                     ? routes.homeBranchReturn(currentEvent.conversationId, homeSession)
                     : branchReturn
                       ? routes.followingBranch(branchReturn)
-                      : routes.view(fromFollowing ? 'inbox' : 'home')
+                      : (feedReturn ?? routes.view(fromFollowing ? 'inbox' : 'home'))
               }
               aria-label={backLabel}
               title={backLabel}

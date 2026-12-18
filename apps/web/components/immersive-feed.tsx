@@ -1,6 +1,6 @@
 'use client'
 import { credentialAllows, type Principal, type RankedFeed, type TimelineEvent, textTitle } from '@opentimeline/events'
-import { ArrowDown, ArrowUp, ArrowUpRight, Bookmark, FileText, Heart, MessageCircle, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, Bookmark, FileText, Heart, MessageCircle } from 'lucide-react'
 import Image from 'next/image'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ClientApiError, clientApi } from '@/lib/client-api'
@@ -37,10 +37,12 @@ export function ImmersiveFeed({
   initial,
   principal,
   position,
+  theme,
 }: {
   initial: RankedFeed
   principal: Principal
   position: ReturnType<typeof immersivePosition>
+  theme: 'light' | 'dark'
 }) {
   const compact = useSyncExternalStore(
     subscribeCompact,
@@ -180,16 +182,12 @@ export function ImmersiveFeed({
   }, [move])
 
   return (
-    <main className="immersive-feed" data-theme="dark" aria-labelledby="immersive-title">
+    <main className="timeline-app immersive-feed" data-theme={theme} aria-labelledby="immersive-title">
       <header className="immersive-top">
-        <a
-          href={routes.view('home')}
-          className="ui-button ui-button-ghost ui-button-icon"
-          aria-label="Exit immersive mode"
-        >
-          <X size={20} aria-hidden="true" />
+        <a href={routes.view('home')} className="ui-button ui-button-ghost immersive-exit">
+          <ArrowLeft size={16} aria-hidden="true" /> For you
         </a>
-        <h1 id="immersive-title">For you</h1>
+        <h1 id="immersive-title">Immersive</h1>
         {!!items.length && <span aria-live="polite">Story {active + 1}</span>}
       </header>
       <div className="immersive-track" ref={track}>

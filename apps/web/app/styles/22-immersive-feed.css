@@ -4,13 +4,13 @@ html:has(.immersive-feed) {
 }
 .immersive-feed {
   --stage-edge: clamp(16px, 4vw, 72px);
-  --stage-panel: #151516;
+  --stage-panel: var(--card);
   --stage-continuation: calc(64px + env(safe-area-inset-bottom));
   position: fixed;
   inset: 0;
   padding: 0;
   isolation: isolate;
-  background: #101011;
+  background: var(--background);
   color: var(--foreground);
 }
 .immersive-track {
@@ -31,7 +31,7 @@ html:has(.immersive-feed) {
   padding: calc(62px + env(safe-area-inset-top)) var(--stage-edge) var(--stage-continuation);
   scroll-snap-align: start;
   scroll-snap-stop: always;
-  background: radial-gradient(ellipse at 48% 24%, #242329 0%, #151516 53%, #101011 100%);
+  background: radial-gradient(ellipse at 48% 24%, var(--muted), var(--stage-panel) 53%, var(--background));
 }
 .immersive-empty {
   grid-template-rows: 1fr;
@@ -51,6 +51,11 @@ html:has(.immersive-feed) {
 .immersive-top > h1 {
   font-size: var(--text-base);
   font-weight: 650;
+}
+.immersive-exit {
+  min-block-size: var(--tap-target);
+  color: var(--brand-text);
+  white-space: nowrap;
 }
 .immersive-top > span {
   color: var(--muted-foreground);
@@ -355,7 +360,11 @@ a.immersive-update:hover {
     padding-inline: var(--space-1);
   }
   .immersive-panel[data-compact][data-kind="text"] {
-    background: radial-gradient(ellipse at 0 43%, #392c24, #211c1a 52%, #141313 100%);
+    background: radial-gradient(
+      ellipse at 0 43%,
+      color-mix(in srgb, var(--brand) 13%, var(--stage-panel)),
+      var(--background) 76%
+    );
   }
   .immersive-panel[data-compact][data-kind="text"] .immersive-reading {
     justify-content: safe center;
@@ -437,7 +446,7 @@ a.immersive-update:hover {
     margin: 0;
     padding: var(--space-4);
     border-radius: var(--radius-xl);
-    background: #202522;
+    background: var(--muted);
   }
   .immersive-data > h3 {
     font-size: var(--text-lg);
@@ -458,7 +467,7 @@ a.immersive-update:hover {
     gap: var(--space-2);
     padding: var(--space-3);
     border-radius: var(--radius-md);
-    background: #171c19;
+    background: var(--stage-panel);
   }
   .immersive-records dl > div {
     display: grid;
@@ -483,7 +492,7 @@ a.immersive-update:hover {
   .immersive-data .immersive-values > div {
     padding: var(--space-3);
     border-radius: var(--radius-md);
-    background: #171c19;
+    background: var(--stage-panel);
   }
   .immersive-values dd {
     font-size: var(--text-xl);

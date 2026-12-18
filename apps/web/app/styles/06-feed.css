@@ -131,6 +131,10 @@
 .feed-tabs > a[aria-current="page"] {
   color: var(--foreground);
 }
+.feed-tabs > .feed-immersive {
+  gap: var(--space-1);
+  color: var(--brand-text);
+}
 .feed-tabs > a[aria-current="page"]::after {
   content: "";
   position: absolute;

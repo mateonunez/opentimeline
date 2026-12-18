@@ -7,6 +7,7 @@ import { AccessRequired } from '@/components/access-required'
 import { EventPage } from '@/components/event-page'
 import { serverApi } from '@/lib/api'
 import { includeAskAnswers } from '@/lib/ask-replies'
+import { immersiveReturnPath, immersiveStoryHref } from '@/lib/immersive-navigation'
 import { routes, routeUuid } from '@/lib/routes'
 import { contributionReturnHref, searchResumeId, searchReturnPath } from '@/lib/search-navigation'
 export const dynamic = 'force-dynamic'
@@ -37,12 +38,13 @@ export default async function Page({
     openBranch = openUpdates && query.scope === 'branch',
     branchReturn = fromFollowing ? routeUuid(query.branch) : undefined,
     fromHome = query.from === 'home',
-    homeSession = fromHome ? routeUuid(query.session) : undefined
+    homeSession = fromHome ? routeUuid(query.session) : undefined,
+    feedReturn = query.from === 'scroll' ? (immersiveReturnPath(query.feedReturn) ?? routes.feedScroll) : null
   if (!/^[0-9a-fA-F-]{36}$/.test(id)) notFound()
   const me = await serverApi('me')
   if (me.status === 401)
     redirect(
-      `/login?next=${encodeURIComponent(returnTo ? contributionReturnHref(routes.event(id), returnTo, resume) : openBranch ? routes.followingBranch(id) : branchReturn ? routes.branchContribution(id, branchReturn) : fromFollowing ? routes.followingStory(id, openUpdates) : fromHome ? routes.homeBranch(id, homeSession) : routes.event(id))}`,
+      `/login?next=${encodeURIComponent(returnTo ? contributionReturnHref(routes.event(id), returnTo, resume) : openBranch ? routes.followingBranch(id) : branchReturn ? routes.branchContribution(id, branchReturn) : fromFollowing ? routes.followingStory(id, openUpdates) : fromHome ? routes.homeBranch(id, homeSession) : feedReturn ? immersiveStoryHref(id, feedReturn) : routes.event(id))}`,
     )
   if (me.status === 403) return <AccessRequired />
   if (!me.ok) throw new Error('Timeline unavailable')
@@ -86,6 +88,7 @@ export default async function Page({
       resume={resume}
       fromHome={fromHome}
       homeSession={homeSession}
+      feedReturn={feedReturn}
       fromFollowing={fromFollowing}
       openUpdates={openUpdates}
       openBranch={openBranch && Boolean(contribution.parentId)}

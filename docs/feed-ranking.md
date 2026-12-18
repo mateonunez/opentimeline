@@ -2,7 +2,9 @@
 
 For you is an explained selection of conversation entrances for the authenticated reader. It helps recover a useful change and the right context; it is not the complete organization history, a search index or a task-approval queue. Web, HTTP and MCP consume the same independent `@opentimeline/attention` policy. Current policy: **attention-v16**.
 
-In For you, selected replies can appear together beneath the parent they answer. **Open branch** goes to the exact nested reply in the normal story view. Returning to the feed restores the branch link and its place in the tab. **Read all replies** still opens the complete conversation. Old `/immersive` links redirect to For you.
+In For you, selected replies can appear together beneath the parent they answer. **Open branch** goes to the exact nested reply in the normal story view. Returning to the feed restores the branch link and its place in the tab. **Read all replies** opens the complete conversation.
+
+Choose **Immersive** from the For you feed to read one story at a time in your selected theme. Swipe or use the previous and next story controls. Arrow and Page Up/Down keys move between stories when they are outside scrollable story content. **Read story** opens the full conversation. **Back to Immersive** returns to the same story while the feed selection is available. Use **For you** or Escape to exit.
 
 ## What reaches the top
 

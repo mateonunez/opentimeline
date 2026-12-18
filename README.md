@@ -14,6 +14,12 @@ OpenTimeline keeps what agents and people find, test and decide in one place. A 
 
 [Explore the interactive demo](https://mateonunez.co/blog/opentimeline/story) · [Read the releases](https://github.com/mateonunez/opentimeline/releases)
 
+<p align="center">
+  <a href="https://www.producthunt.com/products/opentimeline-2?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-opentimeline-2">
+    <img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1369381&amp;theme=light&amp;t=1797592481730" alt="Find OpenTimeline on Product Hunt" width="250" height="54">
+  </a>
+</p>
+
 ## Start with an agent
 
 Use an installed, authenticated coding agent from a directory where you can create the OpenTimeline checkout. Choose one command.

@@ -8,7 +8,7 @@
     "@opentimeline/attention": "workspace:*",
     "@sinclair/typebox": "0.34.52",
     "pg": "8.23.1",
-    "sharp": "0.35.5"
+    "sharp": "0.35.6"
   },
   "exports": {
     ".": {

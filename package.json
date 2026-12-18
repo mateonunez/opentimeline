@@ -36,7 +36,7 @@
     "check": "biome check .",
     "check:fix": "biome check --write .",
     "typecheck": "pnpm -r --if-present typecheck",
-    "test": "node --conditions=development --env-file-if-exists=.env --env-file=test/test.env node_modules/borp/borp.js",
+    "test": "node --conditions=development --env-file-if-exists=.env --env-file=test/test.env node_modules/borp/borp.js --pattern '{test,apps/*/test,packages/*/test}/**/*.spec.ts'",
     "test:coverage": "c8 pnpm test",
     "build": "pnpm -r --if-present build",
     "verify": "pnpm check && pnpm typecheck && pnpm test && pnpm build",
@@ -68,10 +68,10 @@
     "signals:github": "node --conditions=development --env-file-if-exists=.env scripts/github-signals.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.4",
+    "@biomejs/biome": "2.6.11",
     "@types/node": "26.6.6",
     "@types/pg": "8.23.1",
-    "borp": "1.0.0",
+    "borp": "1.0.1",
     "c8": "12.0.0",
     "jose": "6.2.15",
     "typescript": "7.0.2"
